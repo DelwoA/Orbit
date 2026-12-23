@@ -1,0 +1,17 @@
+# Downloaded map data and intermediate files (rebuilt by pipeline/)
+data/raw/
+data/work/
+
+# Python
+.venv/
+__pycache__/
+
+# Godot
+.godot/
+*.import.bak
+
+# Built apps (published on the Releases page)
+build/
+
+.DS_Store
+.artifacts/
