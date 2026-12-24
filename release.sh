@@ -18,7 +18,7 @@ stop() {
 	exit 1
 }
 
-security find-identity -v -p codesigning | grep -qF "$IDENTITY" || stop "the certificate \"$IDENTITY\" is not on this Mac."
+security find-identity -v -p codesigning | grep -F "$IDENTITY" >/dev/null || stop "the certificate \"$IDENTITY\" is not on this Mac."
 xcrun notarytool history --keychain-profile orbit >/dev/null 2>&1 || stop "Apple does not accept the login saved as \"orbit\", or cannot be reached."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -54,7 +54,7 @@ cp -R "$APP" CREDITS.md LICENSE LICENCES.txt "$work/Orbit/"
 # The way it reaches a player: unpacked, with the mark a browser leaves.
 ditto -x -k "$work/Orbit.zip" "$work/player"
 xattr -w com.apple.quarantine "0081;00000000;Safari;" "$work/player/Orbit/Orbit.app"
-spctl --assess --type execute -vv "$work/player/Orbit/Orbit.app" 2>&1 | grep -q "source=Notarized Developer ID" || stop "macOS would block the packed app."
+spctl --assess --type execute -vv "$work/player/Orbit/Orbit.app" 2>&1 | grep "source=Notarized Developer ID" >/dev/null || stop "macOS would block the packed app."
 
 mv "$work/Orbit.zip" "$zip"
 echo "Ready: $zip"

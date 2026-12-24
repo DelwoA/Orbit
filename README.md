@@ -29,8 +29,8 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 ## Play
 
-Download the zip from the [releases page](https://github.com/DelwoA/Orbit/releases), open it, and move Orbit.app to your Applications folder. Apple has
-checked the app for malware, so it opens like any other: the first time, macOS only asks whether you want to open an app from the internet.
+Download the zip from the [releases page](https://github.com/DelwoA/Orbit/releases), open it, and move Orbit.app to your Applications folder. Apple checks
+every version from 0.2.1 on for malware, so it opens like any other app: the first time, macOS only asks whether you want to open an app from the internet.
 
 You can also install it from Terminal. The same line updates it later:
 
@@ -85,8 +85,8 @@ mkdir -p build
 godot --path game --export-release "macOS" ../build/Orbit.app
 ```
 
-An app you build yourself is signed for your own Mac only. The ones on the releases page are signed by Arno & Co. LLC and notarised by Apple, see
-[docs/building.md](docs/building.md#release).
+An app you build yourself is signed for your own Mac only. The ones on the releases page, from 0.2.1 on, are signed by Arno & Co. LLC and notarised
+by Apple, see [docs/building.md](docs/building.md#release).
 
 [docs/building.md](docs/building.md) explains how the world is made from the map data and how to make it again.
 
