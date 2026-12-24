@@ -33,7 +33,6 @@ and a canvas hood added.
 | chr | [Toyota CHR](https://sketchfab.com/3d-models/312877a5f15e48839c8e7d1476f64850) | Mi-tO | CC BY 4.0 |
 | sedan | [Mazda 3 Sedan  (.fbx)](https://sketchfab.com/3d-models/87208c2766804afea1466d9253d8a2f3) | Bandit.545 | CC BY 4.0 |
 | wagon | [Toyota Tercel](https://sketchfab.com/3d-models/02a509baed044eabb70cdab7d3bb7bb0) | Ashkelon | CC BY 4.0 |
-| vespa | [Vespa px125](https://sketchfab.com/3d-models/d8d0022e70d048b4a87f7248655f73bf) | alban | CC BY 4.0 |
 | coconut_small | [Coconut Palm](https://sketchfab.com/3d-models/26e787f2ff2e4c0fb004c3b0210805a3) | evolveduk | CC BY 4.0 |
 | banana | [Banana Plant](https://sketchfab.com/3d-models/85695b82c7ba4b3497a663616cc3bf25) | evolveduk | CC BY 4.0 |
 | banyan | [Chinese Banyan (Ficus Microcarpa)](https://sketchfab.com/3d-models/2a0dbcdf8f5d48f5ad79987c7a8170ce) | Valery.Li | CC BY 4.0 |
@@ -41,10 +40,20 @@ and a canvas hood added.
 - People, their movements, the dog and the cow: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence.
   Skin, hair and clothing colours were changed.
 - Surface textures, the other trees and the shrubs: [Poly Haven](https://polyhaven.com), CC0.
+- Clouds: made from the Poly Haven skies [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and
+  [Overcast Soil](https://polyhaven.com/a/overcast_soil_puresky), CC0.
+- The clock tower, temples, filling stations, buildings, walls and stalls are made by the scripts in `pipeline/` and `game/src/world`.
+  Photos on Wikimedia Commons were looked at to get the shape of the Piliyandala clock tower; none of them is part of the game.
+
+## Sounds
+
+Every sound is made by `pipeline/sounds.py`. There are no recordings.
 
 ## Fonts
 
-The shop signs were drawn with fonts from [Google Fonts](https://fonts.google.com) under the SIL Open Font License.
+The interface uses Stick No Bills, Yaldevi and Noto Sans Sinhala. The shop signs were drawn with these and other fonts listed in
+`pipeline/fetch_fonts.py`. All come from [Google Fonts](https://fonts.google.com) under the SIL Open Font License. The licence of the
+three fonts in the app is in `game/assets/fonts/LICENCE.txt`.
 
 ## Names and trademarks
 

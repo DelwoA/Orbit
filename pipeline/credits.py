@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 USED = ["tuktuk", "pulsar", "lorry", "bus", "van", "corolla_e80", "corolla_e70", "micra", "tucson", "sportage", "chr", "sedan",
-        "wagon", "vespa", "coconut_small", "banana", "banyan"]
+        "wagon", "coconut_small", "banana", "banyan"]
 
 models = json.loads((ROOT / "pipeline" / "model_credits.json").read_text())
 rows = "\n".join(f"| {name} | [{m['title']}]({m['url']}) | {m['author']} | {m['licence']} |" for name in USED for m in [models[name]])
@@ -35,10 +35,20 @@ and a canvas hood added.
 - People, their movements, the dog and the cow: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence.
   Skin, hair and clothing colours were changed.
 - Surface textures, the other trees and the shrubs: [Poly Haven](https://polyhaven.com), CC0.
+- Clouds: made from the Poly Haven skies [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and
+  [Overcast Soil](https://polyhaven.com/a/overcast_soil_puresky), CC0.
+- The clock tower, temples, filling stations, buildings, walls and stalls are made by the scripts in `pipeline/` and `game/src/world`.
+  Photos on Wikimedia Commons were looked at to get the shape of the Piliyandala clock tower; none of them is part of the game.
+
+## Sounds
+
+Every sound is made by `pipeline/sounds.py`. There are no recordings.
 
 ## Fonts
 
-The shop signs were drawn with fonts from [Google Fonts](https://fonts.google.com) under the SIL Open Font License.
+The interface uses Stick No Bills, Yaldevi and Noto Sans Sinhala. The shop signs were drawn with these and other fonts listed in
+`pipeline/fetch_fonts.py`. All come from [Google Fonts](https://fonts.google.com) under the SIL Open Font License. The licence of the
+three fonts in the app is in `game/assets/fonts/LICENCE.txt`.
 
 ## Names and trademarks
 

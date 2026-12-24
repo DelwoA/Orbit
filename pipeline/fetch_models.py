@@ -13,7 +13,7 @@ BASE = "https://huggingface.co/datasets/allenai/objaverse/resolve/main/"
 MODELS = {
     "tuktuk": "22f4f16b", "pulsar": "36d04d99", "lorry": "3c15fa10", "bus": "14fe03d7", "van": "5c0007c0",
     "corolla_e80": "2b30faa6", "corolla_e70": "c4d66d21", "micra": "66aa00a8", "tucson": "7674a3bd",
-    "sportage": "f15205a4", "chr": "312877a5", "sedan": "87208c27", "wagon": "02a509ba", "vespa": "d8d0022e",
+    "sportage": "f15205a4", "chr": "312877a5", "sedan": "87208c27", "wagon": "02a509ba",
     "coconut": "2b959f88", "coconut_small": "26e787f2", "banana": "85695b82", "banana_b": "7186ebfc", "banyan": "2a0dbcdf",
 }
 LICENCES = {"by": "CC BY 4.0", "by-sa": "CC BY-SA 4.0", "cc0": "CC0 1.0"}

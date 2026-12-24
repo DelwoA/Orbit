@@ -23,7 +23,6 @@ SPEC = {
     "tuktuk": dict(length=2.70, front=(0, -1), drop="MiniGun", wheels=3, tris=60000,
                    roles={"LIGHT_GLASS": "Lights_Winshield"}),
     "pulsar": dict(length=2.0, front=(0, 1), wheels=2, tris=26000, roles={"GLASS": "^glass"}),
-    "vespa": dict(length=1.80, front=(0, 1), wheels=0, tris=30000, roles={}),
     "lorry": dict(length=5.9, front=(0, 1), wheels=4, tris=46000, roles={}),
     "bus": dict(length=10.4, front=(1, 0), mirror=True, wheels=4, tris=56000,
                 roles={"RUBBER": "rezina", "CHROME": "chrome", "GLASS": "^glass", "LIGHT_F": "^light$", "SEAT": "^seat"}),
