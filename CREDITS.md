@@ -13,6 +13,9 @@ The code in this repository is MIT licensed. The data and artwork below keep the
 - Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS
   by the European Union and ESA; all rights reserved.
 - Tree cover: Meta and World Resources Institute, Global Canopy Height Maps (CC BY 4.0).
+- Boards, colours and floors of buildings along the main roads: read from street photos by [KartaView](https://kartaview.org) contributors,
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The descriptions in `pipeline/street/readings.json` and the boards drawn from
+  them in `game/world/signs` are offered under the same licence. The photos themselves are not part of the game.
 
 ## Models
 
@@ -40,7 +43,8 @@ and a canvas hood added.
 
 - People, the dog and the cow: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence.
   Skin, hair and clothing colours were changed.
-- Surface textures, the other trees and the shrubs: [Poly Haven](https://polyhaven.com), CC0.
+- Surface textures, the other trees, the shrubs, and the scanned objects in the shop rooms and on the advertisements:
+  [Poly Haven](https://polyhaven.com), CC0. The rooms are built and rendered by `pipeline/blender/shops.py`.
 - Clouds: made from the Poly Haven skies [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) and
   [Overcast Soil](https://polyhaven.com/a/overcast_soil_puresky), CC0.
 - The clock tower, temples, filling stations, buildings, walls and stalls are made by the scripts in `pipeline/` and `game/src/world`.
@@ -76,4 +80,5 @@ three fonts in the app is in `game/assets/fonts/LICENCE.txt`.
 ## Names and trademarks
 
 Shop, brand and vehicle names appear because they are part of the real place. They belong to their owners, who have no connection
-with this project and have not endorsed it. The signs are simple redrawings, not official logos.
+with this project and have not endorsed it. The signs are simple redrawings, not official logos. The brands on packets, posters and advertisements are invented.
+If you own a shop or a brand and want its board changed or removed, open an issue on GitHub.

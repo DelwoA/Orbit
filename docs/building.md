@@ -22,6 +22,30 @@ To use newer map data, change `OVERTURE_RELEASE` in `config.py`, delete `data/ra
 `build_world.py` cuts the area into 960 squares of 256 m. Each square has one file with its ground, roads, buildings, walls, trees, poles and signs. The game
 loads the squares around you on separate threads: ground and simple buildings up to 1,500 m away, and full detail within 215 m.
 
+## Real boards and shop fronts
+
+Along the main roads, the boards and buildings follow street photos from [KartaView](https://kartaview.org) (CC BY-SA 4.0). The photos are not in the
+repository. `pipeline/street/readings.json` holds what was read from 750 of them, all taken in 2021: where the camera stood, and for each board its place in the picture, its
+colours, its words and how sure the reading is; for each building its floors, use and colour. AI models did the reading.
+
+`boards.py` sends a line from each camera through each board to the first building beside the road, and puts the board there. `signs.py` draws it again from
+the description. The words of 424 of the 1,326 boards could be read. The others keep their place, shape
+and colours, and get general words of their trade. Telephone numbers, political
+boards and pictures of people were left out.
+
+## Shop interiors
+
+The room behind each shop window is one of 16 rendered pictures with depth. The finished files are in `game/assets/rooms`. To make them again:
+
+| Command | What it does |
+|---|---|
+| `blender -b -P blender/goods.py -- <polyhaven models> <goods>` | Pictures and light copies of the scanned objects |
+| `uv run python labels.py` | Packets, posters and advertisements with invented brands |
+| `blender -b -P blender/shops.py -- <goods> <shops> all` | The 16 rooms, a few minutes each without a graphics chip |
+| `uv run python pack_assets.py new_rooms rooms signs` | Stores the rooms and packs them for the game |
+
+`inside.py` chooses the room that fits a shop's name.
+
 ## Models, people and sound
 
 These need [Blender](https://www.blender.org) 5.3 or later.
@@ -37,11 +61,19 @@ These need [Blender](https://www.blender.org) 5.3 or later.
 | `blender -b -P blender/vehicles.py -- <models> <output> <previews>` | Vehicles with separate wheels, driver's door and steering wheel |
 | `blender -b -P blender/people.py -- <rocketbox> <textures> <output> avatars` | People. Use `animals` for the dog and the cow |
 | `blender -b -P blender/trees.py -- <polyhaven> <models> <output>` | Light trees, with flat pictures for the distance |
+| `uv run python plates.py` | Number plates with invented numbers |
 | `uv run python skies.py` | Cloud pictures |
 | `uv run python sounds.py` | Engines, horns, weather, birds and other made sounds |
 | `uv run python fetch_voices.py` | Recorded punches and voices (needs `ffmpeg`) |
 | `uv run python icon.py` | The app icon |
 | `uv run python credits.py` | `CREDITS.md` |
+
+## Light
+
+`game/src/rays` traces light and reflections in compute shaders, because Godot's own ray tracing needs Vulkan and does not run on Macs. It knows the walls,
+roofs, garden walls and tree crowns of the 25 squares around you, the 26 nearest vehicles and the 12 nearest people. For half the pixels of a half-size picture, each frame
+sends one ray for the light that arrives from walls, ground and sky, and one for what glass, paint and wet roads reflect. The results are smoothed over
+several frames. Shapes in it are simple: a tree is a round crown, a vehicle two boxes and a person one box. Wire fences are left out.
 
 ## Pictures and timings
 
