@@ -1,0 +1,301 @@
+extends Node3D
+## Runs the game without a window and checks that it behaves:
+##   godot --headless --fixed-fps 60 --path game res://tests/run.tscn [-- <part of a test name>]
+## Every function that starts with "test_" is a test. The exit code is the number of failed checks.
+
+const PILIYANDALA := Vector3(-2321, 0, -545)
+const KESBEWA := Vector3(-306, 0, 148)
+
+var failed := 0
+var checks := 0
+
+
+func _ready() -> void:
+	Game.define_controls()
+	Land.prepare()
+	Roads.prepare()
+	Person.prepare()
+	Game.atmosphere = Atmosphere.new()
+	Game.streamer = Streamer.new()
+	Game.player = Player.new()
+	Game.traffic = Traffic.new()
+	Game.crowd = Crowd.new()
+	Game.traffic_amount = 0.0
+	for n: Node in [Game.atmosphere, Game.streamer, Game.player]:
+		add_child(n)
+	await _go(PILIYANDALA)
+	add_child(Game.traffic)
+	add_child(Game.crowd)
+	var only := OS.get_cmdline_user_args()
+	for m in get_method_list():
+		var title: String = m.name
+		if not title.begins_with("test_") or (not only.is_empty() and not title.contains(only[0])):
+			continue
+		var before := failed
+		var from := Time.get_ticks_msec()
+		await call(title)
+		print("%s %s (%d ms)" % ["ok  " if failed == before else "FAIL", title.trim_prefix("test_").replace("_", " "), Time.get_ticks_msec() - from])
+	print("%d checks, %d failed" % [checks, failed])
+	get_tree().quit(mini(failed, 100))
+
+
+func check(good: bool, what: String) -> void:
+	checks += 1
+	if not good:
+		failed += 1
+		print("     wrong: ", what)
+
+
+func _steps(seconds: float) -> void:
+	for i in int(seconds * 60.0):
+		await get_tree().physics_frame
+
+
+## Move the player and wait for the map, as fast travel does.
+func _go(p: Vector3) -> bool:
+	Game.traffic.clear()
+	Game.crowd.clear()
+	Game.streamer.jump(p)
+	var until := Time.get_ticks_msec() + 30000
+	while not Game.streamer.is_settled() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	Game.player.put(p, 0.0)
+	await _steps(0.1)
+	return Game.streamer.is_settled()
+
+
+## A road without other vehicles, with a car standing on it.
+func _car_on_road(kind: String, near: Vector3) -> Vehicle:
+	var road := Roads.nearest(near, 200.0, true)
+	var dir: Vector3 = road.dir
+	var car := Vehicle.make(kind, RandomNumberGenerator.new())
+	car.freeze = true
+	Game.traffic.add_child(car)
+	Game.traffic.parked.append(car)
+	var p: Vector3 = road.point
+	p.y = Game.streamer.height_at(p) + 0.1
+	car.global_transform = Transform3D(Basis.looking_at(Vector3(dir.x, 0, dir.z).normalized()), p)
+	await _steps(0.05)
+	return car
+
+
+## Bug caught: cars and people sink into or float above the drawn ground because the collision ground uses other triangles.
+func test_collision_ground_matches_the_drawn_ground() -> void:
+	var space := get_world_3d().direct_space_state
+	var worst := 0.0
+	var found := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in 400:
+		var p := PILIYANDALA + Vector3(rng.randf_range(-180, 180), 0, rng.randf_range(-180, 180))
+		var y := Game.streamer.height_at(p)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, y + 0.35, p.z), Vector3(p.x, y - 2.0, p.z), 1))
+		if hit.is_empty() or hit.position.y > y + 0.30:           # started inside a wall or a building
+			continue
+		found += 1
+		worst = maxf(worst, absf(hit.position.y - y))
+	check(found > 200, "only %d of 400 rays found the ground" % found)
+	check(worst < 0.03, "ground is off by %.3f m" % worst)
+
+
+## Bug caught: a chunk file that is missing or cut short stops the game instead of leaving a gap.
+func test_damaged_files_are_refused() -> void:
+	var f := FileAccess.open("user://broken.bin", FileAccess.WRITE)
+	f.store_buffer(PackedByteArray([200, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]))
+	f.close()
+	check(BinFile.open("user://broken.bin") == null, "a damaged file was accepted")
+	check(BinFile.open("user://not_there.bin") == null, "a missing file was accepted")
+	DirAccess.remove_absolute("user://broken.bin")
+	var chunk := Chunk.make(Vector2i(999, 999))
+	check(not chunk.build_far(), "a chunk without a file was built")
+	chunk.free()
+
+
+## Bug caught: a landmark that fast travel offers does not load, or drops the player through the ground.
+func test_fast_travel_reaches_every_town() -> void:
+	for l: Dictionary in Land.info.landmarks:
+		if l.group != "town" and l.group != "water" and l.group != "road":
+			continue
+		var ok := await _go(Vector3(l.x, 0, l.z))
+		check(ok, "%s did not load" % l.name)
+		check(Game.streamer.ready_at(Game.player.global_position), "%s has no ground" % l.name)
+		await _steps(1.0)
+		var above := Game.player.global_position.y - Game.streamer.height_at(Game.player.global_position)
+		check(above > -0.2 and above < 3.0, "%s: the player stands %.1f m above the ground" % [l.name, above])
+
+
+## Bug caught: a vehicle that tips over, sinks, jumps about or will not move, turn or stop.
+func test_every_vehicle_drives_and_stops() -> void:
+	await _go(KESBEWA)
+	for kind: String in Garage.TYPES:
+		var car := await _car_on_road(kind, KESBEWA)
+		Game.player.enter(car)
+		Game.player.locked = true                                 # the test holds the wheel
+		await _steps(1.5)
+		check(car.global_basis.y.y > 0.97, "%s does not stand level (%.2f)" % [kind, car.global_basis.y.y])
+		var sag := car.global_position.y - Game.streamer.height_at(car.global_position)
+		check(absf(sag) < 0.15, "%s rests %.2f m from the ground" % [kind, sag])
+		var from := car.global_position
+		Game.player.set_physics_process(false)
+		car.handbrake = false
+		car.throttle = 1.0
+		await _steps(3.0)
+		var gone := car.global_position.distance_to(from)
+		check(gone > 6.0, "%s only moved %.1f m in 3 s" % [kind, gone])
+		check(car.speed * 3.6 < car.spec.top * 1.1, "%s went %.0f km/h, above its top speed" % [kind, car.speed * 3.6])
+		check(car.global_basis.y.y > 0.85, "%s tipped over" % kind)
+		car.throttle = -1.0
+		var time := 0.0
+		while car.speed > 0.8 and time < 6.0:
+			await _steps(0.1)
+			time += 0.1
+		check(time < 6.0, "%s did not stop" % kind)
+		car.throttle = 0.0
+		Game.player.set_physics_process(true)
+		Game.player.leave()
+		Game.player.locked = false
+		await _steps(0.1)
+		Game.traffic.clear()
+		await _steps(0.05)
+
+
+## Bug caught: the player is left inside the car, under the road, or still "driving" after getting out.
+func test_getting_in_and_out() -> void:
+	await _go(KESBEWA)
+	var car := await _car_on_road("sedan", KESBEWA)
+	Game.player.put(car.door() + car.global_basis.x * 0.6)
+	await _steps(0.3)
+	check(Game.player.target == car, "a car right beside the player is not offered")
+	Game.player.enter(car)
+	check(Game.player.car == car and car.driver == Game.player, "the player did not get in")
+	check(not car.freeze, "the car is still fixed in place")
+	Game.player.enter(car)                                        # pressing the key twice must not matter
+	await _steps(0.5)
+	Game.player.leave()
+	await _steps(0.5)
+	check(Game.player.car == null and car.driver == null, "the player did not get out")
+	var local := car.global_transform.affine_inverse() * Game.player.global_position
+	check(absf(local.x) > car.size.size.x * 0.5, "the player stands inside the car")
+	check(absf(Game.player.global_position.y - Game.streamer.height_at(Game.player.global_position)) < 0.6, "the player is not on the ground")
+	Game.player.leave()                                           # already on foot
+	check(Game.player.car == null, "leaving twice broke something")
+
+
+## Bug caught: walking keys do nothing, or the player walks through walls of houses.
+func test_walking() -> void:
+	await _go(KESBEWA)
+	var from := Game.player.global_position
+	Input.action_press("forward")
+	await _steps(2.0)
+	Input.action_release("forward")
+	var gone := Game.player.global_position.distance_to(from)
+	check(gone > 2.0 and gone < 9.0, "walked %.1f m in 2 s" % gone)
+
+
+## Bug caught: the red line on the map ends in the wrong place, or freezes the game when no road leads there.
+func test_routes() -> void:
+	var goal := Vector3(3479, 0, 1341)
+	var line := Roads.route(PILIYANDALA, goal)
+	check(line.size() > 20, "no route from Piliyandala to Polgasowita")
+	if line.size() > 1:
+		check(line[-1].distance_to(Vector3(goal.x, line[-1].y, goal.z)) < 60.0, "the route ends %.0f m away" % line[-1].distance_to(goal))
+		var astray := 0
+		var total := 0.0
+		for i in range(1, line.size()):
+			total += line[i].distance_to(line[i - 1])
+			astray += 1 if Roads.nearest((line[i] + line[i - 1]) * 0.5, 12.0).is_empty() else 0
+		check(astray == 0, "%d pieces of the route do not follow a road" % astray)
+		check(total < 12000.0, "the route is %.0f m long for 6.1 km" % total)
+	Roads.route(PILIYANDALA, PILIYANDALA)
+	Roads.route(PILIYANDALA, Vector3(99999, 0, 99999))
+
+
+## Bug caught: traffic that jams for good, leaves the road, or sinks.
+func test_traffic_keeps_moving() -> void:
+	await _go(KESBEWA)
+	Game.player.global_position.y += 40.0                         # out of the way
+	Game.player.set_physics_process(false)
+	Game.traffic_amount = 1.0
+	await _steps(4.0)
+	check(Game.traffic.rides.size() > 15, "only %d vehicles on the road" % Game.traffic.rides.size())
+	var start := {}
+	for r in Game.traffic.rides:
+		start[r.car] = r.car.global_position
+	await _steps(20.0)
+	var moved := 0
+	var known := 0
+	var off_road := 0
+	for r in Game.traffic.rides:
+		if start.has(r.car):
+			known += 1
+			moved += 1 if r.car.global_position.distance_to(start[r.car]) > 25.0 else 0
+		var road := Roads.nearest(r.car.global_position, 60.0, false)
+		if road.is_empty() or Vector2(road.point.x - r.car.global_position.x, road.point.z - r.car.global_position.z).length() > 8.0:
+			off_road += 1
+	check(known > 5 and moved > known * 0.55, "only %d of %d vehicles got anywhere in 20 s" % [moved, known])
+	check(off_road <= 1, "%d vehicles left the road" % off_road)
+	Game.traffic_amount = 0.0
+	Game.player.set_physics_process(true)
+
+
+## Bug caught: a crash that leaves traffic frozen in place or throws vehicles into the sky.
+func test_hitting_a_parked_car_moves_it() -> void:
+	await _go(KESBEWA)
+	var other := await _car_on_road("micra", KESBEWA)
+	var car := Vehicle.make("sedan", RandomNumberGenerator.new())
+	car.freeze = true
+	Game.traffic.add_child(car)
+	Game.traffic.parked.append(car)
+	car.global_transform = other.global_transform.translated(other.global_basis.z * 9.0)
+	car.global_position.y = Game.streamer.height_at(car.global_position) + 0.1
+	await _steps(0.05)
+	Game.player.enter(car)
+	car.linear_velocity = -car.global_basis.z * 14.0
+	var from := other.global_position
+	var highest := 0.0
+	for i in 120:
+		await get_tree().physics_frame
+		highest = maxf(highest, other.global_position.y - Game.streamer.height_at(other.global_position))
+	check(not other.freeze and other.global_position.distance_to(from) > 0.8, "the parked car moved %.2f m" % other.global_position.distance_to(from))
+	check(car.global_position.distance_to(other.global_position) > 2.5, "the two cars are inside each other")
+	check(highest < 2.5, "the parked car flew %.1f m up" % highest)
+	Game.player.leave()
+
+
+## Triangles wound the wrong way are not drawn. The lines on every road were missing because of that.
+func test_road_paint_and_bridges_face_up() -> void:
+	var seen := 0
+	for file in DirAccess.get_files_at("res://world/chunks"):
+		var data := BinFile.open("res://world/chunks/" + file)
+		for name: String in ["line", "deck"]:
+			if not data.has(name + "_v"):
+				continue
+			var v := data.floats(name + "_v")
+			var index := data.ints(name + "_i")
+			var wrong := 0
+			for i in range(0, index.size(), 3):
+				var a := Vector2(v[index[i] * 5], v[index[i] * 5 + 2])
+				var b := Vector2(v[index[i + 1] * 5], v[index[i + 1] * 5 + 2])
+				var c := Vector2(v[index[i + 2] * 5], v[index[i + 2] * 5 + 2])
+				if (b - a).cross(c - a) < -0.0001:                   # x right, z down: clockwise on screen is positive
+					wrong += 1
+			seen += 1
+			check(wrong <= index.size() / 300, "%d of %d %s triangles in %s face down" % [wrong, index.size() / 3, name, file])   # a line may fold in a hairpin
+	check(seen > 100, "only %d chunks have painted lines" % seen)
+
+
+## Quitting while the map loads must not leave nodes behind.
+func test_leaving_while_the_map_loads() -> void:
+	while not Game.streamer._all_loaded:                          # chunks being built are not in the scene yet, so they count as left behind
+		await get_tree().process_frame
+	var before := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)
+	for wait in [3, 25, 60]:
+		var other := Streamer.new()
+		add_child(other)
+		other.jump(KESBEWA)
+		for i in wait:
+			await get_tree().process_frame
+		other.free()
+	await get_tree().process_frame
+	var left := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before
+	check(left <= 0, "%d nodes were left behind" % left)
