@@ -1,0 +1,162 @@
+class_name Sound
+extends Node
+## Engine, tyres, horns, steps, and the voices of the place around the player.
+
+const LOOPS := ["tuk", "bike", "car", "diesel", "skid", "wind", "rain", "day", "night"]
+
+var _streams: Dictionary[String, AudioStream] = {}
+var _engine: AudioStreamPlayer
+var _skid: AudioStreamPlayer
+var _wind: AudioStreamPlayer
+var _rain: AudioStreamPlayer
+var _day: AudioStreamPlayer
+var _night: AudioStreamPlayer
+var _horn: AudioStreamPlayer
+var _near: Array[AudioStreamPlayer3D] = []                        # engines of the closest traffic
+var _once: Array[AudioStreamPlayer3D] = []
+var _tune: AudioStreamPlayer3D
+var _thunder := 0.0
+
+
+func _ready() -> void:
+	for name: String in ["tuk", "bike", "car", "diesel", "horn_car", "horn_tuk", "horn_bus", "skid", "wind", "rain", "thunder", "step_0", "step_1", "step_2", "step_3",
+			"door", "thump", "day", "night", "bread_tune"]:
+		var s := load("res://assets/sounds/%s.wav" % name) as AudioStreamWAV
+		if name in LOOPS:
+			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			s.loop_begin = 0
+			s.loop_end = int(s.get_length() * s.mix_rate)
+		_streams[name] = s
+	_engine = _flat("car", -80.0)
+	_skid = _flat("skid", -80.0)
+	_wind = _flat("wind", -80.0)
+	_rain = _flat("rain", -80.0)
+	_day = _flat("day", -80.0)
+	_night = _flat("night", -80.0)
+	_horn = _flat("horn_car", -4.0, false)
+	for i in 6:
+		_near.append(_spatial(9.0, 90.0))
+	for i in 10:
+		_once.append(_spatial(7.0, 120.0))
+	_tune = _spatial(10.0, 110.0)
+	_tune.stream = _streams["bread_tune"]
+
+
+func _flat(name: String, db: float, play := true) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = _streams[name]
+	p.volume_db = db
+	add_child(p)
+	if play:
+		p.play()
+	return p
+
+
+func _spatial(unit: float, reach: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.unit_size = unit
+	p.max_distance = reach
+	p.attenuation_filter_cutoff_hz = 9000.0
+	add_child(p)
+	return p
+
+
+func _process(dt: float) -> void:
+	var player := Game.player
+	if player == null:
+		return
+	var car := player.car
+	if car:
+		var want := _streams[car.spec.sound]
+		if _engine.stream != want:
+			_engine.stream = want
+			_engine.play()
+		_engine.pitch_scale = lerpf(0.42, 1.9, car.revs)
+		_fade(_engine, 0.32 + 0.38 * absf(car.throttle) + car.revs * 0.2, dt)
+		var slip := 0.0
+		for w in car.wheels:
+			slip = maxf(slip, w.slip)
+		_fade(_skid, slip * 0.6 * lerpf(1.0, 0.25, Game.wetness), dt)
+		_fade(_wind, clampf(absf(car.speed) / 38.0, 0.0, 1.0) ** 1.5 * 0.7, dt)
+		if car.horn and not _horn.playing:
+			_horn.stream = _streams[_horn_of(car)]
+			_horn.play()
+	else:
+		_fade(_engine, 0.0, dt)
+		_fade(_skid, 0.0, dt)
+		_fade(_wind, 0.05, dt)
+	var inside := 0.45 if car and not car.spec.open else 1.0
+	_fade(_day, (1.0 - Game.darkness) * (1.0 - Game.atmosphere.rain * 0.8) * 0.55 * inside, dt)
+	_fade(_night, Game.darkness * (1.0 - Game.atmosphere.rain * 0.6) * 0.6 * inside, dt)
+	_fade(_rain, Game.atmosphere.rain * 0.6 * lerpf(1.0, 1.3, 1.0 - inside), dt)
+	_traffic(player)
+	if Game.atmosphere.lightning > 0.95 and _thunder <= 0.0:
+		_thunder = randf_range(0.8, 3.0)
+	if _thunder > 0.0:
+		_thunder -= dt
+		if _thunder <= 0.0:
+			play_at("thunder", player.global_position + Vector3(randf_range(-20, 20), 10, randf_range(-20, 20)), 4.0)
+
+
+func _fade(p: AudioStreamPlayer, level: float, dt: float) -> void:
+	p.volume_linear = lerpf(p.volume_linear, clampf(level, 0.0, 1.2), 1.0 - exp(-7.0 * dt))
+
+
+static func _horn_of(car: Vehicle) -> String:
+	return "horn_bus" if car.type in ["bus", "lorry"] else ("horn_tuk" if car.type in ["tuktuk", "pulsar"] else "horn_car")
+
+
+## Give the six closest running engines a voice.
+func _traffic(player: Player) -> void:
+	var here := player.global_position
+	var close: Array[Vehicle] = []
+	for r in Game.traffic.rides:
+		if r.car.global_position.distance_squared_to(here) < 8100.0:
+			close.append(r.car)
+	close.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.global_position.distance_squared_to(here) < b.global_position.distance_squared_to(here))
+	for i in _near.size():
+		var p := _near[i]
+		if i >= close.size():
+			p.stop()
+			continue
+		var s := _streams[close[i].spec.sound]
+		if p.stream != s or not p.playing:
+			p.stream = s
+			p.play(randf() * s.get_length())
+		p.global_position = close[i].global_position + Vector3.UP
+		p.pitch_scale = lerpf(0.45, 1.6, close[i].revs) * (1.0 + 0.04 * (i - 3))
+		p.volume_db = -5.0
+	var bread := Game.traffic.bread_van
+	if is_instance_valid(bread):
+		_tune.global_position = bread.global_position + Vector3.UP * 2.0
+		if not _tune.playing and bread.global_position.distance_to(here) < 120.0:
+			_tune.play()
+	elif _tune.playing:
+		_tune.stop()
+
+
+func play_at(name: String, p: Vector3, db := 0.0, pitch := 1.0) -> void:
+	for o in _once:
+		if not o.playing:
+			o.stream = _streams[name]
+			o.global_position = p
+			o.volume_db = db
+			o.pitch_scale = pitch
+			o.play()
+			return
+
+
+func beep(car: Vehicle) -> void:
+	play_at(_horn_of(car), car.global_position + Vector3.UP, -8.0, randf_range(0.94, 1.06))
+
+
+func footstep(p: Vector3, pace: float) -> void:
+	play_at("step_%d" % (randi() % 4), p, lerpf(-22.0, -12.0, clampf(pace / 6.0, 0.0, 1.0)), randf_range(0.85, 1.15))
+
+
+func door(p: Vector3) -> void:
+	play_at("door", p, -8.0)
+
+
+func thump(p: Vector3, strength: float) -> void:
+	play_at("thump", p, lerpf(-16.0, 0.0, strength), randf_range(0.85, 1.1))

@@ -1,0 +1,586 @@
+class_name Buildings
+## Turns the box records of one chunk into houses, shops and offices in the style of the Kesbewa area.
+
+enum Kind { HOUSE, SHOP, OFFICE, WAREHOUSE, SHED, TEMPLE, SUPERMARKET, SCHOOL, FUEL }
+enum Roof { CLAY_HIP, CLAY_GABLE, ASBESTOS, METAL, FLAT, UNFINISHED }
+
+# Texture layers, in the order of WALLS in pipeline/pack_assets.py.
+const PLASTER := 0
+const SMOOTH := 1
+const MOSSY := 2
+const GREY := 3
+const BLOCK := 4
+const DIRTY := 5
+const TILE := 6
+const TILE_PALE := 7
+const ASBESTOS := 8
+const IRON := 9
+const IRON_WORN := 10
+const SHEET := 11
+const SHUTTER := 12
+const GRANITE := 13
+const RUST := 14
+const FLOOR := 15
+
+const STOREY := 3.2
+const PLASTERS := [
+	Color(0.93, 0.90, 0.82), Color(0.95, 0.94, 0.91), Color(0.90, 0.83, 0.68), Color(0.93, 0.79, 0.58), Color(0.80, 0.86, 0.76),
+	Color(0.92, 0.86, 0.74), Color(0.76, 0.84, 0.87), Color(0.90, 0.72, 0.62), Color(0.88, 0.87, 0.84), Color(0.95, 0.88, 0.60),
+	Color(0.70, 0.78, 0.70), Color(0.84, 0.76, 0.70), Color(0.96, 0.95, 0.93), Color(0.72, 0.72, 0.71)]
+const BRIGHT := [Color(0.80, 0.46, 0.28), Color(0.30, 0.48, 0.60), Color(0.62, 0.24, 0.20), Color(0.40, 0.56, 0.42), Color(0.86, 0.72, 0.36), Color(0.62, 0.48, 0.58)]
+const WOOD := Color(0.36, 0.22, 0.13)
+const WHITE := Color(0.90, 0.89, 0.86)
+const DARK := Color(0.12, 0.12, 0.13)
+
+var solid: Pen                                                   # the cell being filled
+var glass: Pen
+var signs: Pen
+var hard: PackedVector3Array                                     # triangles the player and cars bump into
+
+var _s := Pen.new()                                              # one wall, in wall space: x along, y up, z outwards
+var _g := Pen.new()
+var _n := Pen.new()
+var _rng := RandomNumberGenerator.new()
+var _wall: Vector2
+var _paint: Color
+var _trim: Color
+var _frame: Color
+var _dirt := 0.5
+var _place: Transform3D
+var _boxes: Array[Vector4] = []                                  # all rectangles of this building in its own space: x, z, half width, half depth
+var _signs: PackedInt32Array
+
+
+static func tint(c: Color, a: float) -> Color:
+	return Color(c.r, c.g, c.b, a)
+
+
+## b holds 16 numbers per building starting at `at`; origin is the corner of the chunk.
+func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: PackedInt32Array, origin: Vector3) -> void:
+	var kind := int(b[at + 4])
+	var roof := int(b[at + 5])
+	var floors := maxi(1, int(b[at + 6]))
+	var side_front := int(b[at + 7])
+	var gap := b[at + 8]
+	_rng.seed = int(b[at + 9]) + 1
+	_place = Transform3D(Basis(Vector3.UP, -b[at + 3]), Vector3(b[at], b[at + 1], b[at + 2]) - origin)
+	_signs = sign_ids.slice(int(b[at + 12]), int(b[at + 12]) + int(b[at + 13]))
+	_boxes.clear()
+	var back := _place.affine_inverse()
+	var first := int(b[at + 10])
+	for r in range(first, first + int(b[at + 11])):
+		var c := back * (Vector3(rects[r * 4], 0, rects[r * 4 + 1]) - Vector3(origin.x, 0, origin.z))
+		_boxes.append(Vector4(c.x, c.z, rects[r * 4 + 2], rects[r * 4 + 3]))
+	_boxes.sort_custom(func(p: Vector4, q: Vector4) -> bool: return p.z * p.w > q.z * q.w)
+	_style(kind, roof)
+	var sink := b[at + 14] + 0.5
+	var base := 0.0 if kind in [Kind.SHED, Kind.WAREHOUSE] else (0.15 if gap < 4.0 or kind == Kind.SHOP else 0.35)
+	for i in _boxes.size():
+		var box := _boxes[i]
+		var levels := floors if i == 0 or floors == 1 or kind != Kind.HOUSE else maxi(1, floors - _rng.randi_range(0, 1))
+		var tall := _height(kind, levels)
+		for side in 4:
+			_side(box, side, side == side_front, i, kind, levels, tall, base, sink, gap)
+		_roof(box, roof, kind, base + tall, i, levels)
+		_block(box, base + tall, sink)
+
+
+func _height(kind: int, levels: int) -> float:
+	match kind:
+		Kind.WAREHOUSE: return 6.5
+		Kind.SHED: return 2.5
+		Kind.SUPERMARKET: return 5.0 if levels == 1 else levels * 3.6
+	return levels * STOREY - 0.1
+
+
+func _style(kind: int, roof: int) -> void:
+	var pick := _rng.randf()
+	_dirt = clampf(_rng.randfn(0.40, 0.25), 0.03, 1.0)
+	_wall = Vector2(PLASTER if pick < 0.5 else SMOOTH, 0.92)
+	_paint = PLASTERS[_rng.randi() % PLASTERS.size()]
+	if kind == Kind.HOUSE and pick > 0.93:
+		_paint = BRIGHT[_rng.randi() % BRIGHT.size()].lerp(Color.WHITE, 0.35)
+	if kind == Kind.SHOP and pick > 0.86:
+		_paint = BRIGHT[_rng.randi() % BRIGHT.size()].lerp(Color.WHITE, 0.2)
+	if roof == Roof.UNFINISHED or (kind == Kind.HOUSE and pick < 0.07) or (kind == Kind.SHED and pick < 0.45):
+		_wall = Vector2(BLOCK, 0.85)
+		_paint = Color(0.66, 0.64, 0.60).darkened(_rng.randf() * 0.15)
+	elif kind == Kind.SHED:
+		_wall = Vector2(IRON_WORN if pick < 0.8 else MOSSY, 0.0)
+		_paint = Color(0.88, 0.86, 0.82)
+	elif kind == Kind.WAREHOUSE:
+		_wall = Vector2(SHEET, 0.95)
+		_paint = [Color(0.72, 0.76, 0.78), Color(0.42, 0.56, 0.68), Color(0.80, 0.78, 0.70), Color(0.45, 0.60, 0.50)][_rng.randi() % 4]
+	elif kind == Kind.HOUSE and pick < 0.20:
+		_wall = Vector2(MOSSY, 0.55)
+	elif kind == Kind.TEMPLE:
+		_paint = Color(0.96, 0.95, 0.92)
+	_trim = WHITE if _rng.randf() < 0.65 else _paint.darkened(0.35)
+	_frame = [WOOD, WOOD, Color(0.25, 0.15, 0.09), Color(0.86, 0.86, 0.84), DARK][_rng.randi() % 5]
+
+
+## One outer wall. Everything is laid out in wall space and then turned into place.
+func _side(box: Vector4, side: int, is_front: bool, index: int, kind: int, levels: int, tall: float, base: float, sink: float, gap: float) -> void:
+	var out: Vector3 = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][side]
+	var right := Vector3(out.z, 0, -out.x)
+	var half_len := box.z if side % 2 == 0 else box.w
+	var half_out := box.w if side % 2 == 0 else box.z
+	var centre := Vector3(box.x, base, box.y)
+	var wide := half_len * 2.0
+	var frame := Transform3D(Basis(right, Vector3.UP, out), centre + out * half_out - right * half_len)
+	_s.clear(); _g.clear(); _n.clear()
+	var paint := tint(_paint, _dirt)
+	# Footing down to the lowest ground around the building.
+	_s.front(-0.04, -base - sink, wide + 0.04, 0.0, 0.05, Vector2(DIRTY, 0), Color(0.85, 0.82, 0.78, 0.8))
+	_s.quad(Vector3(-0.04, 0, 0.05), Vector3(wide + 0.04, 0, 0.05), Vector3(wide + 0.04, 0, 0), Vector3(-0.04, 0, 0), Vector3.UP, 0, 0, wide, 0.05, Vector2(DIRTY, 0), Color(0.85, 0.82, 0.78, 0.8))
+	if kind == Kind.WAREHOUSE:
+		_warehouse_side(wide, tall, is_front and index == 0, paint)
+	elif kind == Kind.SHED:
+		_shed_side(wide, tall, is_front, paint)
+	else:
+		var storey := tall / levels
+		for level in levels:
+			var y0 := storey * level
+			var shop := is_front and level == 0 and kind in [Kind.SHOP, Kind.SUPERMARKET]
+			if shop:
+				_shop_floor(wide, storey, kind, paint, index)
+			else:
+				_storey(wide, y0, y0 + storey, frame, level, is_front and index == 0, kind, paint)
+		if is_front and index == 0:
+			_front_extras(wide, tall, storey, levels, kind, gap, base)
+		if levels > 1 and kind != Kind.HOUSE:
+			for level in range(1, levels):
+				_s.box(0, storey * level - 0.12, 0, wide, storey * level + 0.1, 0.09, Vector2(GREY, 0.8), tint(_trim, _dirt))
+	var t := _place * frame
+	solid.add(_s, t)
+	if not _g.is_empty():
+		glass.add(_g, t)
+	if not _n.is_empty():
+		signs.add(_n, t)
+
+
+## A plain storey: windows (and the main door) spread evenly between solid piers.
+func _storey(wide: float, y0: float, y1: float, frame: Transform3D, level: int, main: bool, kind: int, paint: Color) -> void:
+	var spacing := 2.6 if kind in [Kind.OFFICE, Kind.SCHOOL, Kind.SUPERMARKET] else 3.3
+	var count := int((wide - 0.8) / spacing)
+	if wide > 1.9 and count == 0:
+		count = 1
+	var holes := PackedFloat32Array()                            # x0, x1, y0, y1, is door
+	var step := wide / maxi(count, 1)
+	var door := _rng.randi() % maxi(count, 1) if main and level == 0 else -1
+	for i in count:
+		if door != i and kind == Kind.HOUSE and _rng.randf() < 0.22:
+			continue
+		var x := step * (i + 0.5)
+		var probe := frame * Vector3(x, 1.0, 0.3)
+		var hidden := false
+		for b in _boxes:
+			if absf(probe.x - b.x) < b.z and absf(probe.z - b.y) < b.w:
+				hidden = true
+		if hidden:
+			continue
+		if door == i:
+			holes.append_array(PackedFloat32Array([x - 0.55, x + 0.55, y0, y0 + 2.15, 1.0]))
+		else:
+			var hw: float = minf(step * 0.40, 1.05) if kind in [Kind.OFFICE, Kind.SCHOOL] else [0.45, 0.65, 0.9][_rng.randi() % 3]
+			hw = minf(hw, step * 0.42)
+			var low := 1.75 if hw < 0.5 and _rng.randf() < 0.35 else 0.95
+			holes.append_array(PackedFloat32Array([x - hw, x + hw, y0 + low, y0 + 2.2, 0.0]))
+	var from := 0.0
+	for h in range(0, holes.size(), 5):
+		var x0 := holes[h]
+		var x1 := holes[h + 1]
+		var b0 := holes[h + 2]
+		var b1 := holes[h + 3]
+		_s.front(from, y0, x0, y1, 0, _wall, paint)
+		if b0 > y0:
+			_s.front(x0, y0, x1, b0, 0, _wall, paint)
+		_s.front(x0, b1, x1, y1, 0, _wall, paint)
+		_reveal(x0, b0, x1, b1, 0.13, paint)
+		if holes[h + 4] > 0.5:
+			_door(x0, b0, x1, b1)
+		else:
+			_window(x0, b0, x1, b1, y0, kind)
+		from = x1
+	_s.front(from, y0, wide, y1, 0, _wall, paint)
+
+
+func _reveal(x0: float, y0: float, x1: float, y1: float, deep: float, paint: Color) -> void:
+	var c := tint(paint, 0.0)
+	_s.quad(Vector3(x0, y0, 0), Vector3(x0, y0, -deep), Vector3(x0, y1, -deep), Vector3(x0, y1, 0), Vector3.RIGHT, 0, y0, deep, y1, _wall, c)
+	_s.quad(Vector3(x1, y0, -deep), Vector3(x1, y0, 0), Vector3(x1, y1, 0), Vector3(x1, y1, -deep), Vector3.LEFT, 0, y0, deep, y1, _wall, c)
+	_s.quad(Vector3(x0, y0, 0), Vector3(x1, y0, 0), Vector3(x1, y0, -deep), Vector3(x0, y0, -deep), Vector3.UP, x0, 0, x1, deep, _wall, c)
+	_s.quad(Vector3(x0, y1, -deep), Vector3(x1, y1, -deep), Vector3(x1, y1, 0), Vector3(x0, y1, 0), Vector3.DOWN, x0, 0, x1, deep, _wall, c)
+
+
+func _pane(x0: float, y0: float, x1: float, y1: float, z: float, shape: float, floor_y: float, seed_: float) -> void:
+	_g.quad(Vector3(x0, y0, z), Vector3(x1, y0, z), Vector3(x1, y1, z), Vector3(x0, y1, z), Vector3(0, 0, 1),
+			0, 0, x1 - x0, y1 - y0, Vector2(x1 - x0, y1 - y0), Color(seed_, shape, clampf((y0 - floor_y) / 4.0, 0, 1), 1))
+
+
+func _window(x0: float, y0: float, x1: float, y1: float, floor_y: float, kind: int) -> void:
+	var z := -0.10
+	var wood := Vector2(SMOOTH, 1.0)
+	var f := tint(_frame, 0.0)
+	var e := 0.055
+	_pane(x0, y0, x1, y1, -0.125, 0.0, floor_y, _rng.randf())
+	_s.front(x0, y0, x1, y0 + e, z, wood, f)
+	_s.front(x0, y1 - e, x1, y1, z, wood, f)
+	_s.front(x0, y0, x0 + e, y1, z, wood, f)
+	_s.front(x1 - e, y0, x1, y1, z, wood, f)
+	var parts := maxi(1, roundi((x1 - x0) / 0.62))
+	for i in range(1, parts):
+		var x := lerpf(x0, x1, float(i) / parts)
+		_s.box(x - 0.03, y0, -0.125, x + 0.03, y1, -0.08, wood, f, false, false)
+	if y1 - y0 > 1.0:
+		_s.front(x0, y1 - 0.38, x1, y1 - 0.33, z + 0.005, wood, f)
+	if kind == Kind.HOUSE and _rng.randf() < 0.55:               # security bars
+		var y := y0 + 0.16
+		while y < y1 - 0.1:
+			_s.front(x0, y, x1, y + 0.016, -0.055, wood, Color(0.80, 0.80, 0.78, 0))
+			y += 0.16
+	_s.box(x0 - 0.07, y0 - 0.07, 0, x1 + 0.07, y0, 0.07, Vector2(GREY, 0.8), tint(_trim, _dirt))
+	if _wall.x != BLOCK and _rng.randf() < 0.6:                   # concrete sunshade
+		_s.box(x0 - 0.18, y1 + 0.10, 0, x1 + 0.18, y1 + 0.18, 0.48, Vector2(GREY, 0.85), tint(_trim, 0.9))
+	if _rng.randf() < (0.30 if kind == Kind.OFFICE else 0.07):
+		_aircon(x1 + 0.15, y0 - 0.2)
+
+
+func _aircon(x: float, y: float) -> void:
+	_s.box(x, y, 0.06, x + 0.78, y + 0.54, 0.34, Vector2(SMOOTH, 1.0), Color(0.84, 0.84, 0.81, 0.35))
+	_s.front(x + 0.08, y + 0.06, x + 0.52, y + 0.48, 0.345, Vector2(SHUTTER, 1.0), Color(0.22, 0.22, 0.22, 0))
+
+
+func _door(x0: float, y0: float, x1: float, y1: float) -> void:
+	var wood := Vector2(SMOOTH, 1.0)
+	var c := tint(_frame if _frame.v < 0.6 else WOOD, 0.1)
+	_s.front(x0, y0, x1, y1, -0.11, wood, c)
+	for i in 2:
+		var x := lerpf(x0, x1, 0.5 * i)
+		_s.box(x + 0.09, y0 + 0.15, -0.11, x + 0.47, y0 + 0.9, -0.09, wood, c.darkened(0.2), true, false)
+		_s.box(x + 0.09, y0 + 1.05, -0.11, x + 0.47, y1 - 0.15, -0.09, wood, c.darkened(0.2), true, false)
+	_s.box(x0 - 0.25, y0 - 0.16, 0, x1 + 0.25, y0, 0.75, Vector2(FLOOR, 0.3), Color(0.72, 0.42, 0.34, 0.3))
+
+
+## Shop front: bays with open shops, roller shutters or glass, and the name boards above.
+func _shop_floor(wide: float, storey: float, kind: int, paint: Color, index: int) -> void:
+	var top := storey - (1.35 if kind == Kind.SUPERMARKET else 0.75)
+	var bays := maxi(1, roundi(wide / (4.4 if kind == Kind.SUPERMARKET else 3.4)))
+	var pier := 0.16
+	var step := wide / bays
+	_s.front(0, top, wide, storey, 0, _wall, paint)
+	for i in bays:
+		var x0 := step * i + pier
+		var x1 := step * (i + 1) - pier
+		_s.front(step * i, 0, x0, top, 0, _wall, paint)
+		_s.front(x1, 0, step * (i + 1), top, 0, _wall, paint)
+		var pick := _rng.randf()
+		if kind == Kind.SUPERMARKET or pick < 0.22:
+			_reveal(x0, 0, x1, top, 0.10, paint)
+			_pane(x0, 0, x1, top, -0.09, 1.0, 0, _rng.randf())
+			var metal := Color(0.70, 0.71, 0.72, 0) if kind != Kind.SUPERMARKET else Color(0.16, 0.17, 0.18, 0)
+			var parts := maxi(2, roundi((x1 - x0) / 1.15))
+			for k in parts + 1:
+				var x := lerpf(x0, x1 - 0.06, float(k) / parts)
+				_s.box(x, 0, -0.09, x + 0.06, top, -0.04, Vector2(SMOOTH, 1), metal, false, false)
+			_s.front(x0, 2.25, x1, 2.33, -0.045, Vector2(SMOOTH, 1), metal)
+			_s.front(x0, 0, x1, 0.12, -0.045, Vector2(SMOOTH, 1), metal)
+		elif pick < 0.66:
+			_reveal(x0, 0, x1, top, 0.18, paint)
+			_pane(x0, 0, x1, top, -0.17, 0.5, 0, _rng.randf())
+			_s.box(x0, top - 0.34, -0.17, x1, top, -0.02, Vector2(SHUTTER, 0.9), _shutter_paint())
+			if _rng.randf() < 0.75:                              # counter with a glass top
+				var a := x0 + _rng.randf_range(0.0, 0.5)
+				var b := minf(x1, a + _rng.randf_range(1.2, 2.0))
+				_s.box(a, 0, -0.16, b, 0.92, 0.12, Vector2(SMOOTH, 1), Color(0.55, 0.42, 0.30, 0.2))
+		else:
+			_reveal(x0, 0, x1, top, 0.12, paint)
+			_s.front(x0, 0, x1, top, -0.11, Vector2(SHUTTER, 0.9), _shutter_paint())
+	# A step along the whole front.
+	_s.box(-0.02, -0.16, 0, wide + 0.02, 0, 0.55, Vector2(FLOOR, 0.0), Color(0.95, 0.9, 0.86, 0.4))
+	_name_boards(wide, top, storey, kind, index)
+	if kind == Kind.SHOP and _rng.randf() < 0.55:                # sheet metal awning on brackets
+		var y := top - 0.02
+		var c := tint([Color(0.45, 0.60, 0.72), Color(0.66, 0.68, 0.68), Color(0.55, 0.28, 0.22), Color(0.34, 0.52, 0.40)][_rng.randi() % 4], 0.6)
+		_s.slope(Vector3(0, y - 0.42, 1.5), Vector3(wide, y - 0.42, 1.5), Vector3(wide, y, 0), Vector3(0, y, 0), Vector2(IRON, 0.7), c)
+		_s.slope(Vector3(wide, y - 0.44, 1.5), Vector3(0, y - 0.44, 1.5), Vector3(0, y - 0.02, 0), Vector3(wide, y - 0.02, 0), Vector2(IRON, 0.7), c.darkened(0.3))
+		for i in bays + 1:
+			var x := clampf(step * i, 0.05, wide - 0.05)
+			_s.box(x - 0.02, y - 0.46, 0, x + 0.02, y - 0.42, 1.45, Vector2(SMOOTH, 1), Color(0.3, 0.3, 0.3, 0.3))
+
+
+func _shutter_paint() -> Color:
+	return tint([Color(0.62, 0.64, 0.66), Color(0.35, 0.48, 0.62), Color(0.72, 0.70, 0.64), Color(0.32, 0.46, 0.38), Color(0.52, 0.24, 0.20)][_rng.randi() % 5], 0.45)
+
+
+func _name_boards(wide: float, top: float, storey: float, kind: int, index: int) -> void:
+	if _signs.is_empty() or index > 0:
+		return
+	var step := wide / _signs.size()
+	var tall := 1.15 if kind == Kind.SUPERMARKET else 0.88
+	for i in _signs.size():
+		var id := _signs[i]
+		var w := minf(step - 0.12, tall * 512.0 / 112.0 * 1.25)
+		var h := minf(tall, w * 112.0 / 512.0 * 1.2)
+		if w < 0.8:
+			continue
+		var mid := step * (i + 0.5)
+		var y := top + (storey - top) * 0.5 - h * 0.5 + 0.12
+		var x0 := mid - w * 0.5
+		_s.box(x0 - 0.04, y - 0.04, 0, x0 + w + 0.04, y + h + 0.04, 0.17, Vector2(SMOOTH, 1), Color(0.75, 0.75, 0.74, 0.2))
+		var slot := id % 72
+		var u := (slot % 4) * 0.25
+		var t := (slot / 4) * 112.0 / 2048.0
+		var a := Vector3(x0, y, 0.176)
+		_n.quad(a, a + Vector3(w, 0, 0), a + Vector3(w, h, 0), a + Vector3(0, h, 0), Vector3(0, 0, 1), u + 0.001, t + 112.0 / 2048.0 - 0.0006, u + 0.249, t + 0.0006,
+				Vector2(id / 72, 1.7 if kind == Kind.SUPERMARKET or _rng.randf() < 0.6 else 0.15), Color.WHITE)
+
+
+## Porch, balcony, boards on upper floors.
+func _front_extras(wide: float, tall: float, storey: float, levels: int, kind: int, gap: float, base: float) -> void:
+	var concrete := Vector2(GREY, 0.85)
+	var c := tint(_trim, _dirt)
+	if kind == Kind.HOUSE and gap > 4.5 and wide > 4.0 and _rng.randf() < 0.75:
+		var w := clampf(wide * _rng.randf_range(0.45, 1.0), 3.2, 9.0)
+		var x0 := 0.0 if _rng.randf() < 0.5 else wide - w
+		var deep := minf(_rng.randf_range(1.8, 3.4), gap - 2.0)
+		var y := 2.75
+		_s.box(x0, -base - 0.4, 0, x0 + w, 0.0, deep, Vector2(FLOOR, 0.35), Color(0.70, 0.40, 0.32, 0.3), true, false)
+		var posts := maxi(2, roundi(w / 2.8) + 1)
+		var round_ := _rng.randf() < 0.4
+		for i in posts:
+			var x := x0 + 0.18 + (w - 0.36) * i / (posts - 1)
+			if round_:
+				_s.tube(Vector3(x, 0, deep - 0.2), 0.13, 0.11, y, 8, Vector2(SMOOTH, 1), c)
+			else:
+				_s.box(x - 0.12, 0, deep - 0.32, x + 0.12, y, deep - 0.08, Vector2(PLASTER, 0.95), c, false, false, true)
+		if levels > 1 or _rng.randf() < 0.45:                     # concrete slab, a balcony when there is a floor above
+			_s.box(x0 - 0.15, y, 0, x0 + w + 0.15, y + 0.18, deep + 0.15, concrete, c)
+			if levels > 1:
+				_railing(x0 - 0.1, x0 + w + 0.1, y + 0.18, deep + 0.08)
+		else:
+			var tile := Vector2(TILE if _rng.randf() < 0.6 else ASBESTOS, 0.0)
+			var rc := Color(1, 1, 1, 0.6)
+			_s.slope(Vector3(x0 - 0.3, y - 0.05, deep + 0.45), Vector3(x0 + w + 0.3, y - 0.05, deep + 0.45), Vector3(x0 + w + 0.3, y + 0.42, 0), Vector3(x0 - 0.3, y + 0.42, 0), tile, rc)
+			_s.slope(Vector3(x0 + w + 0.3, y - 0.08, deep + 0.45), Vector3(x0 - 0.3, y - 0.08, deep + 0.45), Vector3(x0 - 0.3, y + 0.39, 0), Vector3(x0 + w + 0.3, y + 0.39, 0), Vector2(SMOOTH, 1), Color(0.75, 0.72, 0.66, 0))
+			_s.box(x0 - 0.3, y - 0.2, deep + 0.40, x0 + w + 0.3, y - 0.04, deep + 0.46, Vector2(SMOOTH, 1), tint(WHITE, 0.6))
+	elif kind in [Kind.SHOP, Kind.OFFICE] and levels > 1 and _rng.randf() < 0.4:
+		_s.box(0, storey - 0.05, 0, wide, storey + 0.1, 1.1, concrete, c)
+		_railing(0.05, wide - 0.05, storey + 0.1, 1.05)
+	if kind == Kind.OFFICE and not _signs.is_empty():
+		_name_boards(wide, tall - 1.3, tall, Kind.SUPERMARKET, 0)
+	elif kind == Kind.SCHOOL and not _signs.is_empty():
+		_name_boards(wide, tall - 1.0, tall, kind, 0)
+
+
+func _railing(x0: float, x1: float, y: float, z: float) -> void:
+	var metal := Vector2(SMOOTH, 1)
+	var c := Color(0.82, 0.82, 0.80, 0.4) if _rng.randf() < 0.5 else Color(0.16, 0.15, 0.15, 0.3)
+	_s.box(x0, y + 0.92, z - 0.05, x1, y + 0.98, z, metal, c, true, true, true)
+	_s.box(x0, y + 0.10, z - 0.04, x1, y + 0.13, z - 0.01, metal, c, true, true, true)
+	var bars := mini(60, int((x1 - x0) / 0.16))
+	for i in bars + 1:
+		var x := lerpf(x0, x1 - 0.02, float(i) / maxi(1, bars))
+		_s.box(x, y + 0.1, z - 0.035, x + 0.02, y + 0.94, z - 0.015, metal, c, false, false)
+	for x: float in [x0, x1]:
+		_s.quad(Vector3(x, y + 0.92, 0), Vector3(x, y + 0.92, z), Vector3(x, y + 0.98, z), Vector3(x, y + 0.98, 0), Vector3.LEFT, 0, 0, z, 0.06, metal, c)
+		_s.quad(Vector3(x, y + 0.92, z), Vector3(x, y + 0.92, 0), Vector3(x, y + 0.98, 0), Vector3(x, y + 0.98, z), Vector3.RIGHT, 0, 0, z, 0.06, metal, c)
+
+
+func _warehouse_side(wide: float, tall: float, main: bool, paint: Color) -> void:
+	_s.front(0, 0, wide, 1.1, 0.02, Vector2(GREY, 0.7), Color(0.75, 0.73, 0.70, 0.9))
+	_s.front(0, 1.1, wide, tall, 0, _wall, paint)
+	if main:
+		var doors := maxi(1, int(wide / 9.0))
+		for i in doors:
+			var x := wide * (i + 0.5) / doors
+			var w := minf(2.1, wide / doors * 0.4)
+			_s.box(x - w - 0.12, 0, 0, x + w + 0.12, 4.32, 0.08, Vector2(SMOOTH, 1), Color(0.3, 0.32, 0.34, 0.3), true, false)
+			_s.front(x - w, 0, x + w, 4.2, 0.085, Vector2(SHUTTER, 0.9), _shutter_paint())
+		if not _signs.is_empty():
+			_name_boards(wide, 4.4, tall, Kind.SUPERMARKET, 0)
+	else:
+		for i in int(wide / 4.0):
+			_pane(4.0 * i + 1.2, tall - 1.5, 4.0 * i + 2.8, tall - 0.8, 0.03, 0.0, 0.0, 0.31)
+
+
+func _shed_side(wide: float, tall: float, main: bool, paint: Color) -> void:
+	_s.front(0, 0, wide, tall, 0, _wall, paint)
+	if main:
+		var w := minf(0.9, wide * 0.7)
+		_s.box(wide * 0.5 - w * 0.5, 0, 0, wide * 0.5 + w * 0.5, minf(2.0, tall - 0.2), 0.03, Vector2(IRON_WORN, 0.3), Color(0.55, 0.50, 0.45, 0.6), true, false)
+
+
+func _roof(box: Vector4, roof: int, kind: int, y: float, index: int, levels: int) -> void:
+	_s.clear()
+	var hx := box.z
+	var hz := box.w
+	var turn := Basis.IDENTITY
+	if hz > hx:                                                  # the ridge runs along the longer side
+		turn = Basis(Vector3.UP, PI / 2)
+		hx = box.w
+		hz = box.z
+	match roof:
+		Roof.CLAY_HIP, Roof.CLAY_GABLE:
+			var pale := _rng.randf() < 0.3
+			var c := Color(1, 1, 1, 0.65).darkened(_rng.randf() * 0.3)
+			c.a = 0.7
+			_pitched(hx, hz, 0.75, tan(deg_to_rad(25.0)), roof == Roof.CLAY_HIP, Vector2(TILE_PALE if pale else TILE, 0), c, true)
+		Roof.ASBESTOS:
+			_pitched(hx, hz, 0.6, tan(deg_to_rad(15.0)), false, Vector2(ASBESTOS, 0), Color(0.86, 0.85, 0.82, 1.0), false)
+		Roof.METAL:
+			var c: Color = [Color(0.50, 0.24, 0.18), Color(0.30, 0.42, 0.55), Color(0.62, 0.64, 0.64), Color(0.28, 0.42, 0.33)][_rng.randi() % 4]
+			var plain := kind == Kind.SHED
+			_pitched(hx, hz, 0.45 if plain else 0.6, tan(deg_to_rad(11.0)), false, Vector2(IRON_WORN if plain else SHEET, 0.0 if plain else 0.95), Color(0.85, 0.83, 0.8, 0.5) if plain else tint(c, 0.4), false)
+		_:
+			_flat(hx, hz, roof == Roof.UNFINISHED, kind, index, levels)
+	solid.add(_s, _place * Transform3D(turn, Vector3(box.x, y, box.y)))
+
+
+func _pitched(hx: float, hz: float, over: float, rise: float, hip: bool, tile: Vector2, c: Color, ridge: bool) -> void:
+	var ex := hx + over * (1.0 if hip else 0.7)
+	var ez := hz + over
+	var low := -over * rise
+	var top := hz * rise
+	var rx := maxf(0.0, hx - hz) if hip else ex
+	var a := Vector3(-ex, low, ez); var b := Vector3(ex, low, ez)
+	var c2 := Vector3(ex, low, -ez); var d := Vector3(-ex, low, -ez)
+	var p := Vector3(-rx, top, 0); var q := Vector3(rx, top, 0)
+	_s.slope(a, b, q, p, tile, c)
+	_s.slope(c2, d, p, q, tile, c)
+	var under := Vector2(SMOOTH, 1)
+	var soffit := Color(0.62, 0.58, 0.52, 0.2)
+	var fascia := tint(_trim if ridge else Color(0.5, 0.48, 0.45), 0.6)
+	if hip:
+		_s.slope(b, c2, q, q, tile, c)
+		_s.slope(d, a, p, p, tile, c)
+	else:
+		# Gable walls up to the ridge.
+		for s: float in [-1.0, 1.0]:
+			var g0 := Vector3(s * hx, 0, s * hz); var g1 := Vector3(s * hx, 0, -s * hz); var g2 := Vector3(s * hx, top, 0)
+			_s.quad(g0, g1, g2, g2, Vector3(s, 0, 0), 0, 2.5, hz * 2, 2.5 + top, _wall, tint(_paint, _dirt))
+	# Underside, so the eaves are not see-through, and a board along the edge.
+	var drop := Vector3(0, -0.05, 0)
+	_s.slope(b + drop, a + drop, p + drop, q + drop, under, soffit)
+	_s.slope(d + drop, c2 + drop, q + drop, p + drop, under, soffit)
+	if hip:
+		_s.slope(c2 + drop, b + drop, q + drop, q + drop, under, soffit)
+		_s.slope(a + drop, d + drop, p + drop, p + drop, under, soffit)
+	var h := Vector3(0, -0.17, 0)
+	_s.quad(a + h, b + h, b, a, Vector3(0, 0, 1), 0, 0, ex * 2, 0.17, under, fascia)
+	_s.quad(c2 + h, d + h, d, c2, Vector3(0, 0, -1), 0, 0, ex * 2, 0.17, under, fascia)
+	if hip:
+		_s.quad(b + h, c2 + h, c2, b, Vector3(1, 0, 0), 0, 0, ez * 2, 0.17, under, fascia)
+		_s.quad(d + h, a + h, a, d, Vector3(-1, 0, 0), 0, 0, ez * 2, 0.17, under, fascia)
+	if ridge:
+		var rc := Color(0.80, 0.62, 0.52, 0.9)
+		_cap(p, q, tile, rc)
+		if hip:
+			_cap(a, p, tile, rc); _cap(d, p, tile, rc); _cap(b, q, tile, rc); _cap(c2, q, tile, rc)
+
+
+## Half round tiles along a ridge.
+func _cap(a: Vector3, b: Vector3, tile: Vector2, c: Color) -> void:
+	var run := b - a
+	if run.length() < 0.2:
+		return
+	var side := run.cross(Vector3.UP).normalized() * 0.13
+	var lift := Vector3(0, 0.10, 0)
+	var n0 := (Vector3.UP + side * 5.0).normalized()
+	var n1 := (Vector3.UP - side * 5.0).normalized()
+	_s.quad(a + side, b + side, b + lift, a + lift, n0, 0, 0, run.length(), 0.16, Vector2(tile.x, 0.7), c)
+	_s.quad(b - side, a - side, a + lift, b + lift, n1, 0, 0, run.length(), 0.16, Vector2(tile.x, 0.7), c)
+
+
+func _flat(hx: float, hz: float, unfinished: bool, kind: int, index: int, levels: int) -> void:
+	var concrete := Vector2(DIRTY if unfinished else GREY, 0.3 if unfinished else 0.8)
+	var c := Color(0.85, 0.82, 0.78, 1.0) if unfinished else tint(_trim, 0.95)
+	var o := 0.35 if unfinished or kind == Kind.HOUSE else 0.12
+	_s.box(-hx - o, 0, -hz - o, hx + o, 0.16, hz + o, concrete, c, true, true, true)
+	if unfinished:                                               # columns waiting for the next floor
+		for ix in range(0, maxi(2, int(hx / 1.9) + 1)):
+			for iz in range(0, maxi(2, int(hz / 1.9) + 1)):
+				var x := lerpf(-hx + 0.15, hx - 0.15, float(ix) / maxi(1, maxi(2, int(hx / 1.9) + 1) - 1))
+				var z := lerpf(-hz + 0.15, hz - 0.15, float(iz) / maxi(1, maxi(2, int(hz / 1.9) + 1) - 1))
+				var h := _rng.randf_range(0.2, 0.9)
+				_s.box(x - 0.12, 0.16, z - 0.12, x + 0.12, 0.16 + h, z + 0.12, concrete, c, true, false, true)
+				for k in 3:
+					var dx := -0.08 + 0.08 * k
+					_s.box(x + dx, 0.16 + h, z - 0.07 + 0.05 * k, x + dx + 0.016, 0.9 + h, z - 0.054 + 0.05 * k, Vector2(RUST, 0), Color(0.6, 0.45, 0.4, 0), false, false, true)
+	else:                                                        # parapet
+		var h := _rng.randf_range(0.5, 1.1) if kind != Kind.HOUSE else 0.35
+		var w := 0.14
+		var pc := tint(_paint, 0.9)
+		var x := hx + o
+		var z := hz + o
+		_s.box(-x, 0.16, z - w, x, 0.16 + h, z, _wall, pc, true, false, true)
+		_s.box(-x, 0.16, -z, x, 0.16 + h, -z + w, _wall, pc, true, false, true)
+		_s.box(x - w, 0.16, -z + w, x, 0.16 + h, z - w, _wall, pc, true, false, true)
+		_s.box(-x, 0.16, -z + w, -x + w, 0.16 + h, z - w, _wall, pc, true, false, true)
+	if index == 0 and (levels > 1 or _rng.randf() < 0.5):         # plastic water tank on a stand
+		var x := _rng.randf_range(-0.6, 0.6) * hx
+		var z := _rng.randf_range(-0.6, 0.6) * hz
+		var c2 := Color(0.05, 0.05, 0.055, 0.4) if _rng.randf() < 0.6 else Color(0.10, 0.22, 0.42, 0.3)
+		_s.box(x - 0.6, 0.16, z - 0.6, x + 0.6, 0.75, z + 0.6, concrete, c, true, false, true)
+		_s.tube(Vector3(x, 0.75, z), 0.55, 0.55, 1.05, 10, Vector2(SMOOTH, 1), c2)
+		_s.tube(Vector3(x, 1.80, z), 0.55, 0.20, 0.20, 10, Vector2(SMOOTH, 1), c2, true)
+
+
+## Solid box for physics.
+func _block(box: Vector4, top: float, sink: float) -> void:
+	var p := PackedVector3Array([
+		Vector3(box.x - box.z, -sink, box.y - box.w), Vector3(box.x + box.z, -sink, box.y - box.w), Vector3(box.x + box.z, -sink, box.y + box.w), Vector3(box.x - box.z, -sink, box.y + box.w),
+		Vector3(box.x - box.z, top, box.y - box.w), Vector3(box.x + box.z, top, box.y - box.w), Vector3(box.x + box.z, top, box.y + box.w), Vector3(box.x - box.z, top, box.y + box.w)])
+	p = _place * p
+	for f: Array in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]]:
+		hard.append(p[f[0]]); hard.append(p[f[1]]); hard.append(p[f[2]])
+		hard.append(p[f[0]]); hard.append(p[f[2]]); hard.append(p[f[3]])
+
+
+## The cheap version for the distance: plain walls with painted windows and the right roof shape.
+func build_far(pen: Pen, b: PackedFloat32Array, at: int, rects: PackedFloat32Array, origin: Vector3) -> void:
+	var kind := int(b[at + 4])
+	var roof := int(b[at + 5])
+	var floors := maxi(1, int(b[at + 6]))
+	_rng.seed = int(b[at + 9]) + 1
+	_style(kind, roof)
+	var basis := Basis(Vector3.UP, -b[at + 3])
+	var tall := _height(kind, floors) + 0.3
+	var code := _wall + Vector2(0, 2.0 if kind != Kind.WAREHOUSE and kind != Kind.SHED else 0.0)
+	var paint := tint(_paint, _dirt)
+	var first := int(b[at + 10])
+	for r in range(first, first + int(b[at + 11])):
+		var hx := rects[r * 4 + 2]
+		var hz := rects[r * 4 + 3]
+		var t := Transform3D(basis, Vector3(rects[r * 4], b[at + 1], rects[r * 4 + 1]) - origin)
+		var sink := -b[at + 14] - 0.4
+		_s.clear()
+		_s.quad(Vector3(-hx, sink, hz), Vector3(hx, sink, hz), Vector3(hx, tall, hz), Vector3(-hx, tall, hz), Vector3(0, 0, 1), 0, sink, hx * 2, tall, code, paint)
+		_s.quad(Vector3(hx, sink, -hz), Vector3(-hx, sink, -hz), Vector3(-hx, tall, -hz), Vector3(hx, tall, -hz), Vector3(0, 0, -1), 0, sink, hx * 2, tall, code, paint)
+		_s.quad(Vector3(hx, sink, hz), Vector3(hx, sink, -hz), Vector3(hx, tall, -hz), Vector3(hx, tall, hz), Vector3(1, 0, 0), 0, sink, hz * 2, tall, code, paint)
+		_s.quad(Vector3(-hx, sink, -hz), Vector3(-hx, sink, hz), Vector3(-hx, tall, hz), Vector3(-hx, tall, -hz), Vector3(-1, 0, 0), 0, sink, hz * 2, tall, code, paint)
+		pen.add(_s, t)
+		_s.clear()
+		var turn := Basis.IDENTITY
+		if hz > hx:
+			turn = Basis(Vector3.UP, PI / 2)
+			var keep := hx
+			hx = hz
+			hz = keep
+		if roof >= Roof.FLAT:
+			_s.quad(Vector3(-hx, 0.1, hz), Vector3(hx, 0.1, hz), Vector3(hx, 0.1, -hz), Vector3(-hx, 0.1, -hz), Vector3.UP, 0, 0, hx * 2, hz * 2, Vector2(DIRTY, 0), Color(0.8, 0.78, 0.74, 1))
+		else:
+			var tile: Vector2 = [Vector2(TILE, 0), Vector2(TILE, 0), Vector2(ASBESTOS, 0), Vector2(IRON_WORN, 0)][roof]
+			var rise := 0.46 if roof < Roof.ASBESTOS else 0.24
+			var hip := roof == Roof.CLAY_HIP
+			var over := 0.6
+			var ex := hx + over; var ez := hz + over; var low := -over * rise; var top := hz * rise
+			var rx := maxf(0.0, hx - hz) if hip else ex
+			var a := Vector3(-ex, low, ez); var e := Vector3(ex, low, ez); var f := Vector3(ex, low, -ez); var d := Vector3(-ex, low, -ez)
+			var p := Vector3(-rx, top, 0); var q := Vector3(rx, top, 0)
+			var c := Color(0.92, 0.90, 0.88, 0.6)
+			_s.slope(a, e, q, p, tile, c)
+			_s.slope(f, d, p, q, tile, c)
+			_s.slope(e, f, q, q, tile if hip else code, c if hip else paint)
+			_s.slope(d, a, p, p, tile if hip else code, c if hip else paint)
+		pen.add(_s, t * Transform3D(turn, Vector3(0, tall, 0)))
