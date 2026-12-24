@@ -21,6 +21,9 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 ## Play
 
+Download the app from the [releases page](https://github.com/DelwoA/Orbit/releases). It is an early test version that Apple has not notarised, so your Mac
+blocks it at first: open System Settings, Privacy & Security, and choose Open Anyway.
+
 You need a Mac with Apple Silicon and macOS 14 or later. It was made and tested on one machine, an M3 Pro with 18 GB of memory, where High runs at
 about 50 to 70 frames per second. On other Macs, start with Fast or Balanced (press Esc for the options).
 
@@ -61,8 +64,7 @@ mkdir -p build
 godot --path game --export-release "macOS" ../build/Orbit.app
 ```
 
-The app is signed for local use only, not notarised by Apple. A Mac that downloads it blocks it at first. To allow it, open System Settings,
-Privacy & Security, and choose Open Anyway.
+The app is signed for local use only, not notarised by Apple.
 
 [docs/building.md](docs/building.md) explains how the world is made from the map data and how to make it again.
 
@@ -83,5 +85,6 @@ godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # 
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The files in `game/world` are under the Open Database License 1.0, because they are made from OpenStreetMap
-and Overture Maps data. Models, textures and fonts keep their own licences, listed in [CREDITS.md](CREDITS.md). Shop and vehicle names belong to their
+and Overture Maps data. Models, textures and fonts keep their own licences, listed in
+[CREDITS.md](CREDITS.md), with the full texts in [LICENCES.txt](LICENCES.txt). Shop and vehicle names belong to their
 owners, who have no connection with this project.
