@@ -112,22 +112,28 @@ static func sun_direction(h: float) -> Vector3:
 ## Colour of the sky straight up for a sun at this height (sine of its angle): the same sums as air() in sky.gdshader.
 static func zenith(sun_up: float) -> Vector3:
 	const RAY := Vector3(5.8e-3, 13.5e-3, 33.1e-3)
+	const OZONE := Vector3(0.65e-3, 1.88e-3, 0.085e-3)
 	const MIE := 9.0e-3 * 1.1
-	var sum := Vector3.ZERO
-	var above := Vector2.ZERO                                     # air passed so far, as thickness of gas and of haze
+	var once := Vector3.ZERO
+	var often := Vector3.ZERO                                     # light that has bounced more than once
+	var above := Vector3.ZERO                                     # air passed so far, as thickness of gas, haze and ozone
 	var last := 0.0
+	var slant := 1.0 / maxf(sun_up + 0.09, 0.03)                  # path towards the sun, longer when it is low
 	for i in 14:
 		var h := 60.0 * ((i + 1) / 14.0) ** 2
 		var mid := (h + last) * 0.5
-		var part := Vector2(exp(-mid / 8.0), exp(-mid / 1.2)) * (h - last)
+		var part := Vector3(exp(-mid / 8.0), exp(-mid / 1.2), maxf(0.0, 1.0 - absf(mid - 25.0) / 15.0)) * (h - last)
 		last = h
 		above += part
-		var slant := 1.0 / maxf(sun_up + 0.09, 0.03)                # path towards the sun, longer when it is low
-		var to_sun := Vector2(exp(-mid / 8.0) * 8.0, exp(-mid / 1.2) * 1.2) * slant
-		var lit := smoothstep(-0.10, 0.04, sun_up + sqrt(mid / 3200.0))
-		var depth := RAY * (above.x + to_sun.x) + Vector3.ONE * MIE * (above.y + to_sun.y)
-		sum += Vector3(exp(-depth.x), exp(-depth.y), exp(-depth.z)) * lit * part.x
-	return sum * RAY * (0.0597 * (1.0 + sun_up * sun_up) * 20.0 + 0.55)
+		var to_sun := Vector3(exp(-mid / 8.0) * 8.0, exp(-mid / 1.2) * 1.2, 15.0 * smoothstep(40.0, 10.0, mid)) * slant
+		var filter := OZONE * (above.z + to_sun.z) + Vector3.ONE * MIE * above.y
+		once += _fade(RAY * (above.x + to_sun.x) + filter + Vector3.ONE * MIE * to_sun.y) * smoothstep(-0.10, 0.04, sun_up + sqrt(mid / 3200.0)) * part.x
+		often += _fade(RAY * (above.x + to_sun.x * 0.12) + filter) * smoothstep(-0.17, 0.10, sun_up) * part.x
+	return RAY * (once * 0.0597 * (1.0 + sun_up * sun_up) * 20.0 + often * 0.55)
+
+
+static func _fade(depth: Vector3) -> Vector3:
+	return Vector3(exp(-depth.x), exp(-depth.y), exp(-depth.z))
 
 
 func set_weather(w: Weather, now := false) -> void:
@@ -201,7 +207,7 @@ func _apply(now: bool) -> void:
 	environment.fog_light_energy = lerpf(0.06, lerpf(0.55, 0.30, _storm), day)
 	environment.fog_density = lerpf(0.00075, 0.0036, _storm)
 	environment.fog_sun_scatter = 0.12 * day * clear
-	environment.volumetric_fog_density = lerpf(0.0028, 0.010, _storm) + 0.004 * smoothstep(0.30, 0.0, absf(up))
+	environment.volumetric_fog_density = lerpf(0.0028, 0.010, _storm) + 0.004 * smoothstep(0.30, 0.0, up) * smoothstep(-0.05, 0.02, up)
 	environment.volumetric_fog_albedo = Color(0.92, 0.94, 0.96)
 	_drops.emitting = rain > 0.02
 	_drops.amount_ratio = clampf(rain, 0.02, 1.0)

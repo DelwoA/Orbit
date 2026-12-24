@@ -383,3 +383,20 @@ func test_water() -> void:
 	Game.player.put(KESBEWA, 0.0)
 	check(not car.flooded, "the engine stays flooded after travelling to dry land")
 	Game.player.leave()
+
+
+## A grey or green evening sky, and headlights that light up haze that should have gone with the sun.
+func test_evening_sky() -> void:
+	var was := Game.atmosphere.hour
+	for up: float in [0.9, 0.3, 0.05, 0.0]:
+		var c := Atmosphere.zenith(up)
+		check(c.z > c.y * 1.1 and c.z > c.x * 1.1, "the sky above is not blue when the sun is at %.2f: %s" % [up, c])
+	check(Atmosphere.zenith(-0.3).length() < Atmosphere.zenith(0.5).length() * 0.02, "the night sky is lit by the sun")
+	var haze: Array[float] = []
+	for h: float in [12.0, 17.6, 18.2]:
+		Game.atmosphere.hour = h
+		Game.atmosphere._apply(true)
+		haze.append(Game.atmosphere.environment.volumetric_fog_density)
+	check(haze[1] > haze[0] * 1.3, "no evening haze before sunset")
+	check(haze[2] < haze[0] * 1.1, "the evening haze is still there when the headlights are on")
+	Game.atmosphere.hour = was

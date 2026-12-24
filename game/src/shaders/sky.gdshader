@@ -15,6 +15,9 @@ uniform sampler2D overcast_tex : filter_linear, repeat_enable;
 const float R0 = 6360.0; const float R1 = 6420.0;
 const vec3 RAY = vec3(5.8e-3, 13.5e-3, 33.1e-3);
 const float MIE = 9.0e-3;
+const vec3 OZONE = vec3(0.65e-3, 1.88e-3, 0.085e-3);        // takes out green and red, which keeps the evening sky blue
+
+float ozone(float h) { return max(0.0, 1.0 - abs(h - 25.0) / 15.0); }
 
 float luma_(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
@@ -29,8 +32,8 @@ vec3 air(vec3 dir, vec3 sun, out vec3 through) {
 	vec3 p = vec3(0.0, R0 + 0.02, 0.0);
 	float len = exit_length(p, dir, R1);
 	const int N = 14;
-	vec3 sum_r = vec3(0.0); vec3 sum_m = vec3(0.0);
-	float dr = 0.0; float dm = 0.0; float last = 0.0;
+	vec3 sum_r = vec3(0.0); vec3 sum_m = vec3(0.0); vec3 sum_s = vec3(0.0);
+	float dr = 0.0; float dm = 0.0; float dz = 0.0; float last = 0.0;
 	for (int i = 0; i < N; i++) {
 		float u = (float(i) + 1.0) / float(N);
 		float t = len * u * u;
@@ -39,24 +42,25 @@ vec3 air(vec3 dir, vec3 sun, out vec3 through) {
 		last = t;
 		float h = length(q) - R0;
 		float hr = exp(-h / 8.0) * seg; float hm = exp(-h / 1.2) * seg;
-		dr += hr; dm += hm;
+		dr += hr; dm += hm; dz += ozone(h) * seg;
 		float l = exit_length(q, sun, R1) / 4.0;
-		float lr = 0.0; float lm = 0.0;
+		float lr = 0.0; float lm = 0.0; float lz = 0.0;
 		for (int k = 0; k < 4; k++) {
 			float hh = max(0.0, length(q + sun * l * (float(k) + 0.5)) - R0);
-			lr += exp(-hh / 8.0) * l; lm += exp(-hh / 1.2) * l;
+			lr += exp(-hh / 8.0) * l; lm += exp(-hh / 1.2) * l; lz += ozone(hh) * l;
 		}
 		float earth = smoothstep(-0.10, 0.04, dot(normalize(q), sun) + sqrt(max(0.0, h) / 3200.0));
-		vec3 a = exp(-(RAY * (dr + lr) + MIE * 1.1 * (dm + lm))) * earth;
+		vec3 a = exp(-(RAY * (dr + lr) + MIE * 1.1 * (dm + lm) + OZONE * (dz + lz))) * earth;
 		sum_r += a * hr; sum_m += a * hm;
+		// Light that has bounced more than once came the short way through the air above, so it stays blue and lasts after sunset.
+		sum_s += exp(-(RAY * (dr + lr * 0.12) + MIE * 1.1 * dm + OZONE * (dz + lz))) * hr * smoothstep(-0.17, 0.10, sun.y);
 	}
 	through = exp(-(RAY * dr + MIE * 1.1 * dm));
 	float mu = dot(dir, sun);
 	float pr = 0.0597 * (1.0 + mu * mu);
 	float g = 0.78;
 	float pm = 0.1194 * ((1.0 - g * g) * (1.0 + mu * mu)) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-	// The extra term stands in for light that has bounced more than once.
-	return (sum_r * RAY * pr + sum_m * MIE * pm) * 20.0 + sum_r * RAY * 0.55;
+	return (sum_r * RAY * pr + sum_m * MIE * pm) * 20.0 + sum_s * RAY * 0.55;
 }
 
 // Photographed clouds: r how bright, g how much sky they hide. The pictures are turned so that their sun and ours stand in the same direction.
