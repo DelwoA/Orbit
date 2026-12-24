@@ -93,3 +93,21 @@ driver in each vehicle, and `clips.tscn` the recorded movements. The usage is at
 ```sh
 godot --path game res://tests/acts.tscn -- /path/to/picture.png steal bus
 ```
+
+## Release
+
+`./release.sh` builds the app, signs it as Arno & Co. LLC, sends it to Apple to be checked for malware (notarisation) and packs it as
+`build/Orbit-<version>-macOS-arm64.zip`. At the end it unpacks that file, marks it the way a browser does and asks macOS whether it would open. It publishes
+nothing. Without notarisation, macOS blocks the app for everyone who downloads it in a browser, as it did with 0.1.0 and 0.2.0.
+
+Before the first release on a Mac:
+
+1. The certificate "Developer ID Application: Arno & Co. LLC" and its key have to be in the login keychain. Only the Account Holder of the Apple developer team
+   can create one. The one in use ends on 23 January 2028; apps signed before that keep working.
+2. Create an app-specific password at [account.apple.com](https://account.apple.com) and save it under the name `orbit`. The command asks for the password:
+
+   ```sh
+   xcrun notarytool store-credentials orbit --apple-id <email> --team-id FMS4W53T57
+   ```
+
+For each release, raise the version in `game/project.godot` and `game/export_presets.cfg`. A published file is never replaced, because its SHA-256 is known.

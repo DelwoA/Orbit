@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/DelwoA/Orbit/main/install.sh | bash
 #
-# Browsers mark what they download, and macOS blocks marked apps that Apple has not notarised. curl leaves no mark, so the app opens like
-# any other. In place of Apple's check, this compares the download with the SHA-256 that GitHub publishes for it.
+# It compares the download with the SHA-256 that GitHub publishes for it, and replaces an installed version only when that and the app's
+# signature are right.
 # To install somewhere other than Applications, add the folder: ... | bash -s -- ~/Games
 
 set -euo pipefail
