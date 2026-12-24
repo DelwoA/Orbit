@@ -1,6 +1,7 @@
 extends Node3D
 ## Runs the game without a window and checks that it behaves:
 ##   godot --headless --fixed-fps 60 --path game res://tests/run.tscn [-- <part of a test name>]
+## What people do (walking, fighting, climbing, getting into vehicles) is tested in moves.gd, without the map.
 ## Every function that starts with "test_" is a test. The exit code is the number of failed checks.
 
 const PILIYANDALA := Vector3(-2321, 0, -545)
@@ -62,6 +63,22 @@ func _go(p: Vector3) -> bool:
 	Game.player.put(p, 0.0)
 	await _steps(0.1)
 	return Game.streamer.is_settled()
+
+
+## Wait until the player has got into or out of a vehicle.
+func _boarded() -> void:
+	var time := 0.0
+	while Game.player.boarding and time < 12.0:
+		await _steps(0.1)
+		time += 0.1
+	check(time < 12.0, "getting in or out never ends")
+
+
+func _out() -> void:
+	if Game.player.car:
+		Game.player.car.linear_velocity = Vector3.ZERO
+	Game.player.leave()
+	await _boarded()
 
 
 ## A road without other vehicles, with a car standing on it.
@@ -129,7 +146,7 @@ func test_every_vehicle_drives_and_stops() -> void:
 	await _go(KESBEWA)
 	for kind: String in Garage.TYPES:
 		var car := await _car_on_road(kind, KESBEWA)
-		Game.player.enter(car)
+		Game.player.sit_in(car)
 		Game.player.locked = true                                 # the test holds the wheel
 		await _steps(1.5)
 		check(car.global_basis.y.y > 0.97, "%s does not stand level (%.2f)" % [kind, car.global_basis.y.y])
@@ -152,7 +169,7 @@ func test_every_vehicle_drives_and_stops() -> void:
 		check(time < 6.0, "%s did not stop" % kind)
 		car.throttle = 0.0
 		Game.player.set_physics_process(true)
-		Game.player.leave()
+		await _out()
 		Game.player.locked = false
 		await _steps(0.1)
 		Game.traffic.clear()
@@ -167,19 +184,19 @@ func test_getting_in_and_out() -> void:
 	await _steps(0.3)
 	check(Game.player.target == car, "a car right beside the player is not offered")
 	Game.player.enter(car)
+	await _steps(0.1)
+	check(Game.player.target == null, "the screen still offers the car the player gets into")
+	await _boarded()
 	check(Game.player.car == car and car.driver == Game.player, "the player did not get in")
-	check(Game.player.target == null, "the screen still offers the car the player sits in")
 	check(not car.freeze, "the car is still fixed in place")
-	Game.player.enter(car)                                        # pressing the key twice must not matter
-	await _steps(0.5)
-	Game.player.leave()
+	await _out()
 	await _steps(0.5)
 	check(Game.player.car == null and car.driver == null, "the player did not get out")
 	var local := car.global_transform.affine_inverse() * Game.player.global_position
 	check(absf(local.x) > car.size.size.x * 0.5, "the player stands inside the car")
 	check(absf(Game.player.global_position.y - Game.streamer.height_at(Game.player.global_position)) < 0.6, "the player is not on the ground")
 	Game.player.leave()                                           # already on foot
-	check(Game.player.car == null, "leaving twice broke something")
+	check(Game.player.car == null and Game.player.boarding == null, "leaving twice broke something")
 
 
 ## Bug caught: walking keys do nothing, or the player walks through walls of houses.
@@ -190,7 +207,7 @@ func test_walking() -> void:
 	await _steps(2.0)
 	Input.action_release("forward")
 	var gone := Game.player.global_position.distance_to(from)
-	check(gone > 2.0 and gone < 9.0, "walked %.1f m in 2 s" % gone)
+	check(gone > 4.0 and gone < 7.0, "went %.1f m in 2 s" % gone)
 
 
 ## Bug caught: the red line on the map ends in the wrong place, or freezes the game when no road leads there.
@@ -295,7 +312,7 @@ func test_hitting_a_parked_car_moves_it() -> void:
 	car.global_transform = other.global_transform.translated(other.global_basis.z * 9.0)
 	car.global_position.y = Game.streamer.height_at(car.global_position) + 0.1
 	await _steps(0.05)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	car.linear_velocity = -car.global_basis.z * 14.0
 	var from := other.global_position
 	var highest := 0.0
@@ -305,7 +322,7 @@ func test_hitting_a_parked_car_moves_it() -> void:
 	check(not other.freeze and other.global_position.distance_to(from) > 0.8, "the parked car moved %.2f m" % other.global_position.distance_to(from))
 	check(car.global_position.distance_to(other.global_position) > 2.5, "the two cars are inside each other")
 	check(highest < 2.5, "the parked car flew %.1f m up" % highest)
-	Game.player.leave()
+	await _out()
 
 
 ## Triangles wound the wrong way are not drawn. The lines on every road were missing because of that.
@@ -420,16 +437,16 @@ func test_water() -> void:
 	Game.traffic.add_child(car)
 	Game.traffic.parked.append(car)
 	car.global_position = Vector3(lake.x, level + 0.5, lake.z)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	await _steps(5.0)
 	check(car.flooded and not car.engine_on, "the engine still runs under water")
-	Game.player.leave()
+	await _out()
 	await _steps(4.0)
 	check(Game.player.car == null and Game.player.swimming, "the driver does not come up again")
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	Game.player.put(KESBEWA, 0.0)
 	check(not car.flooded, "the engine stays flooded after travelling to dry land")
-	Game.player.leave()
+	await _out()
 
 
 ## A grey or green evening sky, and headlights that light up haze that should have gone with the sun.
@@ -474,12 +491,12 @@ func test_edge_of_the_map() -> void:
 	Game.traffic.add_child(car)
 	Game.traffic.parked.append(car)
 	car.global_position = Game.streamer.height_at(road) * Vector3.UP + road + Vector3(0, 0.4, 0)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	await _steps(6.0)
 	Input.action_release("forward")
 	check(car.global_position.z > Land.ORIGIN.y and car.global_position.y > Game.streamer.height_at(car.global_position) - 1.0, "drove over the edge to %s" % car.global_position)
 	check(car.global_position.z < road.z - 5.0, "the car did not get near the edge")
-	Game.player.leave()
+	await _out()
 	Game.traffic_amount = 1.0
 	await _steps(6.0)
 	Game.traffic_amount = 0.0
@@ -509,24 +526,24 @@ func test_animals_stay_near_home() -> void:
 ## The driver of a knocked three-wheeler stayed in it when the player took it, and a second one appeared on the road.
 func test_taking_a_knocked_three_wheeler() -> void:
 	await _go(KESBEWA)
-	var car := await _car_on_road("tuktuk", KESBEWA)
-	Traffic.seat_driver(car, RandomNumberGenerator.new())
-	car.engine_on = true
-	car.wake(Vector3.ZERO)
-	Game.traffic.release(car)                                     # as traffic does after a knock
-	var on_foot := Game.crowd.walkers.size()
-	Game.player.enter(car)
-	check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
-	check(Game.crowd.walkers.size() == on_foot + 1, "%d drivers got out" % (Game.crowd.walkers.size() - on_foot))
-	Game.player.leave()
-	Game.traffic.clear()
-	car = await _car_on_road("tuktuk", KESBEWA)                   # knocked into a lake: the engine is off, the driver still sits there
-	Traffic.seat_driver(car, RandomNumberGenerator.new())
-	car.flooded = true
-	car.engine_on = false
-	Game.player.enter(car)
-	check(_riders(car) == 1, "%d people sit in the flooded three-wheeler" % _riders(car))
-	Game.player.leave()
+	for flooded: bool in [false, true]:                           # knocked into a lake: the engine is off, the driver still sits there
+		var car := await _car_on_road("tuktuk", KESBEWA)
+		Traffic.seat_driver(car, RandomNumberGenerator.new())
+		car.engine_on = not flooded
+		car.flooded = flooded
+		car.wake(Vector3.ZERO)
+		Game.traffic.release(car)                                 # as traffic does after a knock
+		Game.crowd.set_physics_process(false)                     # nobody else comes along meanwhile
+		Game.crowd.clear()
+		Game.player.put(car.door() + car.global_basis.x * 0.6)
+		await _steps(0.1)
+		Game.player.enter(car)
+		await _boarded()
+		Game.crowd.set_physics_process(true)
+		check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
+		check(Game.crowd.walkers.size() == 1, "%d drivers got out (engine off: %s)" % [Game.crowd.walkers.size(), flooded])
+		await _out()
+		Game.traffic.clear()
 
 
 ## Travelling again while the last cover still faded away showed the new place before it was there.

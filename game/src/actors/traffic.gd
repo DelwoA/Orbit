@@ -17,6 +17,7 @@ class Ride:
 	var tilt := Vector3.UP
 	var gap := 60.0                                               # metres to whatever is ahead
 	var angry := 0.0                                              # seconds until the horn sounds again
+	var held := false                                             # somebody is at the door
 
 var rides: Array[Ride] = []
 var parked: Array[Vehicle] = []
@@ -135,8 +136,7 @@ func _add_ride(way: int, at: float, rank: int) -> void:
 	if r.car.type == "tuktuk" and not is_instance_valid(bread_van) and _rng.randf() < 0.35:
 		bread_van = r.car
 		_add_bread_box(r.car)
-	if r.car.spec.open:
-		seat_driver(r.car, _rng)
+	seat_driver(r.car, _rng)
 	var t := _pose(r, r.at)
 	r.car.global_transform = t
 	r.car.reset_physics_interpolation()
@@ -169,7 +169,7 @@ func _add_bread_box(car: Vehicle) -> void:
 static func seat_driver(car: Vehicle, rng: RandomNumberGenerator) -> void:
 	var p := Person.make(Person.MEN[rng.randi() % Person.MEN.size()])
 	car.add_child(p)
-	p.ride(car.spec)
+	p.ride(car)
 
 
 func _park(p: Vector3, dir: Vector3, width: float) -> void:
@@ -283,11 +283,11 @@ func _drive(r: Ride, dt: float) -> void:
 		r.gap -= r.speed * dt
 	var gap := r.gap
 	var room := maxf(gap - 2.2, 0.0)
-	limit = minf(limit, sqrt(2.0 * 4.0 * room))
+	limit = 0.0 if r.held else minf(limit, sqrt(2.0 * 4.0 * room))
 	var before := r.speed
 	r.speed = move_toward(r.speed, limit, dt * (2.0 if limit > r.speed else 6.5))
 	r.car.braking = r.speed < before - 0.03
-	if room < 1.0 and r.speed < 0.3:
+	if room < 1.0 and r.speed < 0.3 and not r.held:
 		r.angry -= dt
 		if r.angry < 0.0:
 			r.angry = _rng.randf_range(2.5, 9.0)
@@ -327,7 +327,7 @@ func _gap(r: Ride, here: Vector3, nose: Vector3) -> float:
 		if aside < half + v.size.size.x * 0.5 + 0.25 and (facing > -0.3 or v.speed < 1.0):
 			best = minf(best, ahead - own - v.size.size.z * 0.5)
 	if Game.player and not Game.player.car:
-		best = minf(best, _body_gap(Game.player.global_position, here, nose, half, own, r))
+		best = minf(best, _body_gap(Game.player.hips_at() * Vector3(1, 0, 1) + Vector3(0, Game.player.global_position.y, 0), here, nose, half, own, r))
 	if Game.crowd:
 		for w in Game.crowd.walkers:
 			best = minf(best, _body_gap(w.body.global_position, here, nose, half, own, r))
@@ -371,12 +371,30 @@ func _give_beams(eye: Vector3) -> void:
 			given += 1
 
 
-## The player takes over a vehicle. Returns the driver who can be seen on it and has to leave, or null.
+## Stop a vehicle while somebody walks up to its door, or let it drive on.
+func hold(v: Vehicle, on := true) -> void:
+	for r in rides:
+		if r.car == v:
+			r.held = on
+
+
+## How fast a vehicle drives into somebody who stands at `p`, or zero when none does.
+func hitting(p: Vector3) -> Vector3:
+	for v in all():
+		if absf(v.speed) < 3.0 or p.distance_squared_to(v.global_position) > 80.0:
+			continue
+		var local := v.global_transform.affine_inverse() * p
+		var middle := v.size.get_center()
+		if absf(local.x - middle.x) < v.size.size.x * 0.5 + 0.22 and absf(local.z - middle.z) < v.size.size.z * 0.5 + 0.3 and absf(local.y) < 2.0:
+			var move := v.linear_velocity if not v.freeze else -v.global_basis.z * v.speed
+			if move.length() > 3.5 and move.normalized().dot((p - v.global_transform * middle).normalized()) > -0.2:
+				return move
+	return Vector3.ZERO
+
+
+## The player takes over a vehicle. Returns the driver who sits in it and has to leave, or null.
 func release(v: Vehicle) -> Person:
-	var out: Person = null
-	for c in v.get_children():
-		if c is Person:
-			out = c
+	var out := v.occupant()
 	for i in rides.size():
 		if rides[i].car == v:
 			rides.remove_at(i)

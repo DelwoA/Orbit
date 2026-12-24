@@ -22,7 +22,8 @@ var _thunder := 0.0
 
 func _ready() -> void:
 	for name: String in ["tuk", "bike", "car", "diesel", "horn_car", "horn_tuk", "horn_bus", "skid", "wind", "rain", "thunder", "step_0", "step_1", "step_2", "step_3",
-			"door", "thump", "chime", "day", "night", "bread_tune"]:
+			"door", "latch", "starter", "whoosh", "punch_0", "punch_1", "punch_2", "punch_3", "block",
+			"hurt_m_0", "hurt_m_1", "hurt_m_2", "hurt_m_3", "hurt_m_4", "hurt_f_0", "hurt_f_1", "hurt_f_2", "shout_m_0", "shout_m_1", "shout_m_2", "shout_f_0", "thump", "chime", "day", "night", "bread_tune"]:
 		var s := load("res://assets/sounds/%s.wav" % name) as AudioStreamWAV
 		if name in LOOPS:
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -176,6 +177,38 @@ func chime(p: Vector3, times: int) -> void:
 
 func door(p: Vector3) -> void:
 	play_at("door", p, -8.0)
+
+
+## The handle of a door, before it opens.
+func latch(p: Vector3) -> void:
+	play_at("latch", p, -10.0, randf_range(0.95, 1.05))
+
+
+func starter(car: Vehicle) -> void:
+	play_at("starter", car.global_position + Vector3.UP, -10.0, 1.25 if car.spec.sound in ["tuk", "bike"] else (0.8 if car.spec.sound == "diesel" else 1.0))
+
+
+func whoosh(p: Vector3) -> void:
+	play_at("whoosh", p + Vector3(0, 1.4, 0), -14.0, randf_range(0.85, 1.2))
+
+
+func punch(p: Vector3, strength: float, blocked: bool) -> void:
+	play_at("block" if blocked else "punch_%d" % (randi() % 4), p, lerpf(-9.0, 0.0, strength), randf_range(0.9, 1.1))
+
+
+## Somebody is in pain.
+func groan(who: Person) -> void:
+	play_at("hurt_f_%d" % (randi() % 3) if who.woman else "hurt_m_%d" % (randi() % 5), who.global_position + Vector3(0, 1.6, 0), -7.0, _voice(who))
+
+
+## Somebody shouts in anger or fear.
+func shout(who: Person) -> void:
+	play_at("shout_f_0" if who.woman else "shout_m_%d" % (randi() % 3), who.global_position + Vector3(0, 1.6, 0), -5.0, _voice(who))
+
+
+## Everybody keeps their own voice.
+static func _voice(who: Person) -> float:
+	return 0.84 + 0.05 * (who.get_instance_id() / 7 % 6)
 
 
 func thump(p: Vector3, strength: float) -> void:
