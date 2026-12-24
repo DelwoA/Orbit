@@ -141,6 +141,25 @@ func test_fast_travel_reaches_every_town() -> void:
 		check(above > -0.2 and above < 3.0, "%s: the player stands %.1f m above the ground" % [l.name, above])
 
 
+## Bug caught: fast travel leaves somebody on foot in the middle of the road, where the next car runs into them.
+func test_travellers_arrive_beside_the_road() -> void:
+	var moved := 0
+	for l: Dictionary in Land.info.landmarks:
+		if l.group != "town":
+			continue
+		var there := Vector3(l.x, 0, l.z)
+		await _go(there)
+		var spot := Game.player.beside_the_road(there)
+		check(Roads.in_lane(there, 0.0), "%s is no longer in the road, so this test shows nothing" % l.name)
+		check(not Roads.in_lane(spot, 0.2), "%s: arrives in the road" % l.name)
+		check(there.distance_to(spot * Vector3(1, 0, 1)) < 15.0, "%s: arrives %.0f m away" % [l.name, there.distance_to(spot)])
+		moved += 1
+	check(moved == 4, "%d towns" % moved)
+	Game.player.global_position = KESBEWA + Vector3(0, 60, 0)     # where the player waits while the map loads
+	check(not Game.traffic._free(KESBEWA + Vector3(3, 0, 0), 1.0), "a vehicle can appear where the player is about to arrive")
+	Game.player.put(KESBEWA, 0.0)
+
+
 ## Bug caught: a vehicle that tips over, sinks, jumps about or will not move, turn or stop.
 func test_every_vehicle_drives_and_stops() -> void:
 	await _go(KESBEWA)

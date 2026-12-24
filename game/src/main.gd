@@ -245,6 +245,9 @@ func travel(where: Vector3, title: String, heading: float, note := "Travelling")
 	player.global_position = where + Vector3(0, 60, 0)
 	if not await wait_settled(12.0):
 		push_warning("The map around %s is still loading" % title)
+	if player.car == null:
+		await get_tree().physics_frame                            # the new walls exist for the physics from the next step on
+		where = player.beside_the_road(where)
 	player.put(where, 0.0 if is_nan(heading) else heading)
 	if player.car:
 		player.car.freeze = false

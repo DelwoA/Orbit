@@ -156,7 +156,7 @@ func _fill_shops(eye: Vector3) -> void:
 		for i in many:
 			if at_shops.size() < AT_SHOPS:
 				var spot: Vector3 = f[0] + out * away + along * (slide + i * (0.85 if type == "pulsar" else 1.6))
-				if not _in_lane(spot, 0.9 if turned else 0.7):
+				if not Roads.in_lane(spot, 0.9 if turned else 0.7):
 					_stand(type, spot, nose.rotated(Vector3.UP, _rng.randf_range(-0.08, 0.08)), at_shops)
 
 
@@ -164,7 +164,10 @@ func _free(p: Vector3, room: float) -> bool:
 	for v in all():
 		if v.global_position.distance_squared_to(p) < room * room:
 			return false
-	return Game.player == null or Game.player.global_position.distance_to(p) > 6.0
+	if Game.player == null:
+		return true
+	var off := Game.player.global_position - p                   # on the map only: during fast travel the player waits high above the place
+	return Vector2(off.x, off.z).length() > 6.0
 
 
 func _add_ride(way: int, at: float, rank: int) -> void:
@@ -220,12 +223,6 @@ func _park(p: Vector3, dir: Vector3, width: float) -> void:
 	var type := Garage.pick(_rng, true)
 	var side := dir.cross(Vector3.UP).normalized() * -1.0          # left edge of the road
 	_stand(type, p + side * (width * 0.5 + 0.95), dir if _rng.randf() < 0.85 else -dir, parked)
-
-
-## Whether a vehicle that needs `room` metres on each side would stand in the road here. A shop on a corner has a road on two sides.
-func _in_lane(p: Vector3, room: float) -> bool:
-	var road := Roads.nearest(p, 20.0, true)
-	return not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 + room
 
 
 ## Whether a vehicle of this size would touch another one. The physics space does not know vehicles that were added in the same step.

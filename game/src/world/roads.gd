@@ -92,6 +92,20 @@ static func nearest(p: Vector3, reach := 90.0, skip_elevated := false) -> Dictio
 	return out
 
 
+## Whether something that needs `room` metres on each side would stand in the road here.
+static func in_lane(p: Vector3, room: float) -> bool:
+	for e in edges_near(p, 20.0):
+		var first := edges[e * 8 + 2]
+		var reach := shape[e * 2] * 0.5 + room
+		if edges[e * 8 + 7] == 1:                                 # on a bridge over this place
+			continue
+		for i in range(first, first + edges[e * 8 + 3] - 1):
+			var q := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(points[i].x, points[i].z), Vector2(points[i + 1].x, points[i + 1].z))
+			if q.distance_to(Vector2(p.x, p.z)) < reach:
+				return true
+	return false
+
+
 ## Position and direction at a distance along a way (edge * 2 + backwards).
 static func along(way: int, metres: float) -> Array[Vector3]:
 	var e := way >> 1

@@ -666,7 +666,24 @@ func _back_on_foot(out: Vector3, speed: Vector3) -> void:
 	reset_physics_interpolation()
 
 
-func _blocked(spot: Vector3, v: Vehicle) -> bool:
+## Where somebody arrives who travels to a place in the middle of a road: the nearest free ground beside it, with no wall in between.
+func beside_the_road(p: Vector3) -> Vector3:
+	if not Roads.in_lane(p, 0.4):
+		return p
+	var chest := Vector3(0, 1.2, 0)
+	var from := Vector3(p.x, Game.streamer.height_at(p), p.z) + chest
+	for far in range(2, 16):
+		for i in 16:
+			var spot := p + Vector3(far, 0, 0).rotated(Vector3.UP, i * TAU / 16.0)
+			spot.y = Game.streamer.height_at(spot)
+			if Roads.in_lane(spot, 0.6) or _blocked(spot):
+				continue
+			if get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, spot + chest, 1)).is_empty():
+				return spot
+	return p
+
+
+func _blocked(spot: Vector3, v: Vehicle = null) -> bool:
 	var probe := PhysicsShapeQueryParameters3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.25
@@ -674,7 +691,7 @@ func _blocked(spot: Vector3, v: Vehicle) -> bool:
 	probe.shape = shape
 	probe.transform = Transform3D(Basis.IDENTITY, spot + Vector3(0, 0.95, 0))
 	probe.collision_mask = 1 | 2
-	probe.exclude = [v.get_rid(), get_rid()]
+	probe.exclude = [v.get_rid(), get_rid()] if v else [get_rid()]
 	return not get_world_3d().direct_space_state.intersect_shape(probe, 1).is_empty()
 
 
