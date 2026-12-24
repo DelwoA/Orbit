@@ -9,7 +9,8 @@ import numpy as np
 from PIL import Image
 
 from binfile import write_arrays
-from config import GAME
+from config import GAME, WORK
+from inside import ROOMS
 
 Image.MAX_IMAGE_PIXELS = None
 ASSETS = GAME / "assets"
@@ -173,10 +174,13 @@ def main(jobs):
         (GAME / "world" / "layers.json").write_text(json.dumps(info))
     if "signs" in jobs:
         pages = sorted((GAME / "world" / "signs").glob("page_*.jpg"))
-        write_sheet("signs", [Image.open(p).convert("RGB") for p in pages])
+        pages += sorted((WORK / "shops").glob("ads_*.jpg"))              # drawn by labels.py; the game expects them last
+        write_sheet("signs", [Image.open(p).convert("RGB") for p in pages], hq=False)     # half the memory, and flat colours hide it
+    if "rooms" in jobs:                       # rendered by blender/shops.py: colour, and in alpha the distance behind the opening
+        write_sheet("rooms", [Image.open(WORK / "shops" / f"{r}.png").convert("RGBA") for r in ROOMS])
     if "trees" in jobs:
         write_arrays(GAME / "world" / "trees.bin", pack_trees())
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["ground", "walls", "signs", "trees"])
+    main(sys.argv[1:] or ["ground", "walls", "signs", "rooms", "trees"])
