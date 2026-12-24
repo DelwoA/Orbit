@@ -23,6 +23,7 @@ class Wheel:
 var type: String
 var spec: Dictionary
 var size: AABB
+var colour := Color(0.5, 0.5, 0.5)                               # of the paint
 var wheels: Array[Wheel] = []
 var driver: Node3D                                               # Player, or null
 var throttle := 0.0                                              # -1..1
@@ -64,6 +65,7 @@ static func make(kind: String, rng: RandomNumberGenerator) -> Vehicle:
 	v.spec = Garage.TYPES[kind]
 	v._model = Garage.scene(kind).instantiate()
 	v._lights = Garage.dress(v._model, kind, rng)
+	v.colour = v._lights.colour
 	v.add_child(v._model)
 	v._build()
 	return v

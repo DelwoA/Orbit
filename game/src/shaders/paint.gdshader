@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 world;
 
@@ -16,4 +17,5 @@ void fragment() {
 	if (worn > 0.86) { discard; }
 	ALBEDO = vec3(0.60, 0.59, 0.55) * mix(1.0, 0.55, smoothstep(0.45, 0.86, worn)) * mix(1.0, 0.7, wet);
 	ROUGHNESS = mix(0.7, 0.25, wet);
+	TRACED_LIGHT
 }

@@ -13,6 +13,7 @@ var lamps := PackedVector3Array()                                # street lamps,
 var height := PackedFloat32Array()
 var grass_material: ShaderMaterial
 
+var rays: RaySquare                                              # what the ray tracer needs, kept only until it is copied
 var _far_buildings: MeshInstance3D
 var _far_trees: Array[MultiMeshInstance3D] = []
 var _ground: MeshInstance3D
@@ -67,6 +68,8 @@ func build_far() -> bool:
 	if data.has("water"):
 		water = data.floats("water")
 		_add_water()
+	rays = RaySquare.new()
+	var ground_colours := _ground_colours(control)
 	_strips("line", Land.paint, 0.0)
 	_strips("deck", null, 0.0)
 	_strips("body", null, 1.0)
@@ -82,8 +85,14 @@ func build_far() -> bool:
 		var special := Landmarks.new()
 		special.solid = pen
 		special.build(marks, origin)
+		rays.add_pen(pen)
 		_far_buildings = _instance(pen.to_mesh(Land.building), false)
 		add_child(_far_buildings)
+
+	rays.add_walls(data.floats("walls"), origin)
+	for c in Flora.crowns(_trees(marks), origin):
+		rays.add_crown(c[0], c[1], c[2])
+	rays.finish(height, ground_colours)
 
 	var far: Dictionary = Flora.place(_trees(marks), origin).far
 	for model: int in far:
@@ -93,6 +102,25 @@ func build_far() -> bool:
 		_far_trees.append(m)
 		add_child(m)
 	return true
+
+
+## The usual colour of the ground on every square of 4 m, for light that bounces off it.
+func _ground_colours(control: Image) -> PackedFloat32Array:
+	var small := control.duplicate() as Image
+	small.clear_mipmaps()
+	small.resize(64, 64, Image.INTERPOLATE_BILINEAR)
+	var soil := data.bytes("soil")
+	var out := PackedFloat32Array()
+	out.resize(64 * 64)
+	for z in 64:
+		for x in 64:
+			var c := small.get_pixel(x, z)
+			var road := clampf((c.r * 255.0 - 128.0) * 4.0 / 127.0 + 0.5, 0.0, 1.0)
+			var yard := clampf((c.b * 255.0 - 128.0) * 4.0 / 127.0 + 0.5, 0.0, 1.0)
+			var bare := soil[(z * 64 + x) * 3 + 2] / 255.0
+			var open := Color(0.085, 0.115, 0.035).lerp(Color(0.20, 0.115, 0.06), bare)
+			out[z * 64 + x] = RaySquare.packed(open.lerp(Color(0.17, 0.155, 0.135), yard).lerp(Color(0.075, 0.073, 0.070), road))
+	return out
 
 
 ## Vertices x, y, z, u, v with their own index list: road paint and the expressway.

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 
 uniform sampler2D height_tex : filter_nearest, repeat_disable;
 uniform sampler2D ctrl_tex : filter_linear_mipmap, repeat_disable;
@@ -137,4 +138,5 @@ void fragment() {
 	BINORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
 	float depth = mix(1.0, 0.25, smoothstep(15.0, 120.0, far)) * (1.0 - pool);
 	NORMAL_MAP = unpack_normal(vec2(nra.x, nra.y), depth * 1.15);
+	TRACED_LIGHT
 }

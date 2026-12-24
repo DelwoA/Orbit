@@ -20,6 +20,7 @@ static var far_near: ShaderMaterial                              # flat trees th
 static var far_all: ShaderMaterial                               # flat trees at any distance
 static var grid: ArrayMesh
 static var lamp_glow: QuadMesh
+static var ad_page := 0                                           # first of the three pages of signs with advertisements and posters
 static var noise: Texture2D
 static var _far: BinFile
 static var _far_height: PackedFloat32Array
@@ -54,7 +55,9 @@ static func prepare() -> void:
 		layers.append(Vector4(l[0], l[1], l[2], l[3]))
 	building = shader("building", {"noise_tex": noise, "color_tex": load("res://assets/arrays/wall_color.png"), "nra_tex": load("res://assets/arrays/wall_nra.png"), "layer_info": layers})
 	glass = shader("glass", {"noise_tex": noise})
-	sign_board = shader("sign", {"pages": load("res://assets/arrays/signs.png")})
+	var pages: TextureLayered = load("res://assets/arrays/signs.png")
+	ad_page = pages.get_layers() - 3
+	sign_board = shader("sign", {"pages": pages})
 	wire = shader("wire")
 	paint = shader("paint", {"noise_tex": noise})
 	water = shader("water", {"noise_tex": noise})

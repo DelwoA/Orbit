@@ -18,6 +18,9 @@ var _models: Array[Resource] = []                                 # every vehicl
 
 func _ready() -> void:
 	Game.define_controls()
+	if _arguments().has("tour"):                                  # the developer may be working in another window
+		get_window().unfocusable = true
+		get_window().mouse_passthrough = true
 	add_child(stage)
 	add_child(menu)
 	await _frames(2)                                              # let the title appear before the heavy work
@@ -57,6 +60,8 @@ func _ready() -> void:
 	Game.sound = Sound.new()                                      # others may use it from here on, so not earlier
 	stage.add_child(Game.sound)
 	stage.add_child(StreetLamps.new())
+	Game.rays = Rays.new()
+	stage.add_child(Game.rays)
 	add_child(hud)
 	add_child(map)
 	hud.show_play(false)

@@ -57,7 +57,7 @@ static func _solid(name: String, color: Color, rough: float, metal := 0.0) -> St
 	return _shared[name]
 
 
-## Gives every surface of a vehicle its final look. Returns the lamp materials: {"front": [...], "rear": [...]}.
+## Gives every surface of a vehicle its final look. Returns the lamp materials and the colour of the body: {"front", "rear", "colour"}.
 static func dress(model: Node3D, type: String, rng: RandomNumberGenerator) -> Dictionary:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = PAINTS[rng.randi() % PAINTS.size()]
@@ -74,6 +74,7 @@ static func dress(model: Node3D, type: String, rng: RandomNumberGenerator) -> Di
 	front.emission_enabled = true
 	front.emission = Color(1.0, 0.93, 0.80)
 	front.emission_energy_multiplier = 0.0
+	var colour := paint.albedo_color
 	var rear := StandardMaterial3D.new()
 	rear.albedo_color = Color(0.42, 0.02, 0.02)
 	rear.roughness = 0.2
@@ -104,11 +105,18 @@ static func dress(model: Node3D, type: String, rng: RandomNumberGenerator) -> Di
 				m.shader = load("res://src/shaders/tuk.gdshader")
 				m.set_shader_parameter("albedo_tex", (old as BaseMaterial3D).albedo_texture)
 				m.set_shader_parameter("normal_tex", (old as BaseMaterial3D).normal_texture)
-				m.set_shader_parameter("paint", TUK_PAINTS[rng.randi() % TUK_PAINTS.size()])
+				colour = TUK_PAINTS[rng.randi() % TUK_PAINTS.size()]
+				m.set_shader_parameter("paint", colour)
 				use = m
-			if use:
+			if use == null:
+				use = old
+			if use is BaseMaterial3D and use != front and use != rear:       # the lamps are switched on and off later, so they stay as they are
+				use = Rays.with_rays(use)
+			if use != old:
 				part.set_surface_override_material(i, use)
-	return {"front": front, "rear": rear}
+	if OWN_PAINT.has(type):
+		colour = OWN_PAINT[type]
+	return {"front": front, "rear": rear, "colour": colour}
 
 
 ## The dashboard borrowed from another car, without its orange trim.

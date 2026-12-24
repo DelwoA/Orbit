@@ -9,8 +9,8 @@ signal wants_map
 const PREPARED := "user://prepared"
 const SAVE := "user://options.cfg"
 # Name, most pixels across, share of them that is really drawn (the rest is filled in by MetalFX), shadow size, reflections, light bounce, volumetric haze
-const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true],
-	["High", 2560, 0.60, 4096, true, false, true], ["Ultra", 3456, 0.70, 8192, true, true, true]]
+const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true, true],
+	["High", 2560, 0.60, 4096, true, false, true, true], ["Ultra", 3456, 0.70, 8192, true, true, true, true]]
 
 var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "traffic": 1.0}
 var _title := Control.new()
@@ -230,6 +230,7 @@ func apply(stage: Stage = null) -> void:
 	e.ssr_enabled = q[4]
 	e.ssil_enabled = q[5]
 	e.volumetric_fog_enabled = q[6]
+	Game.rays.turn(q[7])
 	AudioServer.set_bus_volume_linear(0, options.volume)
 	Game.player.look_speed = 0.0025 * options.mouse
 	Game.traffic_amount = options.traffic

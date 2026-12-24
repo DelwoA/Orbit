@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, depth_prepass_alpha;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 // UV2.x texture layer, UV2.y 1 on twig cards, which are lit like a round crown from both sides. COLOR r openness to the sky, g sway, b phase.
 // INSTANCE_CUSTOM rgb tint, a random number
 
@@ -61,4 +62,5 @@ void fragment() {
 	BACKLIGHT = color * vec3(1.05, 1.15, 0.45) * leaf * 1.0 * (0.35 + 0.65 * open_);
 	AO = mix(0.42, 1.0, open_);
 	AO_LIGHT_AFFECT = 0.25;
+	TRACED_LIGHT
 }

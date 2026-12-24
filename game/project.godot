@@ -88,3 +88,15 @@ tick={
 "type": "float",
 "value": 0.0
 }
+ray_light={
+"type": "sampler2D",
+"value": ""
+}
+ray_mirror={
+"type": "sampler2D",
+"value": ""
+}
+rays={
+"type": "float",
+"value": 0.0
+}

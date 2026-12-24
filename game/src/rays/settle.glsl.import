@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bdsael538jt2h"
+path="res://.godot/imported/settle.glsl-51fa839ea71ec49ebcb44fae01297607.res"
+
+[deps]
+
+source_file="res://src/rays/settle.glsl"
+dest_files=["res://.godot/imported/settle.glsl-51fa839ea71ec49ebcb44fae01297607.res"]
+
+[params]
+

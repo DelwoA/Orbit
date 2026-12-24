@@ -8,6 +8,7 @@ static var crowd: Crowd
 static var player: Player
 static var sound: Sound
 static var hud: Hud
+static var rays: Rays
 static var wetness := 0.0
 static var darkness := 0.0
 static var traffic_amount := 1.0                                  # set in the options menu

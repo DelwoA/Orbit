@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 // UV metres from the lower left corner, UV2 size of the pane in metres
 // COLOR r random number, g kind (0 house window, 0.5 shop open to the street, 1 glass shop front), b height of the floor below the pane / 4
 
@@ -106,4 +107,5 @@ void fragment() {
 		vec2 wave = texture(noise_tex, UV * 0.21 + seed).rg - 0.5;
 		NORMAL_MAP = vec3(0.5 + wave * 0.018, 1.0);
 	}
+	TRACED_LIGHT
 }

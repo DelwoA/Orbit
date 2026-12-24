@@ -85,6 +85,27 @@ static func _hedge(f: BinFile, material: Material) -> ArrayMesh:
 	return tool.commit()
 
 
+## The leaves of every tree as an egg: middle, half its size and colour. For the ray tracer.
+static func crowns(t: PackedFloat32Array, origin: Vector3) -> Array[Array]:
+	var out: Array[Array] = []
+	for at in range(0, t.size(), 6):
+		var species := int(t[at + 5])
+		var tall := t[at + 3]
+		if tall < 1.2:
+			continue
+		var foot := Vector3(t[at] - origin.x, t[at + 1], t[at + 2] - origin.z)
+		var size := Vector3(0.36, 0.30, 0.36) * tall              # broad crowns begin a third of the way up
+		var middle := 0.66
+		if species in [Species.COCONUT, Species.ARECA]:
+			size = Vector3(0.26, 0.13, 0.26) * tall
+			middle = 0.86
+		elif species in [Species.BANANA, Species.SHRUB_A, Species.SHRUB_B]:
+			size = Vector3(0.40, 0.42, 0.40) * tall
+			middle = 0.55
+		out.append([foot + Vector3(0, tall * middle, 0), size, Color(0.055, 0.095, 0.022)])
+	return out
+
+
 ## Splits the trees of a chunk into rows of 16 numbers per model and per 64 m cell.
 ## Returns { "cells": {Vector3i(cell x, cell z, model): rows}, "far": {model: rows}, "trunks": [foot, radius] }.
 static func place(t: PackedFloat32Array, origin: Vector3) -> Dictionary:

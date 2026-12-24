@@ -1,5 +1,6 @@
 shader_type spatial;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 // The body texture is red. Its red areas take the chosen paint; rust, badges and rubber keep their colour.
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic;
@@ -14,4 +15,5 @@ void fragment() {
 	CLEARCOAT = red * 0.7;
 	CLEARCOAT_ROUGHNESS = 0.1;
 	METALLIC = 0.0;
+	TRACED_LIGHT
 }

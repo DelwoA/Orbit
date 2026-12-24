@@ -1,7 +1,7 @@
 class_name Tour
 extends Node
 ## Developer tool: visits the places in a JSON list, presses keys, takes pictures and prints timings, then quits.
-## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, hud, traffic, keys, measure}.
+## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, hud, traffic, rays, keys, measure}.
 ## Without "vehicle" or "walk" the camera is placed freely, `up` metres above the ground.
 ## "keys" is a list of [action, seconds]; "+action" holds it down, "-action" lets go, "wait" does nothing, "shot:<name>" takes a picture,
 ## "travel:<name>" searches the map for a name and goes there, "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
@@ -83,7 +83,11 @@ func _visit(s: Dictionary, free: Camera3D) -> void:
 		free.global_position = p + Vector3(0, main.streamer.height_at(p) + s.get("up", 1.7), 0)
 		free.rotation_degrees = Vector3(s.get("pitch", 0.0), s.get("yaw", 0.0), 0)
 		free.make_current()
-		player._view = 2                                           # keeps the player's body out of the picture
+	player.body.visible = s.has("vehicle") or s.has("walk")
+	for k: String in s.get("light", {}):                          # try out settings of the environment: {"sdfgi_enabled": true}
+		main.atmosphere.environment.set(k, s.light[k])
+	if s.has("rays"):
+		Game.rays.turn(s.rays)
 	await _frames(int(s.get("frames", 100)))
 	await _press(s.get("keys", []))
 	var t := Time.get_ticks_usec()
@@ -159,6 +163,10 @@ func _measure(parts: Array) -> void:
 		match part:
 			"ssr": e.ssr_enabled = false
 			"ssil": e.ssil_enabled = false
+			"rays": Game.rays.turn(false)
+			"traced light": RenderingServer.global_shader_parameter_set("rays", 0.0)
+			"empty effect": Game.rays.effect.enabled = false
+			"trace", "settle", "smooth", "spread": Game.rays.effect.skip.append(part)
 			"ssao": e.ssao_enabled = false
 			"haze": e.volumetric_fog_enabled = false
 			"glow": e.glow_enabled = false

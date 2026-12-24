@@ -1,0 +1,241 @@
+// The scene the rays travel through, shared by the ray tracing shaders. See ray_square.gd for the layout of a square.
+
+const int SIDE = 5;                     // squares around the eye, this many in each direction
+const int SLOTS = SIDE * SIDE;
+const int MOST_NODES = 2047;
+const int MOST_FACES = 4096;
+const int MOST_GROUND = 65 * 65 + 64 * 64;
+const float SQUARE = 256.0;
+const float NEVER = 1e9;
+
+layout(set = 1, binding = 0, std430) restrict readonly buffer Nodes { vec4 nodes[]; };
+layout(set = 1, binding = 1, std430) restrict readonly buffer Faces { vec4 faces[]; };
+layout(set = 1, binding = 2, std430) restrict readonly buffer Ground { float ground[]; };
+layout(set = 1, binding = 3, std430) restrict readonly buffer Movers { vec4 movers[]; };       // vehicles: five numbers of four each
+layout(set = 1, binding = 4, std140) uniform Frame {
+	mat4 eye;                           // camera to world
+	mat4 eye_before;                    // world to the camera of the last frame
+	vec4 lens;                          // scale of x and y, shift of x and y
+	vec4 lens_before;
+	vec4 range;                         // near, far, number of the frame, night
+	vec4 sun;                           // towards the sun
+	vec4 sun_light;
+	vec4 sky_light;
+	ivec4 size;                         // whole picture, half picture
+	ivec4 counts;                       // movers
+	ivec4 squares[SLOTS];               // x, z, leaves of the tree, 1 when in use
+} f;
+
+struct Hit {
+	float t;
+	vec3 n;
+	vec3 color;
+	float glow;
+};
+
+vec3 unpack_color(float v) {
+	int c = int(v);
+	vec3 s = vec3(c >> 16, (c >> 8) & 255, c & 255) / 255.0;
+	return s * s;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+float distance_of(float depth) {        // depth runs from 1 at the near plane to 0 far away
+	float n = f.range.x;
+	float w = f.range.y;
+	return w * n / (depth * (w - n) + n);
+}
+
+vec3 place_of(vec2 uv, float dist) {    // world position of a point of the picture
+	vec2 ndc = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+	return (f.eye * vec4((ndc + f.lens.zw) / f.lens.xy * dist, -dist, 1.0)).xyz;
+}
+
+vec2 octa(vec3 n) {
+	n /= abs(n.x) + abs(n.y) + abs(n.z);
+	return n.y >= 0.0 ? n.xz : (1.0 - abs(n.zx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.z >= 0.0 ? 1.0 : -1.0);
+}
+
+vec3 unocta(vec2 e) {
+	vec3 n = vec3(e.x, 1.0 - abs(e.x) - abs(e.y), e.y);
+	float t = max(-n.y, 0.0);
+	n.x += n.x >= 0.0 ? -t : t;
+	n.z += n.z >= 0.0 ? -t : t;
+	return normalize(n);
+}
+
+int slot_of(ivec2 c) {
+	ivec2 m = ((c % SIDE) + SIDE) % SIDE;
+	return m.y * SIDE + m.x;
+}
+
+float enter(int node, vec3 o, vec3 inv, float far) {
+	vec3 a = (nodes[node * 2].xyz - o) * inv;
+	vec3 b = (nodes[node * 2 + 1].xyz - o) * inv;
+	vec3 lo = min(a, b);
+	vec3 hi = max(a, b);
+	float t0 = max(max(lo.x, lo.y), max(lo.z, 0.0));
+	float t1 = min(min(hi.x, hi.y), min(hi.z, far));
+	return t0 <= t1 ? t0 : NEVER;
+}
+
+// `luck` decides whether a ray gets through the leaves of a crown.
+void touch(int at, vec3 o, vec3 d, float luck, inout Hit h) {
+	vec4 a = faces[at * 3];
+	vec4 b = faces[at * 3 + 1];
+	vec4 c = faces[at * 3 + 2];
+	int kind = int(b.w) & 7;
+	if (kind == 2) {
+		vec3 p = (o - a.xyz) / max(b.xyz, vec3(0.01));
+		vec3 q = d / max(b.xyz, vec3(0.01));
+		float aa = dot(q, q);
+		float bb = dot(p, q);
+		float cc = dot(p, p) - 1.0;
+		float disc = bb * bb - aa * cc;
+		if (disc <= 0.0) { return; }
+		float root = sqrt(disc);
+		float t0 = max((-bb - root) / aa, 0.0);
+		float t1 = (-bb + root) / aa;
+		if (t1 <= 0.0 || t0 > h.t) { return; }
+		float inside = -log(max(luck, 1e-4)) / 0.42;             // metres a ray gets into the leaves before it meets one
+		float t = t0 + inside;
+		if (t > t1 || t > h.t) { return; }
+		h.t = t;
+		h.n = normalize((p + q * t) / max(b.xyz, vec3(0.01)) + vec3(0.0, 0.6, 0.0));
+		h.color = unpack_color(a.w);
+		h.glow = 0.0;
+		return;
+	}
+	vec3 pv = cross(d, c.xyz);
+	float det = dot(b.xyz, pv);
+	bool behind = det < 0.0;
+	if (abs(det) < 1e-7 || (behind && b.w < 7.5)) { return; }
+	float inv = 1.0 / det;
+	vec3 s = o - a.xyz;
+	float u = dot(s, pv) * inv;
+	if (u < 0.0 || u > 1.0) { return; }
+	vec3 q = cross(s, b.xyz);
+	float v = dot(d, q) * inv;
+	if (v < 0.0 || (kind == 1 ? u + v > 1.0 : v > 1.0)) { return; }
+	float t = dot(c.xyz, q) * inv;
+	if (t < (behind ? 0.6 : 0.02) || t > h.t) { return; }
+	h.t = t;
+	h.n = normalize(cross(b.xyz, c.xyz)) * (behind ? -1.0 : 1.0);
+	h.color = unpack_color(a.w);
+	h.glow = 0.0;
+	if (kind == 3) {                    // the same far windows as in building.gdshader
+		vec2 at_ = vec2(u * length(b.xyz), c.w + v * length(c.xyz));
+		vec2 cell = at_ / vec2(3.1, 3.2);
+		vec2 w = fract(cell);
+		if (w.x > 0.27 && w.x < 0.73 && w.y > 0.30 && w.y < 0.74 && at_.y > 0.0) {
+			h.color = vec3(0.035, 0.045, 0.055);
+			h.glow = step(0.62, hash(floor(cell) + a.w * 0.001)) * f.range.w * 0.9;
+		}
+	}
+}
+
+void walk(int slot, vec3 o, vec3 d, vec3 inv, float luck, bool any, inout Hit h) {
+	int leaves = f.squares[slot].z;
+	int first_node = slot * MOST_NODES;
+	int first_face = slot * MOST_FACES;
+	if (enter(first_node, o, inv, h.t) >= NEVER) { return; }
+	int stack[14];
+	int waiting = 0;
+	int node = 0;
+	for (int guard = 0; guard < 400; guard++) {
+		if (node >= leaves - 1) {
+			int at = first_face + (node - leaves + 1) * 4;
+			float before = h.t;
+			for (int k = 0; k < 4; k++) { touch(at + k, o, d, luck, h); }
+			if (any && h.t < before) { return; }
+		} else {
+			int l = node * 2 + 1;
+			float a = enter(first_node + l, o, inv, h.t);
+			float b = enter(first_node + l + 1, o, inv, h.t);
+			if (a < NEVER || b < NEVER) {
+				bool left = a <= b;
+				if (max(a, b) < NEVER) { stack[waiting++] = left ? l + 1 : l; }
+				node = left ? l : l + 1;
+				continue;
+			}
+		}
+		if (waiting == 0) { return; }
+		node = stack[--waiting];
+	}
+}
+
+float height_at(vec2 p) {
+	ivec2 c = ivec2(floor(p / SQUARE));
+	int slot = slot_of(c);
+	if (f.squares[slot].w == 0 || f.squares[slot].xy != c) { return -NEVER; }
+	vec2 g = (p - vec2(c) * SQUARE) / 4.0;
+	ivec2 i = min(ivec2(g), ivec2(63));
+	vec2 k = g - vec2(i);
+	int at = slot * MOST_GROUND + i.y * 65 + i.x;
+	return mix(mix(ground[at], ground[at + 1], k.x), mix(ground[at + 65], ground[at + 66], k.x), k.y);
+}
+
+vec3 ground_color(vec2 p) {
+	ivec2 c = ivec2(floor(p / SQUARE));
+	int slot = slot_of(c);
+	ivec2 i = clamp(ivec2((p - vec2(c) * SQUARE) / 4.0), ivec2(0), ivec2(63));
+	return unpack_color(ground[slot * MOST_GROUND + 65 * 65 + i.y * 64 + i.x]);
+}
+
+void vehicles(vec3 o, vec3 d, inout Hit h) {
+	for (int i = 0; i < f.counts.x; i++) {
+		vec4 ball = movers[i * 5];
+		vec3 m = ball.xyz - o;
+		float along = dot(m, d);
+		if (along < -ball.w || along - ball.w > h.t || dot(m, m) - along * along > ball.w * ball.w) { continue; }
+		vec4 x = movers[i * 5 + 1];
+		vec4 y = movers[i * 5 + 2];
+		vec4 z = movers[i * 5 + 3];
+		vec3 p = -vec3(dot(m, x.xyz), dot(m, y.xyz), dot(m, z.xyz));
+		vec3 q = vec3(dot(d, x.xyz), dot(d, y.xyz), dot(d, z.xyz));
+		vec3 inv = 1.0 / (q + vec3(equal(q, vec3(0.0))) * 1e-6);
+		vec3 half_ = vec3(x.w, y.w, z.w);
+		vec3 a = (-half_ - p) * inv;
+		vec3 b = (half_ - p) * inv;
+		vec3 lo = min(a, b);
+		vec3 hi = max(a, b);
+		float t0 = max(max(lo.x, lo.y), lo.z);
+		float t1 = min(min(hi.x, hi.y), hi.z);
+		if (t0 > t1 || t0 < 0.05 || t0 > h.t) { continue; }      // rays that start inside are from the vehicle itself
+		h.t = t0;
+		vec3 n = t0 == lo.x ? x.xyz * -sign(q.x) : (t0 == lo.y ? y.xyz * -sign(q.y) : z.xyz * -sign(q.z));
+		h.n = n;
+		h.color = unpack_color(movers[i * 5 + 4].x);
+		h.glow = 0.0;
+	}
+}
+
+// The first thing on the way. `any`: only whether there is something.
+bool follow(vec3 o, vec3 d, float far, float luck, bool any, bool with_vehicles, out Hit h) {
+	h.t = far;
+	h.n = vec3(0.0, 1.0, 0.0);
+	h.color = vec3(0.0);
+	h.glow = 0.0;
+	vec3 inv = 1.0 / (d + vec3(lessThan(abs(d), vec3(1e-6))) * 2e-6);
+	if (with_vehicles) { vehicles(o, d, h); }
+	for (int s = 0; s < SLOTS; s++) {
+		if (f.squares[s].w == 0) { continue; }
+		walk(s, o - vec3(f.squares[s].x, 0.0, f.squares[s].y) * SQUARE, d, inv, luck, any, h);
+		if (any && h.t < far) { return true; }
+	}
+	if (d.y < -0.01) {                                           // the ground: step to it a few times, it is nearly flat
+		float t = max(0.0, (o.y - height_at(o.xz)) / -d.y);
+		for (int i = 0; i < 3 && t < h.t; i++) {
+			vec3 p = o + d * t;
+			t += clamp((p.y - height_at(p.xz)) / -d.y, -t, 60.0);
+		}
+		if (t < h.t && t > 0.0) {
+			h.t = t;
+			h.n = vec3(0.0, 1.0, 0.0);
+			h.color = ground_color((o + d * t).xz + (vec2(luck, fract(luck * 57.0)) - 0.5) * 4.0);
+			h.glow = 0.0;
+		}
+	}
+	return h.t < far;
+}
