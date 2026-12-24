@@ -12,10 +12,15 @@ PEOPLE = ("Male_Adult_01 Male_Adult_02 Male_Adult_04 Male_Adult_08 Male_Adult_09
           "Business_Male_06 Police_Male_01 Female_Adult_01 Female_Adult_03 Female_Adult_06 Female_Adult_08 Female_Adult_14 Female_Adult_17").split()
 ANIMALS = ["Dog_Beagle_01", "Cow_Brown_01"]
 MOVING = ("m_walk_neutral_01 m_walk_neutral_02 m_walk_cool_01 m_walk_stroll_01 m_run_neutral m_run_fast_01 "
-          "f_walk_neutral_01 f_walk_neutral_02 f_walk_stroll_01 f_run_neutral").split()
+          "f_walk_neutral_01 f_walk_neutral_02 f_walk_stroll_01 f_run_neutral "
+          "m_walk_fast_01 m_walk_fast_02 m_run_neutral_01 m_run_slow_01 m_run_fast_02 m_run_start m_run_stop m_walk_start m_walk_stop m_walk_bruised "
+          "f_run_fast_01 f_walk_fast_01").split()
 STANDING = ("m_idle_neutral_01 m_idle_look_around_01 m_idle_neutral_04 m_sit_chair_idle_neutral_01 m_cell_phone_talk_01 "
             "m_gestic_talk_neutral_01 m_gestic_listen_neutral_01 m_cell_phone_textmessage f_idle_neutral_01 f_gestic_talk_neutral_01 "
-            "f_cell_phone_textmessage f_sit_chair_idle_neutral_01").split()
+            "f_cell_phone_textmessage f_sit_chair_idle_neutral_01 m_try_door_outwards m_idle_angry_01 m_idle_nervous_01 "
+            "m_crouch_idle f_gestic_talk_angry_01 f_idle_angry_01 f_idle_nervous_01 f_crouch_idle").split()
+FREE = ("m_sit_down_chair_left m_sit_down_chair_right m_sit_stand_up_chair_left m_sit_stand_up_chair_right "
+        "m_gestic_talk_angry_01 m_gestic_talk_angry_02").split()
 
 
 def wanted(paths):
@@ -28,6 +33,7 @@ def wanted(paths):
         out += [p for p in paths if p.startswith(f"Assets/Animals/{kind}/") and not p.endswith("png")]
     clips = [f"Assets/Animations/all_animations_max_motextr_xy/{n}.max.fbx" for n in MOVING]
     clips += [f"Assets/Animations/all_animations_max_motextr_static/{n}.max.fbx" for n in STANDING]
+    clips += [f"Assets/Animations/all_animations_max_motextr_xyz/{n}.max.fbx" for n in FREE]
     missing = set(clips) - set(paths)
     if missing:
         raise SystemExit(f"Rocketbox no longer has these movements: {sorted(missing)}")
