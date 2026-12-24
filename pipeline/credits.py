@@ -1,0 +1,47 @@
+"""Write CREDITS.md from model_credits.json and the fixed list of data sources."""
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+USED = ["tuktuk", "pulsar", "lorry", "bus", "van", "corolla_e80", "corolla_e70", "micra", "tucson", "sportage", "chr", "sedan",
+        "wagon", "vespa", "coconut_small", "banana", "banyan"]
+
+models = json.loads((ROOT / "pipeline" / "model_credits.json").read_text())
+rows = "\n".join(f"| {name} | [{m['title']}]({m['url']}) | {m['author']} | {m['licence']} |" for name in USED for m in [models[name]])
+(ROOT / "CREDITS.md").write_text(f"""# Credits
+
+The code in this repository is MIT licensed. The data and artwork below keep their own licences.
+
+## Map data
+
+- Roads and points of interest: © OpenStreetMap contributors, [Open Database License](https://www.openstreetmap.org/copyright).
+- Buildings, places, water and land use: [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), release 2026-12-16.0.
+  Buildings, water and land use are under the Open Database License and include data from OpenStreetMap contributors, Google Open
+  Buildings and Microsoft. Places are under CDLA Permissive 2.0 and include data from Meta, Microsoft and Foursquare.
+- The files in `game/world` are made from these sources, so they are offered under the Open Database License 1.0.
+- Elevation: Copernicus DEM GLO-30, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS
+  by the European Union and ESA; all rights reserved.
+- Tree cover: Meta and World Resources Institute, Global Canopy Height Maps (CC BY 4.0).
+
+## Models
+
+Changed for this game: merged, simplified, resized, repainted, split into wheels and body. The three-wheeler had its weapons removed
+and a canvas hood added.
+
+| File | Model | Author | Licence |
+|---|---|---|---|
+{rows}
+
+- People, their movements, the dog and the cow: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence.
+  Skin, hair and clothing colours were changed.
+- Surface textures, the other trees and the shrubs: [Poly Haven](https://polyhaven.com), CC0.
+
+## Fonts
+
+The shop signs were drawn with fonts from [Google Fonts](https://fonts.google.com) under the SIL Open Font License.
+
+## Names and trademarks
+
+Shop, brand and vehicle names appear because they are part of the real place. They belong to their owners, who have no connection
+with this project and have not endorsed it. The signs are simple redrawings, not official logos.
+""")

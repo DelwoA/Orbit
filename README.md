@@ -10,5 +10,5 @@ Early development. The first playable build is in progress.
 
 ## Licence
 
-The code is MIT. Map data and third-party models keep their own licences, listed in `CREDITS.md`
-as they are added.
+The code is MIT. Map data and third-party models keep their own licences, listed in
+[CREDITS.md](CREDITS.md).

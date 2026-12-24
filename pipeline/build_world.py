@@ -1,10 +1,8 @@
 """Build every file under game/world from the raw map data."""
 import io
 import json
-import struct
 import sys
 import time
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -22,6 +20,7 @@ import signs
 import street
 import terrain as tr
 import vegetation as veg
+from binfile import write_arrays
 from cache import stage
 from config import GAME, to_local
 from signs import SignBook
@@ -48,19 +47,6 @@ LANDMARKS = [
 
 def log(msg, t0=[time.time()]):
     print(f"[{time.time() - t0[0]:6.1f}s] {msg}", flush=True)
-
-
-def write_arrays(path, arrays):
-    """Named arrays in one deflated file: [raw size][header size][json header][data]."""
-    header, blobs, at = {}, [], 0
-    for name, a in arrays.items():
-        a = np.ascontiguousarray(a)
-        header[name] = dict(type=str(a.dtype), shape=list(a.shape), at=at, size=a.nbytes)
-        blobs.append(a.tobytes())
-        at += a.nbytes
-    head = json.dumps(header, separators=(",", ":")).encode()
-    body = struct.pack("<I", len(head)) + head + b"".join(blobs)
-    path.write_bytes(struct.pack("<I", len(body)) + zlib.compress(body, 7))
 
 
 def paint_roads(roads):
