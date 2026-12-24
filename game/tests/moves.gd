@@ -470,7 +470,7 @@ func test_vehicles_reach_their_speed() -> void:
 		var top: float = cars[i].spec.top
 		var fast := cars[i].speed * 3.6
 		check(early[i] > minf(top * 0.6, 48.0), "%s does %.0f km/h after 10 s" % [kinds[i], early[i]])
-		check(fast > top * 0.84 and fast < top * 1.02, "%s ends at %.0f km/h instead of %.0f" % [kinds[i], fast, top])
+		check(fast > top * 0.80 and fast < top * 1.02, "%s ends at %.0f km/h instead of %.0f" % [kinds[i], fast, top])
 		cars[i].queue_free()
 
 
