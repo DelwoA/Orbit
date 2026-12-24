@@ -15,6 +15,7 @@ from inside import ROOMS
 Image.MAX_IMAGE_PIXELS = None
 ASSETS = GAME / "assets"
 OUT = ASSETS / "arrays"
+SHOPS = ASSETS / "rooms"
 
 # The order is the layer number used by the shaders and in the world files.
 GROUND = ["asphalt_02", "asphalt_04", "concrete_floor_worn_001", "red_laterite_soil_stones", "sparse_grass", "leafy_grass",
@@ -159,6 +160,14 @@ def pack_trees(size=1024):
     return arrays
 
 
+def keep_rooms():
+    """Store the rooms from blender/shops.py in the repository, a fifth of the size. The distances in the alpha channel stay exact."""
+    SHOPS.mkdir(exist_ok=True)
+    (SHOPS / ".gdignore").touch()
+    for r in ROOMS:
+        Image.open(WORK / "shops" / f"{r}.png").convert("RGBA").save(SHOPS / f"{r}.webp", quality=93, alpha_quality=100, exact=True, method=6)
+
+
 def main(jobs):
     OUT.mkdir(parents=True, exist_ok=True)
     if "ground" in jobs:
@@ -174,10 +183,12 @@ def main(jobs):
         (GAME / "world" / "layers.json").write_text(json.dumps(info))
     if "signs" in jobs:
         pages = sorted((GAME / "world" / "signs").glob("page_*.jpg"))
-        pages += sorted((WORK / "shops").glob("ads_*.jpg"))              # drawn by labels.py; the game expects them last
+        pages += sorted((GAME / "world" / "signs").glob("ads_*.jpg"))    # drawn by labels.py; the game expects them last
         write_sheet("signs", [Image.open(p).convert("RGB") for p in pages], hq=False)     # half the memory, and flat colours hide it
-    if "rooms" in jobs:                       # rendered by blender/shops.py: colour, and in alpha the distance behind the opening
-        write_sheet("rooms", [Image.open(WORK / "shops" / f"{r}.png").convert("RGBA") for r in ROOMS])
+    if "new_rooms" in jobs:
+        keep_rooms()
+    if "rooms" in jobs:                       # colour, and in alpha the distance behind the opening
+        write_sheet("rooms", [Image.open(SHOPS / f"{r}.webp").convert("RGBA") for r in ROOMS])
     if "trees" in jobs:
         write_arrays(GAME / "world" / "trees.bin", pack_trees())
 

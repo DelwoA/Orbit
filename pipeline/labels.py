@@ -1,7 +1,7 @@
 """Draw packets, posters and advertisements with made-up brands: for the shelves of the shops and for the boards on their walls.
 
 Writes data/work/shops/labels.png (8 x 8 packet fronts of 256 x 384) and posters.png (4 x 3 of 512 x 704), which pipeline/blender/shops.py
-puts into the rooms, and three pages of advertisements (see ad_pages) that signs.py adds after its shop signs.
+puts into the rooms, and three pages of advertisements (see ad_pages), game/world/signs/ads_*.jpg, that follow the pages of shop signs.
 Pictures of things come from pipeline/blender/goods.py. No real brand, person or telephone number appears on any of them.
 """
 import colorsys
@@ -9,7 +9,7 @@ import random
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from config import WORK
+from config import GAME, WORK
 from signs import LATIN, SINHALA, font, is_sinhala, need_shaping
 from words import CARE, FOOD, NAMES, SI, THINGS
 
@@ -218,4 +218,4 @@ if __name__ == "__main__":
     packets()
     posters()
     for i, page in enumerate(ad_pages()):
-        page.save(OUT / f"ads_{i}.jpg", quality=92)
+        page.save(GAME / "world" / "signs" / f"ads_{i}.jpg", quality=92)
