@@ -527,7 +527,7 @@ func _reachable() -> Vehicle:
 
 ## Walk up to a vehicle and take it: open the door, pull out whoever sits there, get in.
 func enter(v: Vehicle) -> void:
-	if not _on_foot():
+	if not _on_foot() or _air > 0.28:                             # nobody opens a door in the middle of a fall
 		return
 	target = null
 	fighter.stop()

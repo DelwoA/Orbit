@@ -476,7 +476,7 @@ func hitting(p: Vector3) -> Vector3:
 	return Vector3.ZERO
 
 
-## The player takes over a vehicle. Returns the driver who sits in it and has to leave, or null.
+## The player takes over a vehicle.
 func release(v: Vehicle) -> void:
 	for i in rides.size():
 		if rides[i].car == v:

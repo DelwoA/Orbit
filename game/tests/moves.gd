@@ -131,6 +131,11 @@ func test_an_old_fall_does_not_hurt_later() -> void:
 	me.put(Vector3.ZERO, 0.0)
 	await _steps(0.6)
 	check(me.fighter.health == 100.0 and me._on_foot(), "health is %.0f after travelling in the middle of a fall" % me.fighter.health)
+	me.global_position.y = 9.0
+	await _steps(0.8)
+	me.enter(FlatWorld.car("micra", Transform3D(Basis.IDENTITY, Vector3(-3, 0, 0)), false))
+	check(me.boarding == null, "gets into a vehicle while falling")
+	me.put(Vector3.ZERO, 0.0)
 	Game.streamer.set("water", 3.0)
 	me.global_position.y = 12.0
 	await _steps(3.0)
