@@ -400,3 +400,15 @@ func test_evening_sky() -> void:
 	check(haze[1] > haze[0] * 1.3, "no evening haze before sunset")
 	check(haze[2] < haze[0] * 1.1, "the evening haze is still there when the headlights are on")
 	Game.atmosphere.hour = was
+
+
+## One engine at full throttle must leave room for everything else, and still be heard.
+func test_engines_are_not_too_loud() -> void:
+	for type: String in Garage.TYPES:
+		var kind: String = Garage.TYPES[type].sound
+		var data := AudioStreamWAV.load_from_file("res://assets/sounds/%s.wav" % kind).data
+		var sum := 0.0
+		for i in range(0, data.size() - 1, 2):
+			sum += (data.decode_s16(i) / 32768.0) ** 2
+		var loud := linear_to_db(sqrt(sum / (data.size() / 2.0)) * Sound.engine_level(kind, 1.0, 1.0))
+		check(loud < -16.0 and loud > -26.0, "the %s plays at %.1f dB at full throttle" % [type, loud])

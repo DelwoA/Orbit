@@ -3,6 +3,8 @@ extends Node
 ## Engine, tyres, horns, steps, and the voices of the place around the player.
 
 const LOOPS := ["tuk", "bike", "car", "diesel", "skid", "wind", "rain", "day", "night"]
+# How loud each engine is at full throttle. The sound files are as loud as they can be, so without this one car alone fills the whole range.
+const ENGINE := {"tuk": 0.46, "bike": 0.34, "car": 0.22, "diesel": 0.30}
 
 var _streams: Dictionary[String, AudioStream] = {}
 var _engine: AudioStreamPlayer
@@ -27,6 +29,13 @@ func _ready() -> void:
 			s.loop_begin = 0
 			s.loop_end = int(s.get_length() * s.mix_rate)
 		_streams[name] = s
+	if AudioServer.get_bus_effect_count(0) == 0:                  # the bus outlives the scene
+		var low := AudioEffectHighPassFilter.new()                # rumble nobody hears, but that uses up the loudness
+		low.cutoff_hz = 45.0
+		AudioServer.add_bus_effect(0, low)
+		var top := AudioEffectHardLimiter.new()                   # thunder, a horn and an engine at once must not crackle
+		top.ceiling_db = -1.0
+		AudioServer.add_bus_effect(0, top)
 	_engine = _flat("car", -80.0)
 	_skid = _flat("skid", -80.0)
 	_wind = _flat("wind", -80.0)
@@ -72,7 +81,7 @@ func _process(dt: float) -> void:
 			_engine.stream = want
 			_engine.play()
 		_engine.pitch_scale = lerpf(0.42, 1.9, car.revs)
-		_fade(_engine, 0.32 + 0.38 * absf(car.throttle) + car.revs * 0.2, dt)
+		_fade(_engine, engine_level(car.spec.sound, car.throttle, car.revs), dt)
 		var slip := 0.0
 		for w in car.wheels:
 			slip = maxf(slip, w.slip)
@@ -102,6 +111,10 @@ func _fade(p: AudioStreamPlayer, level: float, dt: float) -> void:
 	p.volume_linear = lerpf(p.volume_linear, clampf(level, 0.0, 1.2), 1.0 - exp(-7.0 * dt))
 
 
+static func engine_level(kind: String, throttle: float, revs: float) -> float:
+	return ENGINE[kind] * (0.36 + 0.42 * absf(throttle) + 0.22 * revs)
+
+
 static func _horn_of(car: Vehicle) -> String:
 	return "horn_bus" if car.type in ["bus", "lorry"] else ("horn_tuk" if car.type in ["tuktuk", "pulsar"] else "horn_car")
 
@@ -125,7 +138,7 @@ func _traffic(player: Player) -> void:
 			p.play(randf() * s.get_length())
 		p.global_position = close[i].global_position + Vector3.UP
 		p.pitch_scale = lerpf(0.45, 1.6, close[i].revs) * (1.0 + 0.04 * (i - 3))
-		p.volume_db = -5.0
+		p.volume_linear = engine_level(close[i].spec.sound, 0.3, close[i].revs)
 	var bread := Game.traffic.bread_van
 	if is_instance_valid(bread):
 		_tune.global_position = bread.global_position + Vector3.UP * 2.0

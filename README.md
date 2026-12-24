@@ -50,7 +50,7 @@ You need [Godot 4.8](https://godotengine.org) and [uv](https://docs.astral.sh/uv
 cd pipeline
 uv run python pack_assets.py          # packs the textures, about 20 seconds
 cd ..
-godot --path game --import            # compresses them for the graphics chip, 10 minutes or more the first time
+godot --path game --import            # compresses them for the graphics chip, 5 to 15 minutes the first time
 godot --path game                     # play
 ```
 

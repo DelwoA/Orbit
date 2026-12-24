@@ -212,12 +212,13 @@ func _drive(goal: Vector3, seconds: float) -> void:
 	var still := 0.0                                              # how long it has not moved, in seconds
 	var back := 0.0                                               # how long it will keep reversing
 	var last := car.global_position
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < until and i < line.size() - 2:
+	var left := seconds                                           # in game time, which a recorded film runs through more slowly
+	while left > 0.0 and i < line.size() - 2:
 		var from := Time.get_ticks_usec()
 		await get_tree().process_frame
-		var step := (Time.get_ticks_usec() - from) / 1000000.0
-		times.append(step * 1000.0)
+		times.append((Time.get_ticks_usec() - from) / 1000.0)
+		var step := get_process_delta_time()
+		left -= step
 		player.global_position = car.global_position
 		var here := car.global_position
 		far += last.distance_to(here)
