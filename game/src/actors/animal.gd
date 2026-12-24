@@ -2,6 +2,8 @@ class_name Animal
 extends Node3D
 ## A street dog or a cow. The models have bones but no recorded movement, so the legs are swung here.
 
+const KINDS := ["dog_beagle_01", "cow_brown_01"]
+
 var home := Vector3.ZERO
 var _skeleton: Skeleton3D
 var _legs: Array[Array] = []                                      # [bone, resting rotation, phase, size]

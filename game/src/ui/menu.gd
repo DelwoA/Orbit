@@ -7,10 +7,11 @@ signal resumed
 signal wants_map
 
 const SAVE := "user://options.cfg"
-# Name, 3D scale, shadow size, reflections, light bounce, volumetric haze
-const QUALITY := [["Fast", 0.42, 2048, false, false, false], ["Balanced", 0.50, 4096, true, false, true], ["High", 0.60, 4096, true, true, true], ["Ultra", 0.80, 8192, true, true, true]]
+# Name, most pixels across, share of them that is really drawn (the rest is filled in by MetalFX), shadow size, reflections, light bounce, volumetric haze
+const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true],
+	["High", 2560, 0.60, 4096, true, false, true], ["Ultra", 3456, 0.70, 8192, true, true, true]]
 
-var options := {"quality": 1, "volume": 0.8, "mouse": 1.0, "invert": false, "traffic": 1.0}
+var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "invert": false, "traffic": 1.0}
 var _title := Control.new()
 var _pause := Control.new()
 var _bar: ColorRect
@@ -19,6 +20,7 @@ var _note: Label
 var _go: HBoxContainer
 var _ready_to_start := false
 var _begun := false
+var _stage: Stage
 
 
 func _ready() -> void:
@@ -198,16 +200,18 @@ func _close() -> void:
 	resumed.emit()
 
 
-func apply() -> void:
+func apply(stage: Stage = null) -> void:
+	_stage = stage if stage else _stage
 	var q: Array = QUALITY[options.quality]
-	var view := get_viewport()
-	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
-	view.scaling_3d_scale = q[1]
-	RenderingServer.directional_shadow_atlas_set_size(q[2], true)
+	_stage.widest = q[1]
+	_stage.fit()
+	_stage.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
+	_stage.scaling_3d_scale = q[2]
+	RenderingServer.directional_shadow_atlas_set_size(q[3], true)
 	var e := Game.atmosphere.environment
-	e.ssr_enabled = q[3]
-	e.ssil_enabled = q[4]
-	e.volumetric_fog_enabled = q[5]
+	e.ssr_enabled = q[4]
+	e.ssil_enabled = q[5]
+	e.volumetric_fog_enabled = q[6]
 	AudioServer.set_bus_volume_linear(0, options.volume)
 	Game.player.look_speed = 0.0025 * options.mouse
 	Game.traffic_amount = options.traffic

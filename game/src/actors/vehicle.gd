@@ -43,6 +43,7 @@ var _lights: Dictionary
 var _angle := 0.0
 var _beams: Array[SpotLight3D] = []
 var _two_wheels := false
+var _detail := true
 var _last_velocity := Vector3.ZERO
 
 
@@ -131,8 +132,14 @@ func wake(velocity := Vector3.INF) -> void:
 func _on_hit(other: Node) -> void:
 	var hit := (linear_velocity - _last_velocity).length()
 	if other is Vehicle and (other as Vehicle).freeze and not freeze:
-		var push := linear_velocity * clampf(mass / (mass + (other as Vehicle).mass), 0.1, 0.9)
-		(other as Vehicle).wake(-other.global_basis.z * (other as Vehicle).speed + push * 0.8)
+		# The other one was fixed in place, so the physics engine has just stopped this vehicle dead.
+		# Share out the speed it had before the hit instead, by weight.
+		var hit_car := other as Vehicle
+		var theirs := -hit_car.global_basis.z * hit_car.speed
+		var share := mass / (mass + hit_car.mass)
+		var together := _last_velocity * share + theirs * (1.0 - share)
+		hit_car.wake(theirs + (together - theirs) * 1.15)
+		linear_velocity = _last_velocity + (together - _last_velocity) * 0.9
 	if hit > 1.5:
 		crashed.emit(hit)
 
@@ -310,6 +317,15 @@ func upright() -> void:
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	reset_physics_interpolation()
+
+
+## Shadows of many small parts are costly, so only vehicles close to the eye throw them.
+func set_detail(on: bool) -> void:
+	if on == _detail:
+		return
+	_detail = on
+	for m: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func door() -> Vector3:

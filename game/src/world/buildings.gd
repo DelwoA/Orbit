@@ -49,6 +49,8 @@ var _dirt := 0.5
 var _place: Transform3D
 var _boxes: Array[Vector4] = []                                  # all rectangles of this building in its own space: x, z, half width, half depth
 var _signs: PackedInt32Array
+var _tall := 0.0                                                 # height of the walls being built
+var _eaves := 0.0                                                # how far the roof sticks out over them
 
 
 static func tint(c: Color, a: float) -> Color:
@@ -74,11 +76,13 @@ func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: 
 	_boxes.sort_custom(func(p: Vector4, q: Vector4) -> bool: return p.z * p.w > q.z * q.w)
 	_style(kind, roof)
 	var sink := b[at + 14] + 0.5
+	_eaves = [0.75, 0.75, 0.6, 0.6, 0.35 if kind == Kind.HOUSE else 0.12, 0.35][roof]
 	var base := 0.0 if kind in [Kind.SHED, Kind.WAREHOUSE] else (0.15 if gap < 4.0 or kind == Kind.SHOP else 0.35)
 	for i in _boxes.size():
 		var box := _boxes[i]
 		var levels := floors if i == 0 or floors == 1 or kind != Kind.HOUSE else maxi(1, floors - _rng.randi_range(0, 1))
 		var tall := _height(kind, levels)
+		_tall = tall
 		for side in 4:
 			_side(box, side, side == side_front, i, kind, levels, tall, base, sink, gap)
 		_roof(box, roof, kind, base + tall, i, levels)
@@ -106,7 +110,7 @@ func _style(kind: int, roof: int) -> void:
 		_wall = Vector2(BLOCK, 0.85)
 		_paint = Color(0.66, 0.64, 0.60).darkened(_rng.randf() * 0.15)
 	elif kind == Kind.SHED:
-		_wall = Vector2(IRON_WORN if pick < 0.8 else MOSSY, 0.0)
+		_wall = Vector2(IRON if pick < 0.7 else (IRON_WORN if pick < 0.85 else MOSSY), 0.0)
 		_paint = Color(0.88, 0.86, 0.82)
 	elif kind == Kind.WAREHOUSE:
 		_wall = Vector2(SHEET, 0.95)
@@ -327,11 +331,12 @@ func _name_boards(wide: float, top: float, storey: float, kind: int, index: int)
 		var mid := step * (i + 0.5)
 		var y := top + (storey - top) * 0.5 - h * 0.5 + 0.12
 		var x0 := mid - w * 0.5
-		_s.box(x0 - 0.04, y - 0.04, 0, x0 + w + 0.04, y + h + 0.04, 0.17, Vector2(SMOOTH, 1), Color(0.75, 0.75, 0.74, 0.2))
+		var out := 0.17 if y + h < _tall - 0.35 else _eaves + 0.16    # boards at roof height hang in front of the eaves
+		_s.box(x0 - 0.04, y - 0.04, out - 0.17, x0 + w + 0.04, y + h + 0.04, out, Vector2(SMOOTH, 1), Color(0.75, 0.75, 0.74, 0.2), true, true, out > 0.2)
 		var slot := id % 72
 		var u := (slot % 4) * 0.25
 		var t := (slot / 4) * 112.0 / 2048.0
-		var a := Vector3(x0, y, 0.176)
+		var a := Vector3(x0, y, out + 0.006)
 		_n.quad(a, a + Vector3(w, 0, 0), a + Vector3(w, h, 0), a + Vector3(0, h, 0), Vector3(0, 0, 1), u + 0.001, t + 112.0 / 2048.0 - 0.0006, u + 0.249, t + 0.0006,
 				Vector2(id / 72, 1.7 if kind == Kind.SUPERMARKET or _rng.randf() < 0.6 else 0.15), Color.WHITE)
 

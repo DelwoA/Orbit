@@ -1,6 +1,9 @@
 class_name Streamer
 extends Node3D
 ## Keeps the map around the eye loaded: plain chunks far out, full detail and collision close by.
+##
+## Chunks are built on threads of their own, not in the WorkerThreadPool. The engine compiles shaders in that pool, and a pool thread
+## that waits for a shader picks up the next job while it still holds a lock. When that job was a chunk, the whole game locked up.
 
 signal settled                                                   # everything near the eye is in place
 
@@ -10,7 +13,7 @@ const JOBS := 4
 
 var chunks: Dictionary[Vector2i, Chunk] = {}
 var focus := Vector3.ZERO
-var _jobs: Dictionary[int, Array] = {}                           # task id -> [chunk, is near, result]
+var _jobs: Dictionary[Thread, Array] = {}                        # [chunk, is near, result]
 var _loaded: Image
 var _loaded_tex: ImageTexture
 var _grass: Array[MultiMeshInstance3D] = []
@@ -27,6 +30,8 @@ const PATCHES := 3                                               # patches of gr
 
 
 func _ready() -> void:
+	# The map never moves. With interpolation on, every tree cell that arrives is read back from the graphics chip, which costs a whole frame.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_loaded = Image.create(int(Land.info.x1) - int(Land.info.x0), int(Land.info.z1) - int(Land.info.z0), false, Image.FORMAT_R8)
 	_loaded_tex = ImageTexture.create_from_image(_loaded)
 	var land := MeshInstance3D.new()
@@ -37,10 +42,13 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	for id: int in _jobs:                                        # a running job still uses its chunk
-		WorkerThreadPool.wait_for_task_completion(id)
-		if not (_jobs[id][0] as Chunk).is_inside_tree():
-			(_jobs[id][0] as Chunk).free()
+	for t in _jobs:                                              # a running job still uses its chunk
+		while t.is_alive():                                      # it may itself wait for the main thread to handle a drawing command
+			RenderingServer.force_sync()
+			OS.delay_msec(1)
+		t.wait_to_finish()
+		if not (_jobs[t][0] as Chunk).is_inside_tree():
+			(_jobs[t][0] as Chunk).free()
 	_jobs.clear()
 
 
@@ -60,12 +68,12 @@ func _process(_dt: float) -> void:
 
 ## Take in finished work, at most one chunk per frame so the frame time stays even.
 func _collect() -> void:
-	for id: int in _jobs.keys():
-		if not WorkerThreadPool.is_task_completed(id):
+	for t: Thread in _jobs.keys():
+		if t.is_alive():
 			continue
-		WorkerThreadPool.wait_for_task_completion(id)
-		var job: Array = _jobs[id]
-		_jobs.erase(id)
+		t.wait_to_finish()
+		var job := _jobs[t]
+		_jobs.erase(t)
 		var c: Chunk = job[0]
 		c.busy = false
 		if job[1]:
@@ -136,12 +144,14 @@ func _start(c: Vector2i, near: bool) -> void:
 			chunk.build_near()
 		else:
 			job[2] = chunk.build_far()
-	_jobs[WorkerThreadPool.add_task(work, false, "map chunk")] = job
+	var t := Thread.new()
+	_jobs[t] = job
+	t.start(work, Thread.PRIORITY_LOW)
 
 
 func _near_done() -> bool:
-	for id: int in _jobs:
-		if _jobs[id][1] or _distance((_jobs[id][0] as Chunk).at, focus) < NEAR:
+	for t in _jobs:
+		if _jobs[t][1] or _distance((_jobs[t][0] as Chunk).at, focus) < NEAR:
 			return false
 	return true
 

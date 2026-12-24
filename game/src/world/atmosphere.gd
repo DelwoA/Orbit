@@ -30,6 +30,8 @@ var lightning := 0.0                                             # 1 at the mome
 func _ready() -> void:
 	_sky.shader = load("res://src/shaders/sky.gdshader")
 	_sky.set_shader_parameter("noise_tex", Land.noise)
+	_sky.set_shader_parameter("fair_tex", load("res://assets/sky/fair.png"))
+	_sky.set_shader_parameter("overcast_tex", load("res://assets/sky/overcast.png"))
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
@@ -106,6 +108,27 @@ static func sun_direction(h: float) -> Vector3:
 	return Vector3(-cos(DECLINATION) * sin(a), up, -north).normalized()
 
 
+## Colour of the sky straight up for a sun at this height (sine of its angle): the same sums as air() in sky.gdshader.
+static func zenith(sun_up: float) -> Vector3:
+	const RAY := Vector3(5.8e-3, 13.5e-3, 33.1e-3)
+	const MIE := 9.0e-3 * 1.1
+	var sum := Vector3.ZERO
+	var above := Vector2.ZERO                                     # air passed so far, as thickness of gas and of haze
+	var last := 0.0
+	for i in 14:
+		var h := 60.0 * ((i + 1) / 14.0) ** 2
+		var mid := (h + last) * 0.5
+		var part := Vector2(exp(-mid / 8.0), exp(-mid / 1.2)) * (h - last)
+		last = h
+		above += part
+		var slant := 1.0 / maxf(sun_up + 0.09, 0.03)                # path towards the sun, longer when it is low
+		var to_sun := Vector2(exp(-mid / 8.0) * 8.0, exp(-mid / 1.2) * 1.2) * slant
+		var lit := smoothstep(-0.10, 0.04, sun_up + sqrt(mid / 3200.0))
+		var depth := RAY * (above.x + to_sun.x) + Vector3.ONE * MIE * (above.y + to_sun.y)
+		sum += Vector3(exp(-depth.x), exp(-depth.y), exp(-depth.z)) * lit * part.x
+	return sum * RAY * (0.0597 * (1.0 + sun_up * sun_up) * 20.0 + 0.55)
+
+
 func set_weather(w: Weather, now := false) -> void:
 	weather = w
 	if now:
@@ -165,6 +188,7 @@ func _apply(now: bool) -> void:
 		_refresh = 0.0
 		_sky.set_shader_parameter("sun_dir", dir)
 		_sky.set_shader_parameter("moon_dir", moon)
+		_sky.set_shader_parameter("zenith_color", zenith(up))
 		_sky.set_shader_parameter("cover", _cover)
 		_sky.set_shader_parameter("storm", _storm)
 	var day := 1.0 - darkness

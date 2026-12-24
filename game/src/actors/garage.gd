@@ -4,8 +4,8 @@ class_name Garage
 # force: strongest push in newtons, top: km/h, share: how often it appears in traffic, seat: driver's hip in metres,
 # side: how far from the middle the driver gets out (Sri Lanka drives on the left, so the driver sits on the right).
 const TYPES := {
-	"tuktuk": {"name": "Three-wheeler", "mass": 420.0, "force": 1900.0, "top": 62.0, "share": 30, "sound": "tuk", "seat": Vector3(0, 0.52, -0.42), "side": 1.15, "open": true, "steer": 0.62},
-	"pulsar": {"name": "Pulsar motorbike", "mass": 230.0, "force": 1900.0, "top": 118.0, "share": 24, "sound": "bike", "seat": Vector3(0, 0.80, 0.18), "side": 0.85, "open": true, "steer": 0.55},
+	"tuktuk": {"name": "Three-wheeler", "mass": 420.0, "force": 1900.0, "top": 62.0, "share": 30, "sound": "tuk", "seat": Vector3(0, 0.50, -0.20), "rider": 0.88, "side": 1.15, "open": true, "steer": 0.62},
+	"pulsar": {"name": "Pulsar motorbike", "mass": 230.0, "force": 1900.0, "top": 118.0, "share": 24, "sound": "bike", "seat": Vector3(0, 0.76, 0.40), "lean": 0.24, "side": 0.85, "open": true, "steer": 0.55},
 	"bus": {"name": "Bus", "mass": 7200.0, "force": 26000.0, "top": 84.0, "share": 6, "sound": "diesel", "seat": Vector3(0.7, 1.0, -4.2), "side": 1.9, "open": false, "steer": 0.72},
 	"lorry": {"name": "Lorry", "mass": 4200.0, "force": 17000.0, "top": 86.0, "share": 6, "sound": "diesel", "seat": Vector3(0.6, 1.3, -1.9), "side": 2.2, "open": false, "steer": 0.62},
 	"van": {"name": "Buddy van", "mass": 900.0, "force": 4200.0, "top": 112.0, "share": 8, "sound": "car", "seat": Vector3(0.35, 0.7, -0.8), "side": 1.5, "open": false, "steer": 0.62},

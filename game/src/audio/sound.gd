@@ -20,7 +20,7 @@ var _thunder := 0.0
 
 func _ready() -> void:
 	for name: String in ["tuk", "bike", "car", "diesel", "horn_car", "horn_tuk", "horn_bus", "skid", "wind", "rain", "thunder", "step_0", "step_1", "step_2", "step_3",
-			"door", "thump", "day", "night", "bread_tune"]:
+			"door", "thump", "chime", "day", "night", "bread_tune"]:
 		var s := load("res://assets/sounds/%s.wav" % name) as AudioStreamWAV
 		if name in LOOPS:
 			s.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -152,6 +152,13 @@ func beep(car: Vehicle) -> void:
 
 func footstep(p: Vector3, pace: float) -> void:
 	play_at("step_%d" % (randi() % 4), p, lerpf(-22.0, -12.0, clampf(pace / 6.0, 0.0, 1.0)), randf_range(0.85, 1.15))
+
+
+## The tower strikes the hour.
+func chime(p: Vector3, times: int) -> void:
+	for i in times:
+		play_at("chime", p, 6.0)
+		await get_tree().create_timer(1.9).timeout
 
 
 func door(p: Vector3) -> void:

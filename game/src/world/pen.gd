@@ -86,6 +86,25 @@ func tube(at: Vector3, r0: float, r1: float, height: float, sides: int, code: Ve
 			quad(top + db * r1, top + da * r1, top, top, Vector3.UP, 0, 0, r1, r1, code, color)
 
 
+## A round shape: the profile (radius, height) from bottom to top, turned about the upright axis, with smooth shading.
+func lathe(at: Vector3, profile: PackedVector2Array, sides: int, code: Vector2, color: Color) -> void:
+	var normals := PackedVector2Array()
+	for i in profile.size():
+		var along := profile[mini(i + 1, profile.size() - 1)] - profile[maxi(i - 1, 0)]
+		normals.append(Vector2(along.y, -along.x).normalized())
+	for i in profile.size() - 1:
+		for k in sides:
+			for corner: Vector2i in [Vector2i(k + 1, i), Vector2i(k, i), Vector2i(k, i + 1), Vector2i(k + 1, i + 1)]:
+				var a := TAU * corner.x / sides
+				var q := profile[corner.y]
+				var m := normals[corner.y]
+				v.append(at + Vector3(cos(a) * q.x, q.y, sin(a) * q.x))
+				n.append(Vector3(cos(a) * m.x, m.y, sin(a) * m.x))
+				uv.append(Vector2(a * profile[0].x, q.y))
+				uv2.append(code)
+				col.append(color)
+
+
 func add(other: Pen, t: Transform3D) -> void:
 	v.append_array(t * other.v)
 	n.append_array(Transform3D(t.basis, Vector3.ZERO) * other.n)

@@ -8,8 +8,9 @@ uniform vec3 sun_dir = vec3(0.3, 0.7, 0.2);
 uniform vec3 moon_dir = vec3(-0.3, 0.7, 0.2);
 uniform float cover = 0.45;
 uniform float storm = 0.0;
-uniform float refresh = 0.0;            // changed now and then so the reflections catch up
-uniform float energy = 1.0;
+uniform vec3 zenith_color = vec3(0.2, 0.3, 0.5);   // colour straight up, worked out once by atmosphere.gd
+uniform sampler2D fair_tex : filter_linear, repeat_enable;
+uniform sampler2D overcast_tex : filter_linear, repeat_enable;
 
 const float R0 = 6360.0; const float R1 = 6420.0;
 const vec3 RAY = vec3(5.8e-3, 13.5e-3, 33.1e-3);
@@ -58,65 +59,58 @@ vec3 air(vec3 dir, vec3 sun, out vec3 through) {
 	return (sum_r * RAY * pr + sum_m * MIE * pm) * 20.0 + sum_r * RAY * 0.55;
 }
 
-float cloud_shape(vec2 p) {
-	vec2 q = p * 0.055 + vec2(sky_time * 0.00065, sky_time * 0.0003);
-	float big = texture(noise_tex, q * 0.6).b;
-	float mid = texture(noise_tex, q * 2.3 + 0.3).b;
-	float small = texture(noise_tex, q * 8.0 - sky_time * 0.0004).g;
-	float v = big * 0.62 + mid * 0.27 + small * 0.11;
-	return smoothstep(1.0 - cover, 1.0 - cover + mix(0.26, 0.5, storm), v);
-}
-
+// Photographed clouds: r how bright, g how much sky they hide. The pictures are turned so that their sun and ours stand in the same direction.
 vec4 clouds(vec3 dir, vec3 sun, vec3 sunlight, vec3 ambient) {
-	if (dir.y < 0.015) { return vec4(0.0); }
-	vec2 p = dir.xz / (dir.y + 0.10) * 1.7;
-	float d = cloud_shape(p);
-	if (d <= 0.002) { return vec4(0.0); }
-	vec2 step_ = sun.xz / (abs(sun.y) + 0.35) * 0.16;
-	float block = cloud_shape(p + step_) * 0.6 + cloud_shape(p + step_ * 2.2) * 0.5 + d * 0.35;
-	float light = exp(-block * mix(1.7, 3.0, storm));
-	float edge = pow(max(0.0, dot(dir, sun)), 10.0) * (1.0 - d) * 1.6;
-	vec3 c = sunlight * (light * 0.95 + edge * 0.6) + ambient * mix(1.05, 0.62, d * 0.8);
-	c *= mix(1.0, 0.34, storm * smoothstep(0.1, 0.9, d));
-	float a = (1.0 - exp(-d * 5.0)) * smoothstep(0.015, 0.16, dir.y);
-	return vec4(c, a);
+	if (dir.y < 0.0) { return vec4(0.0); }
+	float turn = (atan(dir.x, -dir.z) - atan(sun.x, -sun.z)) / 6.2831853;
+	float v = 1.0 - asin(clamp(dir.y, 0.0, 1.0)) / 1.5707963;
+	vec2 at = vec2(turn + 0.5 + sky_time * 0.00002, v * 0.998);
+	vec4 one = textureLod(fair_tex, at, 0.0);
+	vec4 two = textureLod(overcast_tex, vec2(turn + 0.5 - sky_time * 0.00005, v * 0.998), 0.0);
+	float closed = clamp((cover - 0.42) / 0.53, 0.0, 1.0);         // 0 fair weather, 1 no blue left
+	float gaps = texture(noise_tex, dir.xz / (dir.y + 0.25) * 0.10 + sky_time * 0.0002).b;
+	float deck = smoothstep(1.02 - closed * 1.25, 1.42 - closed * 1.25, gaps + 0.15 * two.r);
+	float bright = one.r * one.r;
+	vec3 lit = ambient * mix(0.55, 1.0, bright) + sunlight * (0.06 + 1.15 * bright) * (1.0 + 0.6 * pow(max(dot(dir, sun), 0.0), 8.0));
+	float grey = pow(two.r, 1.4);
+	vec3 dull = (ambient * 0.9 + sunlight * 0.20) * mix(0.28, 1.05, grey) * mix(1.0, 0.62, storm);
+	float a = mix(one.g, 1.0, deck);
+	vec3 c = mix(lit, dull, deck);
+	return vec4(c, a * smoothstep(0.0, 0.035, dir.y));
 }
 
 void sky() {
 	vec3 through;
 	vec3 sun = normalize(sun_dir);
-	if (AT_HALF_RES_PASS || AT_CUBEMAP_PASS) {
-		vec3 base = air(EYEDIR, sun, through);
+	vec3 moon = vec3(0.010, 0.014, 0.022) * night;
+	if (AT_HALF_RES_PASS) {                                          // the bare sky is smooth, so half size is enough
+		vec3 col = air(EYEDIR, sun, through);
+		COLOR = mix(vec3(luma_(col)), col, 1.18);
+	} else {
 		vec3 t2;
-		vec3 zenith = air(vec3(0.0, 1.0, 0.0), sun, t2);
+		vec3 base = AT_CUBEMAP_PASS ? air(EYEDIR, sun, through) : HALF_RES_COLOR.rgb;
 		vec3 low = exp(-(RAY * 8.0 + MIE * 1.3) / max(sun.y + 0.08, 0.06));
 		vec3 sunlight = low * 1.9 * smoothstep(-0.09, 0.05, sun.y);
-		vec3 moon = vec3(0.010, 0.014, 0.022) * night;
-		vec3 ambient = zenith * 1.4 + vec3(luma_(base)) * 0.25 + moon * 0.6 + vec3(0.010, 0.008, 0.006) * night;
+		vec3 ambient = zenith_color * 1.4 + vec3(luma_(base)) * 0.25 + moon * 0.6 + vec3(0.010, 0.008, 0.006) * night;
 		vec4 c = clouds(EYEDIR, sun, sunlight + moon * 1.5, ambient);
+		vec3 col = mix(base, vec3(luma_(base)) * 0.8, storm * 0.7);
 		if (AT_CUBEMAP_PASS) {
-			vec3 overcast = vec3(luma_(zenith) * 1.1 + 0.02 * (1.0 - night));
-			vec3 col = mix(mix(base, overcast, storm * 0.7), c.rgb, c.a) + moon * 0.5;
+			col = mix(col, c.rgb, c.a) + moon * 0.5;
 			float ground = smoothstep(0.02, -0.06, EYEDIR.y);
-			col = mix(col, (luma_(zenith) * 1.2 + sunlight * max(sun.y, 0.0) * 0.32) * vec3(0.12, 0.13, 0.07) + moon * 0.2, ground);
-			COLOR = col * energy;
+			col = mix(col, (luma_(zenith_color) * 1.2 + sunlight * max(sun.y, 0.0) * 0.32) * vec3(0.12, 0.13, 0.07) + moon * 0.2, ground);
 		} else {
-			COLOR = c.rgb * energy;
-			ALPHA = c.a;
+			float disc = smoothstep(0.99992, 0.99997, dot(EYEDIR, sun));
+			col += low * disc * 60.0 * (1.0 - storm);
+			vec3 m_dir = normalize(moon_dir);
+			float m = smoothstep(0.99985, 0.99990, dot(EYEDIR, m_dir));
+			col += vec3(0.95, 0.93, 0.85) * m * 0.7 * smoothstep(-0.02, 0.05, EYEDIR.y) * (0.6 + 0.4 * texture(noise_tex, EYEDIR.xy * 9.0).b) * mix(0.25, 1.0, night);
+			col += vec3(0.006, 0.009, 0.018) * night * (1.0 + 1.6 * exp(-max(EYEDIR.y, 0.0) * 5.0) * vec3(1.6, 1.1, 0.6));
+			vec3 cell = floor(EYEDIR * 190.0);
+			float s = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+			vec3 f = fract(EYEDIR * 190.0) - 0.5;
+			col += vec3(1.0, 0.95, 0.88) * step(0.9965, s) * smoothstep(0.35, 0.0, length(f)) * night * smoothstep(0.0, 0.3, EYEDIR.y) * 0.35;
+			col = mix(col, c.rgb, c.a);
 		}
-	} else {
-		vec3 col = air(EYEDIR, sun, through);
-		col = mix(col, vec3(luma_(col)) * 0.8, storm * 0.7);
-		float disc = smoothstep(0.99992, 0.99997, dot(EYEDIR, sun));
-		col += through * disc * 60.0 * (1.0 - storm);
-		vec3 moon = normalize(moon_dir);
-		float m = smoothstep(0.99985, 0.99990, dot(EYEDIR, moon));
-		col += vec3(0.95, 0.93, 0.85) * m * 0.7 * smoothstep(-0.02, 0.05, EYEDIR.y) * (0.6 + 0.4 * texture(noise_tex, EYEDIR.xy * 9.0).b) * mix(0.25, 1.0, night);
-		col += vec3(0.006, 0.009, 0.018) * night * (1.0 + 1.6 * exp(-max(EYEDIR.y, 0.0) * 5.0) * vec3(1.6, 1.1, 0.6));
-		vec3 cell = floor(EYEDIR * 190.0);
-		float s = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-		vec3 f = fract(EYEDIR * 190.0) - 0.5;
-		col += vec3(1.0, 0.95, 0.88) * step(0.9965, s) * smoothstep(0.35, 0.0, length(f)) * night * smoothstep(0.0, 0.3, EYEDIR.y) * 0.35;
-		COLOR = mix(col * energy, HALF_RES_COLOR.rgb, HALF_RES_COLOR.a);
+		COLOR = col;
 	}
 }

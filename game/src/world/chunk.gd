@@ -70,16 +70,20 @@ func build_far() -> bool:
 	_strips("body", null, 1.0)
 
 	var b := data.floats("bld")
-	if not b.is_empty():
+	var marks := data.floats("marks")
+	if not b.is_empty() or not marks.is_empty():
 		var pen := Pen.new()
 		var maker := Buildings.new()
 		var rects := data.floats("rects")
 		for i in range(0, b.size(), 16):
 			maker.build_far(pen, b, i, rects, origin)
+		var special := Landmarks.new()
+		special.solid = pen
+		special.build(marks, origin)
 		_far_buildings = _instance(pen.to_mesh(Land.building), false)
 		add_child(_far_buildings)
 
-	var far: Dictionary = Flora.place(data.floats("trees"), origin).far
+	var far: Dictionary = Flora.place(_trees(marks), origin).far
 	for model: int in far:
 		var m := MultiMeshInstance3D.new()
 		m.multimesh = Flora.multimesh(Flora.far_mesh[model], far[model])
@@ -102,6 +106,10 @@ func _strips(name: String, material: Material, kind: float) -> void:
 	var uv := PackedVector2Array(); uv.resize(count)
 	for i in count:
 		v[i] = Vector3(raw[i * 5] - origin.x, raw[i * 5 + 1], raw[i * 5 + 2] - origin.z)
+		if material == Land.paint:                                # lines painted on the ground follow the drawn triangles exactly
+			var y := ground_height(raw[i * 5], raw[i * 5 + 2])
+			if absf(y - v[i].y) < 0.4:
+				v[i].y = y + 0.015
 		uv[i] = Vector2(raw[i * 5 + 3], raw[i * 5 + 4])
 	var n := PackedVector3Array(); n.resize(count)
 	for i in range(0, index.size(), 3):
@@ -204,8 +212,29 @@ func build_near() -> void:
 	for i in range(0, wires.size(), 9):
 		street.wire(wires, i, origin)
 	hard.append_array(street.hard)
-	for p in street.lamps:
-		lamps.append(p + origin)
+
+	var special := Landmarks.new()
+	special.solid = Pen.new()
+	special.build(data.floats("marks"), origin)
+	hard.append_array(special.hard)
+	if not special.solid.is_empty():
+		root.add_child(_instance(special.solid.to_mesh(Land.building), true))
+	if special.has_tower:
+		var clock := TowerClock.new()
+		clock.transform = special.tower
+		root.add_child(clock)
+
+	street.lamps.append_array(special.lamps)
+	if not street.lamps.is_empty():
+		var rows := PackedFloat32Array()
+		for p in street.lamps:
+			lamps.append(p + origin)
+			var c := StreetLamps.color_of(p + origin)
+			rows.append_array(PackedFloat32Array([1, 0, 0, p.x, 0, 1, 0, p.y, 0, 0, 1, p.z, c.r, c.g, c.b, 1]))
+		var glow := MultiMeshInstance3D.new()
+		glow.multimesh = Flora.multimesh(Land.lamp_glow, rows)
+		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(glow)
 
 	for i in 16:
 		if not solid[i].is_empty():
@@ -221,7 +250,7 @@ func build_near() -> void:
 		h.multimesh = Flora.multimesh(Flora.hedge_mesh, street.hedges)
 		root.add_child(h)
 
-	var trees := Flora.place(data.floats("trees"), origin)
+	var trees := Flora.place(_trees(data.floats("marks")), origin)
 	for key: Vector3i in trees.cells:
 		var near := MultiMeshInstance3D.new()
 		near.multimesh = Flora.multimesh(Flora.near_mesh[key.z], trees.cells[key])
@@ -234,6 +263,12 @@ func build_near() -> void:
 
 	root.add_child(_body(hard, trees.trunks, street.posts))
 	_pending = root
+
+
+func _trees(marks: PackedFloat32Array) -> PackedFloat32Array:
+	var rows := data.floats("trees")
+	rows.append_array(Landmarks.trees(marks))
+	return rows
 
 
 func _cell(x: float, z: float) -> int:
@@ -290,6 +325,11 @@ func _shape(body: StaticBody3D, shape: Shape3D, t: Transform3D) -> void:
 
 
 # ---- main thread ----
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _pending:              # detail that was built but never shown
+		_pending.free()
+
 
 func attach_near() -> void:
 	_near = _pending

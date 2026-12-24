@@ -2,10 +2,10 @@ class_name Traffic
 extends Node3D
 ## Vehicles that drive on the left along the road network, plus parked ones by the roadside. Only the surroundings of the eye are filled.
 
-const MOVING := 26
-const PARKED := 14
+const MOVING := 34
+const PARKED := 18
 const NEAR_LIMIT := 75.0                                         # never appear closer than this while in view
-const FAR_LIMIT := 290.0
+const FAR_LIMIT := 260.0
 
 class Ride:
 	var car: Vehicle
@@ -24,7 +24,7 @@ var parked: Array[Vehicle] = []
 var bread_van: Vehicle                                           # a three-wheeler selling bread, with its tune
 var loose: Array[Vehicle] = []                                   # left behind by the player or shoved out of traffic
 var _rng := RandomNumberGenerator.new()
-var _tick := 0
+var _tick := 28                                                   # so the first tidy-up comes at once
 var _all: Array[Vehicle] = []
 var _spots := PackedVector3Array()                               # their positions, in the same order
 var _all_tick := -1
@@ -66,6 +66,8 @@ func _physics_process(dt: float) -> void:
 	if _tick % 30 == 0:
 		_tidy(eye)
 		_give_beams(eye)
+		for v in all():
+			v.set_detail(v.driver != null or v.global_position.distance_squared_to(eye) < 45.0 * 45.0)
 
 
 ## Every vehicle around, collected once per physics step because many things ask for it.
@@ -95,7 +97,7 @@ func _fill(eye: Vector3) -> void:
 		var near := Roads.edges_near(eye, FAR_LIMIT)
 		if near.is_empty():
 			return
-		for attempt in 12:
+		for attempt in (120 if first else 16):
 			var e := near[_rng.randi() % near.size()]
 			var rank := Roads.edges[e * 8 + 4]
 			if rides.size() >= moving and parked.size() >= PARKED:
@@ -108,7 +110,7 @@ func _fill(eye: Vector3) -> void:
 				continue
 			if not _free(p, 11.0):
 				continue
-			if rides.size() < moving and _rng.randf() < 0.12 + rank * 0.18:
+			if rides.size() < moving and _rng.randf() < [0.01, 0.05, 0.12, 0.35, 0.8, 1.0, 1.0][rank]:
 				_add_ride(way, at, rank)
 			elif parked.size() < PARKED and rank >= 1 and Roads.edges[e * 8 + 7] == 0:
 				_park(spot[0], spot[1], Roads.shape[e * 2])
@@ -167,9 +169,7 @@ func _add_bread_box(car: Vehicle) -> void:
 static func seat_driver(car: Vehicle, rng: RandomNumberGenerator) -> Person:
 	var p := Person.make(Person.MEN[rng.randi() % Person.MEN.size()])
 	car.add_child(p)
-	p.position = car.spec.seat + Vector3(0, -0.52, -0.12)
-	p.rotation.y = 0.0
-	p.sit()
+	p.ride(car.spec)
 	return p
 
 
@@ -358,7 +358,7 @@ func _tidy(eye: Vector3) -> void:
 
 
 func _give_beams(eye: Vector3) -> void:
-	var cars := all()
+	var cars: Array[Vehicle] = all().duplicate()                                 # all() must keep its order
 	cars.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.global_position.distance_squared_to(eye) < b.global_position.distance_squared_to(eye))
 	var given := 0
 	for v in cars:

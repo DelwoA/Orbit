@@ -18,6 +18,7 @@ static var far_land: ShaderMaterial
 static var far_near: ShaderMaterial                              # flat trees that start where the models end
 static var far_all: ShaderMaterial                               # flat trees at any distance
 static var grid: ArrayMesh
+static var lamp_glow: QuadMesh
 static var noise: Texture2D
 static var _far: BinFile
 static var _far_height: PackedFloat32Array
@@ -63,6 +64,9 @@ static func prepare() -> void:
 	Flora.prepare(shader("tree", tree.merged({"from": 0.0, "to": Flora.NEAR})), shader("tree", tree.merged({"from": Flora.NEAR, "to": Flora.MID, "blend": 12.0})),
 			far_all, shader("tree", tree.merged({"from": 0.0, "to": 130.0, "blend": 20.0})))
 	grid = _grid(64, 4.0)
+	lamp_glow = QuadMesh.new()
+	lamp_glow.size = Vector2(2, 2)
+	lamp_glow.material = shader("lamp")
 
 
 ## A flat sheet of n by n squares. The ground shader lifts it to the height of the chunk.

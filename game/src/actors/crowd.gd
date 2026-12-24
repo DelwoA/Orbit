@@ -53,6 +53,8 @@ func _physics_process(dt: float) -> void:
 			walkers.remove_at(i)
 			continue
 		_step(w, dt)
+		if (_tick + i) % 40 == 0:
+			w.person.set_shadow(w.body.global_position.distance_squared_to(eye) < 1200.0)
 	for i in range(animals.size() - 1, -1, -1):
 		if animals[i].global_position.distance_to(eye) > REACH + 50.0:
 			animals[i].queue_free()

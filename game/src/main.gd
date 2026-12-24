@@ -4,19 +4,24 @@ extends Node3D
 const START := "Piliyandala Clock Tower"
 const PHOTOS := "user://photos"
 
+var stage := Stage.new()
 var streamer: Streamer
 var atmosphere: Atmosphere
 var player: Player
 var map := MapScreen.new()
 var menu := Menu.new()
 var hud := Hud.new()
-var _travelling := false
+var travelling := false
+var _models: Array[Resource] = []                                 # every vehicle, person and animal, kept so load() finds them at once
 
 
 func _ready() -> void:
 	Game.define_controls()
+	add_child(stage)
 	add_child(menu)
 	await _frames(2)                                              # let the title appear before the heavy work
+	var loader := Thread.new()                                    # not load_threaded_request: see the note in streamer.gd
+	loader.start(_load_models)
 	Land.prepare()
 	menu.progress(0.25, "Drawing 4,777 roads")
 	await _frames(1)
@@ -31,9 +36,9 @@ func _ready() -> void:
 	Game.streamer = streamer
 	Game.player = player
 	Game.hud = hud
-	add_child(atmosphere)
-	add_child(streamer)
-	add_child(player)
+	stage.add_child(atmosphere)
+	stage.add_child(streamer)
+	stage.add_child(player)
 	player.camera.make_current()
 	player.locked = true
 	Game.traffic = Traffic.new()
@@ -44,13 +49,18 @@ func _ready() -> void:
 	streamer.jump(player.global_position)
 	menu.progress(0.55, "Building houses, shops and trees")
 	await streamer.settled
-	add_child(Game.traffic)
-	add_child(Game.crowd)
-	add_child(Game.sound)
+	while loader.is_alive():
+		await _frames(1)
+	_models = loader.wait_to_finish()
+	await _show_once()
+	stage.add_child(Game.traffic)
+	stage.add_child(Game.crowd)
+	stage.add_child(Game.sound)
+	stage.add_child(StreetLamps.new())
 	add_child(hud)
 	add_child(map)
 	hud.show_play(false)
-	menu.apply()
+	menu.apply(stage)
 	player.put(Vector3(home.x, home.y, home.z), home.heading)
 	map.travel.connect(travel)
 	map.closed.connect(_unlock)
@@ -59,10 +69,43 @@ func _ready() -> void:
 	menu.started.connect(_begin)
 	var args := _arguments()
 	if args.has("tour"):
-		_tour(args.tour, args.get("out", "user://"))
+		add_child(Tour.new(self, args.tour, args.get("out", "user://")))
 		return
 	menu.progress(1.0, "")
 	menu.ready_to_start()
+
+
+static func _load_models() -> Array[Resource]:
+	var out: Array[Resource] = []
+	for kind: String in Garage.TYPES:
+		out.append(load("res://assets/vehicles/%s.glb" % kind))
+	for who: String in Person.MEN + Person.WOMEN:
+		out.append(load("res://assets/people/%s.glb" % who))
+	for kind: String in Animal.KINDS:
+		out.append(load("res://assets/animals/%s.glb" % kind))
+	return out
+
+
+## Draw one of everything behind the title, so the graphics chip has it ready and the game does not stop when it first comes into view.
+func _show_once() -> void:
+	var parade := Node3D.new()
+	parade.process_mode = Node.PROCESS_MODE_DISABLED
+	var all: Array[Node3D] = []
+	for kind: String in Garage.TYPES:
+		var car := Vehicle.make(kind, RandomNumberGenerator.new())
+		car.freeze = true
+		car.collision_layer = 0
+		all.append(car)
+	for who: String in Person.MEN + Person.WOMEN:
+		all.append(Person.make(who))
+	for kind: String in Animal.KINDS:
+		all.append(Animal.make(kind))
+	for i in all.size():
+		all[i].position = Vector3((i % 6 - 2.5) * 4.0, i / 6 * 2.5 - 5.0, -16.0)
+		parade.add_child(all[i])
+	player.camera.add_child(parade)
+	await _frames(4)
+	parade.queue_free()
 
 
 static func _arguments() -> Dictionary:
@@ -109,7 +152,7 @@ func _open_map() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if player == null or player.locked or _travelling:
+	if player == null or player.locked or travelling:
 		return
 	if event.is_action_pressed("map"):
 		get_viewport().set_input_as_handled()
@@ -124,10 +167,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		atmosphere.hour = fmod(atmosphere.hour + 1.0, 24.0)
 	elif event.is_action_pressed("photo"):
 		_photo()
+	else:
+		player.control(event)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and not player.locked and not _travelling and hud.is_inside_tree() and not _arguments().has("tour"):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and not player.locked and not travelling and hud.is_inside_tree() and not _arguments().has("tour"):
 		_lock()
 		menu.open()
 
@@ -137,15 +182,15 @@ func _process(_dt: float) -> void:
 		return
 	Game.wetness = atmosphere.wetness
 	Game.darkness = atmosphere.darkness
-	if not _travelling:
+	if not travelling:
 		streamer.focus = player.global_position
 
 
 ## Fast travel. The vehicle comes along; the arrival point is the nearest road when one is close.
 func travel(where: Vector3, title: String, heading: float) -> void:
-	if _travelling:
+	if travelling:
 		return
-	_travelling = true
+	travelling = true
 	player.locked = true
 	await hud.cover(title, "Travelling")
 	var road := Roads.nearest(where, 120.0, true)
@@ -162,18 +207,18 @@ func travel(where: Vector3, title: String, heading: float) -> void:
 	Game.crowd.clear()
 	streamer.jump(where)
 	player.global_position = where + Vector3(0, 60, 0)
-	if not await _settled(12.0):
+	if not await wait_settled(12.0):
 		push_warning("The map around %s is still loading" % title)
 	player.put(where, 0.0 if is_nan(heading) else heading)
 	if player.car:
 		player.car.freeze = false
 	await _frames(20)
-	_travelling = false
+	travelling = false
 	_unlock()
 	hud.uncover()
 
 
-func _settled(limit: float) -> bool:
+func wait_settled(limit: float) -> bool:
 	var until := Time.get_ticks_msec() + int(limit * 1000.0)
 	while not streamer.is_settled():
 		if Time.get_ticks_msec() > until:
@@ -184,102 +229,7 @@ func _settled(limit: float) -> bool:
 
 func _photo() -> void:
 	DirAccess.make_dir_recursive_absolute(PHOTOS)
-	hud.visible = false
-	await _frames(2)
 	await RenderingServer.frame_post_draw
 	var file := "%s/%s.png" % [PHOTOS, Time.get_datetime_string_from_system().replace(":", ".")]
-	var ok := get_viewport().get_texture().get_image().save_png(file)
-	hud.visible = true
+	var ok := stage.get_texture().get_image().save_png(file)
 	hud.say("Photo saved in %s" % ProjectSettings.globalize_path(PHOTOS) if ok == OK else "The photo could not be saved.")
-
-
-## Each picture: {name, x, z, yaw, pitch, up, hour, weather, frames, vehicle, view, hud}. Without "vehicle" or "walk" the camera is placed freely.
-func _tour(file: String, out: String) -> void:
-	menu.visible = false
-	atmosphere.running = false
-	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
-	var free := Camera3D.new()
-	free.near = 0.08
-	free.far = 9000.0
-	add_child(free)
-	for s: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(file)):
-		var p := Vector3(s.x, 0, s.z)
-		atmosphere.hour = s.get("hour", 16.0)
-		atmosphere.set_weather(int(s.get("weather", 0)) as Atmosphere.Weather, true)
-		if player.car:
-			player.leave()
-		Game.traffic.clear()
-		Game.crowd.clear()
-		var from := Time.get_ticks_msec()
-		_travelling = true
-		streamer.jump(p)
-		await _settled(20.0)
-		var loaded := Time.get_ticks_msec() - from
-		player.put(p, deg_to_rad(s.get("yaw", 0.0)))
-		player.pitch = deg_to_rad(s.get("pitch", -6.0))
-		_travelling = false
-		player.locked = false
-		hud.show_play(s.get("hud", false))
-		if s.has("vehicle"):
-			var car := Vehicle.make(s.vehicle, RandomNumberGenerator.new())
-			car.freeze = true
-			Game.traffic.add_child(car)
-			car.global_transform = Transform3D(Basis(Vector3.UP, player.yaw), player.global_position + Vector3(0, 0.2, 0))
-			Game.traffic.parked.append(car)
-			player.enter(car)
-			player.yaw += deg_to_rad(s.get("look", 0.0))
-			player._idle = -1000.0
-			player._view = int(s.get("view", 0))
-		if s.has("vehicle") or s.has("walk"):
-			player.camera.make_current()
-		else:
-			player._view = 0
-			free.fov = s.get("fov", 62.0)
-			free.global_position = p + Vector3(0, streamer.height_at(p) + s.get("up", 1.7), 0)
-			free.rotation_degrees = Vector3(s.get("pitch", 0.0), s.get("yaw", 0.0), 0)
-			free.make_current()
-		await _frames(int(s.get("frames", 100)))
-		var t := Time.get_ticks_usec()
-		await _frames(40)
-		var ms := (Time.get_ticks_usec() - t) / 40000.0
-		get_viewport().get_texture().get_image().save_png(out.path_join(s.name + ".png"))
-		print("SHOT %s: loaded in %d ms, %.1f ms per frame (gpu %.1f), %d draws, %.1f M triangles, %d MB video memory, %d cars, %d people" % [s.name, loaded, ms,
-			RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6,
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576, Game.traffic.all().size(), Game.crowd.walkers.size()])
-		if s.has("measure"):
-			await _measure(s.measure)
-	get_tree().quit()
-
-
-## Switch parts off one by one and print how much of the frame each one costs on the graphics chip.
-func _measure(parts: Array) -> void:
-	var e := atmosphere.environment
-	var view := get_viewport()
-	var rid := view.get_viewport_rid()
-	var cost := func() -> float:
-		await _frames(12)
-		var total := 0.0
-		for i in 24:
-			await get_tree().process_frame
-			total += RenderingServer.viewport_get_measured_render_time_gpu(rid)
-		return total / 24.0
-	print("  all on: %.1f ms at %s, scale %.2f; scripts %.1f ms, physics %.1f ms, drawing calls %.1f ms" % [await cost.call(), view.get_visible_rect().size, view.scaling_3d_scale,
-		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, RenderingServer.viewport_get_measured_render_time_cpu(rid)])
-	for part: String in parts:
-		match part:
-			"ssr": e.ssr_enabled = false
-			"ssil": e.ssil_enabled = false
-			"ssao": e.ssao_enabled = false
-			"haze": e.volumetric_fog_enabled = false
-			"glow": e.glow_enabled = false
-			"shadow": atmosphere._sun.shadow_enabled = false
-			"grass": for g in streamer._grass: g.transparency = 1.0; g.visibility_range_end = 0.01
-			"trees": for m in streamer.find_children("*", "MultiMeshInstance3D", true, false): (m as MultiMeshInstance3D).layers = 0
-			"cars": Game.traffic.visible = false
-			"people": Game.crowd.visible = false
-			"sky": e.background_mode = Environment.BG_COLOR
-			"half": view.scaling_3d_scale = 0.5
-			"buildings": for m in streamer.find_children("*", "MeshInstance3D", true, false): if (m as MeshInstance3D).mesh is ArrayMesh and (m as MeshInstance3D).mesh.surface_get_material(0) == Land.building: (m as MeshInstance3D).layers = 0
-		print("  without %s: %.1f ms" % [part, await cost.call()])

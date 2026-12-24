@@ -55,9 +55,8 @@ func _ready() -> void:
 	add_child(camera)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if locked:
-		return
+## Mouse and keys, passed on by main.gd when no menu wants them.
+func control(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := event as InputEventMouseMotion
 		yaw = wrapf(yaw - m.screen_relative.x * look_speed, -PI, PI)
@@ -185,10 +184,8 @@ func enter(v: Vehicle) -> void:
 	v.can_sleep = false
 	v.crashed.connect(_on_crash)
 	body.reparent(v, false)
-	body.position = v.spec.seat + Vector3(0, -0.52, -0.12)
-	body.rotation = Vector3(0, PI, 0)
+	body.ride(v.spec)
 	body.visible = v.spec.open
-	body.sit()
 	yaw = v.global_rotation.y
 	pitch = -0.14
 	_idle = 5.0
@@ -223,7 +220,7 @@ func leave() -> void:
 	global_position = Vector3(out.x, maxf(out.y - 0.25, floor_y + 0.02) if absf(out.y - floor_y) < 6.0 else out.y, out.z)
 	velocity = v.linear_velocity * 0.4
 	_shape.set_deferred("disabled", false)
-	body.idle()
+	body.stand_up()
 	reset_physics_interpolation()
 	if Game.sound:
 		Game.sound.door(global_position)
