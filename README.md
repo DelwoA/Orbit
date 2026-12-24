@@ -29,8 +29,17 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 ## Play
 
-Download the app from the [releases page](https://github.com/DelwoA/Orbit/releases). It is an early test version that Apple has not notarised, so your Mac
-blocks it at first: open System Settings, Privacy & Security, and choose Open Anyway.
+Open Terminal (it is in Applications, Utilities), paste this line and press Return:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DelwoA/Orbit/main/install.sh | bash
+```
+
+It downloads the newest version (about 620 MB), checks it, puts it in Applications and opens it. Run the same line again to update.
+[install.sh](install.sh) is short, so you can read it first.
+
+You can also download the app from the [releases page](https://github.com/DelwoA/Orbit/releases). Apple has not notarised it, so your Mac blocks a copy that came
+through a browser ("Orbit" Not Opened). Choose Done, not Move to Trash. Then open System Settings, Privacy & Security, scroll down and choose Open Anyway.
 
 You need a Mac with Apple Silicon and macOS 14 or later. It was made and tested on one machine, an M3 Pro with 18 GB of memory, where High runs at
 about 50 to 70 frames per second. On other Macs, start with Fast or Balanced (press Esc for the options).
@@ -86,6 +95,7 @@ The app is signed for local use only, not notarised by Apple.
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn              # everything
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # tests with "water" in the name
 godot --headless --fixed-fps 60 --path game res://tests/moves.tscn            # walking, fights, climbing and taking vehicles, in a few seconds
+bash tests/install.sh                                                         # the installer, with a small stand-in for the app
 ```
 
 ## What it does not do
