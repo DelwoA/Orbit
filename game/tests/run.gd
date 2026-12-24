@@ -299,3 +299,47 @@ func test_leaving_while_the_map_loads() -> void:
 	await get_tree().process_frame
 	var left := Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT) - before
 	check(left <= 0, "%d nodes were left behind" % left)
+
+
+## Search on the map, then choose the first answer and travel.
+func test_map_search() -> void:
+	var map := MapScreen.new()
+	add_child(map)
+	var rows := func(text: String) -> Array[Button]:
+		map._fill(text)
+		await get_tree().process_frame                           # old rows are removed at the end of the frame
+		var out: Array[Button] = []
+		for c in map._list.get_children():
+			if c is Button:
+				out.append(c)
+		return out
+	check((await rows.call("")).size() == Land.info.landmarks.size(), "an empty search does not list the landmarks")
+	check((await rows.call("zzqx")).is_empty() and map._list.get_child_count() == 1, "a search without answers does not say so")
+	check((await rows.call("  CLOCK tow ")).size() > 0, "capitals or spaces around the words break the search")
+	for name: String in ["Mavittara", Land.info.temples[0].name, Land.info.places[0].name]:
+		var found: Array[Button] = await rows.call(name)
+		check(not found.is_empty() and found[0].text.begins_with(name), "%s is not the first answer to its own name" % name)
+	var went: Array = []
+	map.travel.connect(func(p: Vector3, title: String, _heading: float) -> void: went.append_array([p, title]))
+	var answer: Array[Button] = await rows.call("Mavittara")
+	map.open()
+	answer[0].pressed.emit()
+	map._go()
+	check(went.size() == 2 and went[1] == "Mavittara" and (went[0] as Vector3).distance_to(Vector3(-259, went[0].y, -885)) < 5.0, "travelling went to %s" % [went])
+	check(not map.visible, "the map stays open after travelling")
+	map.free()
+
+
+## Goods in front of a shop stand on the ground, not at the height of the shop floor.
+func test_goods_stand_on_the_ground() -> void:
+	var rng := RandomNumberGenerator.new()
+	for i in 60:
+		rng.seed = i
+		var pen := Pen.new()
+		Stalls.before_shop(pen, rng, 2.0, -0.9)
+		if i % 6 == 0:
+			Stalls.lottery(pen, rng, 2.0, 3.0, -0.9)
+		var low := INF
+		for p in pen.v:
+			low = minf(low, p.y)
+		check(absf(low + 0.9) < 0.06, "thing %d starts at %.2f instead of -0.90" % [i, low])

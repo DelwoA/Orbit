@@ -25,6 +25,7 @@ var _title: Label
 
 func _ready() -> void:
 	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = false
 	_texture = load("res://world/map.jpg")
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)

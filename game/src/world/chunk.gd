@@ -194,6 +194,7 @@ func build_near() -> void:
 	var ids := data.ints("signs")
 	var maker := Buildings.new()
 	maker.signs = signs
+	maker.land = ground_height
 	for i in range(0, b.size(), 16):
 		var cell := _cell(b[i] - origin.x, b[i + 2] - origin.z)
 		maker.solid = solid[cell]

@@ -146,7 +146,7 @@ func _start(c: Vector2i, near: bool) -> void:
 			job[2] = chunk.build_far()
 	var t := Thread.new()
 	_jobs[t] = job
-	t.start(work, Thread.PRIORITY_LOW)
+	t.start(work)
 
 
 func _near_done() -> bool:

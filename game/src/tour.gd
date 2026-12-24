@@ -4,7 +4,7 @@ extends Node
 ## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, hud, traffic, keys, measure}.
 ## Without "vehicle" or "walk" the camera is placed freely, `up` metres above the ground.
 ## "keys" is a list of [action, seconds]; "+action" holds it down, "-action" lets go, "wait" does nothing, "shot:<name>" takes a picture,
-## "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
+## "travel:<name>" searches the map for a name and goes there, "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
 
 var main: Node
 var file: String
@@ -19,7 +19,7 @@ func _init(owner_: Node, list: String, folder: String) -> void:
 
 
 func _ready() -> void:
-	main.menu.visible = false
+	main.menu._title.visible = false
 	main.atmosphere.running = false
 	_view = main.stage
 	RenderingServer.viewport_set_measure_render_time(_view.get_viewport_rid(), true)
@@ -115,6 +115,14 @@ func _press(keys: Array) -> void:
 			var goal := word.trim_prefix("drive:").split_floats(",")
 			await _drive(Vector3(goal[0], 0, goal[1]), k[1])
 			continue
+		elif word.begins_with("travel:"):                          # through the map, as a player does it
+			main._open_map()
+			main.map._fill(word.trim_prefix("travel:"))
+			(main.map._list.get_children().filter(func(c: Node) -> bool: return not c.is_queued_for_deletion())[0] as Button).pressed.emit()
+			main.map._go()
+			await get_tree().process_frame
+			while main.travelling:
+				await get_tree().process_frame
 		elif word != "wait":
 			var event := InputEventAction.new()
 			event.action = word.trim_prefix("+").trim_prefix("-")

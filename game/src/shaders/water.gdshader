@@ -28,8 +28,8 @@ void fragment() {
 	vec3 bed = textureLod(screen_tex, SCREEN_UV + s * 0.05 * clamp(depth, 0.0, 1.0), 1.0).rgb;
 	// Lakes here are green brown and carry patches of salvinia and lotus close to the banks.
 	vec3 body = vec3(0.022, 0.034, 0.020);
-	float weed = smoothstep(0.62, 0.70, texture(noise_tex, world.xz / 77.0).b * 0.7 + texture(noise_tex, world.xz / 7.0).g * 0.3) * smoothstep(0.1, 0.5, depth);
-	vec3 plant = mix(vec3(0.07, 0.13, 0.03), vec3(0.12, 0.19, 0.05), texture(noise_tex, world.xz / 1.7).r);
+	float weed = smoothstep(0.69, 0.76, texture(noise_tex, world.xz / 77.0).b * 0.7 + texture(noise_tex, world.xz / 7.0).g * 0.3) * smoothstep(0.1, 0.5, depth);
+	vec3 plant = mix(vec3(0.04, 0.085, 0.022), vec3(0.085, 0.13, 0.038), texture(noise_tex, world.xz / 1.7).r);
 	ALBEDO = mix(body, plant, weed);
 	EMISSION = bed * clear_ * 0.7 * (1.0 - weed);
 	ROUGHNESS = mix(0.045, 0.7, weed);

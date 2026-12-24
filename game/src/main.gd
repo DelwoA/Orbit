@@ -135,12 +135,15 @@ func _begin() -> void:
 
 
 func _unlock() -> void:
+	get_tree().paused = false
 	player.locked = false
 	hud.show_play(true)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## The menu and the map stop the world, so nobody is run over while reading a list.
 func _lock() -> void:
+	get_tree().paused = true
 	player.locked = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 

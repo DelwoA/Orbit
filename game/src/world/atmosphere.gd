@@ -98,6 +98,7 @@ func _ready() -> void:
 	add_child(_moon)
 	_make_rain()
 	set_weather(weather, true)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_apply(true)
 
 
@@ -144,6 +145,9 @@ func _cover_goal() -> float:
 
 func _process(dt: float) -> void:
 	_time += dt
+	if get_tree().paused:                                         # the menu still shows its changes to the hour and the weather
+		_apply(false)
+		return
 	if running:
 		hour = fmod(hour + dt * 24.0 / DAY_LENGTH, 24.0)
 	var storm := 1.0 if weather == Weather.RAIN else 0.0
@@ -211,15 +215,15 @@ func _make_rain() -> void:
 	fall.initial_velocity_min = 16.0
 	fall.initial_velocity_max = 20.0
 	var streak := QuadMesh.new()
-	streak.size = Vector2(0.011, 0.62)
+	streak.size = Vector2(0.008, 0.55)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(0.72, 0.78, 0.84, 0.17)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 0.4
-	m.distance_fade_max_distance = 2.0
+	m.distance_fade_min_distance = 1.0
+	m.distance_fade_max_distance = 6.0
 	streak.material = m
 	_drops.draw_pass_1 = streak
 

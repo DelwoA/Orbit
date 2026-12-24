@@ -36,6 +36,7 @@ var solid: Pen                                                   # the cell bein
 var glass: Pen
 var signs: Pen
 var hard: PackedVector3Array                                     # triangles the player and cars bump into
+var land: Callable                                               # height of the ground at a world position (x, z)
 
 var _s := Pen.new()                                              # one wall, in wall space: x along, y up, z outwards
 var _g := Pen.new()
@@ -84,9 +85,9 @@ func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: 
 		var tall := _height(kind, levels)
 		_tall = tall
 		for side in 4:
-			_side(box, side, side == side_front, i, kind, levels, tall, base, sink, gap)
+			_side(box, side, side == side_front, i, kind, levels, tall, base, sink, gap, origin)
 		_roof(box, roof, kind, base + tall, i, levels)
-		_block(box, base + tall, sink)
+		_block(box, base + tall, sink, _place)
 
 
 func _height(kind: int, levels: int) -> float:
@@ -124,7 +125,7 @@ func _style(kind: int, roof: int) -> void:
 
 
 ## One outer wall. Everything is laid out in wall space and then turned into place.
-func _side(box: Vector4, side: int, is_front: bool, index: int, kind: int, levels: int, tall: float, base: float, sink: float, gap: float) -> void:
+func _side(box: Vector4, side: int, is_front: bool, index: int, kind: int, levels: int, tall: float, base: float, sink: float, gap: float, origin: Vector3) -> void:
 	var out: Vector3 = [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][side]
 	var right := Vector3(out.z, 0, -out.x)
 	var half_len := box.z if side % 2 == 0 else box.w
@@ -148,6 +149,8 @@ func _side(box: Vector4, side: int, is_front: bool, index: int, kind: int, level
 			var shop := is_front and level == 0 and kind in [Kind.SHOP, Kind.SUPERMARKET]
 			if shop:
 				_shop_floor(wide, storey, kind, paint, index)
+				if kind == Kind.SHOP and index == 0:
+					_goods(wide, gap, _place * frame, origin)
 			else:
 				_storey(wide, y0, y0 + storey, frame, level, is_front and index == 0, kind, paint)
 		if is_front and index == 0:
@@ -311,6 +314,29 @@ func _shop_floor(wide: float, storey: float, kind: int, paint: Color, index: int
 		for i in bays + 1:
 			var x := clampf(step * i, 0.05, wide - 0.05)
 			_s.box(x - 0.02, y - 0.46, 0, x + 0.02, y - 0.42, 1.45, Vector2(SMOOTH, 1), Color(0.3, 0.3, 0.3, 0.3))
+
+
+## Things for sale in front of the bays, and now and then a lottery seller by the road. `gap` is the space up to the edge of the road.
+func _goods(wide: float, gap: float, place: Transform3D, origin: Vector3) -> void:
+	var ground := func(x: float, z: float) -> float:
+		var p := place * Vector3(x, 0, z)
+		return land.call(p.x + origin.x, p.z + origin.z) - p.y
+	var put := func(box: Vector4, low: float) -> void:
+		if box.z > 0.0:
+			_block(box, low + 0.75, 0.3 - low, place)
+	var bays := maxi(1, roundi(wide / 3.4))
+	var step := wide / bays
+	if gap > 1.7:
+		for i in bays:
+			if _rng.randf() < 0.45:
+				var x := step * i + _rng.randf_range(0.3, 0.7) * step
+				var low: float = ground.call(x, 0.9)
+				put.call(Stalls.before_shop(_s, _rng, x, low), low)
+	if gap > 3.2 and _rng.randf() < 0.3:
+		var x := _rng.randf_range(0.2, 0.8) * wide
+		var z := minf(gap - 1.2, 4.0)
+		var low: float = ground.call(x, z)
+		put.call(Stalls.lottery(_s, _rng, x, z, low), low)
 
 
 func _shutter_paint() -> Color:
@@ -532,11 +558,11 @@ func _flat(hx: float, hz: float, unfinished: bool, kind: int, index: int, levels
 
 
 ## Solid box for physics.
-func _block(box: Vector4, top: float, sink: float) -> void:
+func _block(box: Vector4, top: float, sink: float, place: Transform3D) -> void:
 	var p := PackedVector3Array([
 		Vector3(box.x - box.z, -sink, box.y - box.w), Vector3(box.x + box.z, -sink, box.y - box.w), Vector3(box.x + box.z, -sink, box.y + box.w), Vector3(box.x - box.z, -sink, box.y + box.w),
 		Vector3(box.x - box.z, top, box.y - box.w), Vector3(box.x + box.z, top, box.y - box.w), Vector3(box.x + box.z, top, box.y + box.w), Vector3(box.x - box.z, top, box.y + box.w)])
-	p = _place * p
+	p = place * p
 	for f: Array in [[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [4, 5, 6, 7]]:
 		hard.append(p[f[0]]); hard.append(p[f[1]]); hard.append(p[f[2]])
 		hard.append(p[f[0]]); hard.append(p[f[2]]); hard.append(p[f[3]])

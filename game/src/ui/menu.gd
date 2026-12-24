@@ -111,7 +111,8 @@ func _make_pause() -> void:
 	_pause.add_child(dim)
 	var panel := Style.panel(8, Vector4(28, 24, 28, 26))
 	_pause.add_child(panel)
-	Hud._pin(panel, Vector2(0, 0.5), Rect2(76, -372, 460, 744))
+	Hud._pin(panel, Vector2(0, 0.5), Rect2(76, 0, 460, 0))
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH             # as tall as its rows, around the middle of the window
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 9)
 	panel.add_child(rows)
