@@ -2,9 +2,9 @@ class_name Traffic
 extends Node3D
 ## Vehicles that drive on the left along the road network, plus parked ones by the roadside. Only the surroundings of the eye are filled.
 
-const MOVING := 36
+const MOVING := 44
 const PARKED := 18
-const AT_SHOPS := 26                                              # more of them where there are shops
+const AT_SHOPS := 32                                              # more of them where there are shops
 const SHOP_REACH := 130.0
 const NEAR_LIMIT := 75.0                                         # never appear closer than this while in view
 const FAR_LIMIT := 200.0

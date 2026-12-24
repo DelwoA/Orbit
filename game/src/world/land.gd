@@ -68,7 +68,9 @@ static func prepare() -> void:
 		"world_origin": ORIGIN - Vector2(8, 8), "world_size": Vector2(_far_n) * 16.0})
 	grass = shader("grass", {"noise_tex": noise})
 	var layers := PackedVector4Array()
-	for l: Array in JSON.parse_string(FileAccess.get_file_as_string("res://world/layers.json")):
+	var facts: Array = JSON.parse_string(FileAccess.get_file_as_string("res://world/layers.json"))
+	RaySquare.prepare(facts)
+	for l: Array in facts:
 		layers.append(Vector4(l[0], l[1], l[2], l[3]))
 	building = shader("building", {"noise_tex": noise, "color_tex": load("res://assets/arrays/wall_color.png"), "nra_tex": load("res://assets/arrays/wall_nra.png"), "layer_info": layers})
 	glass = shader("glass", {"noise_tex": noise, "rooms": load("res://assets/arrays/rooms.png")})

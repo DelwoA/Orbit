@@ -120,6 +120,7 @@ func _build() -> void:
 	inertia = Vector3(size.size.z ** 2 + top ** 2, size.size.z ** 2 + size.size.x ** 2, (size.size.x ** 2 + top ** 2) * 1.6) * mass / 12.0
 	angular_damp = 0.6
 	linear_damp = 0.02
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE              # otherwise the 0.1 of the project comes on top, which halves the top speed
 	body_entered.connect(_on_hit)
 
 
@@ -210,7 +211,9 @@ func _physics_process(dt: float) -> void:
 			if speed < -0.8:
 				brake = throttle
 			else:
-				push = throttle * spec.force * clampf(1.0 - pow(maxf(speed, 0.0) / top, 2.2), 0.0, 1.0) * lerpf(1.0, 0.42, clampf(speed / top * 1.6, 0.0, 1.0))
+				var left := clampf(1.0 - pow(maxf(speed, 0.0) / top, 2.2), 0.0, 1.0)
+				# The last part makes up for what rolling takes (see f_along and linear_damp), so that only air and hills hold it back.
+				push = throttle * (spec.force * left * lerpf(1.0, 0.42, clampf(speed / top * 1.6, 0.0, 1.0)) + mass * maxf(speed, 0.0) * 0.055 * minf(left * 8.0, 1.0))
 		elif throttle < -0.01:
 			if speed > 0.8:
 				brake = -throttle

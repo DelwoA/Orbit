@@ -6,10 +6,10 @@ class_name Garage
 # back: how far the driver leans back, rider: size of the driver, back_seat: hips of passengers,
 # legs: how far in front of the hips the feet are, bars and pegs: where the right hand and foot are on handlebars and footrests.
 const TYPES := {
-	"tuktuk": {"name": "Three-wheeler", "mass": 420.0, "force": 1900.0, "top": 62.0, "share": 30, "sound": "tuk", "seat": Vector3(0, 0.50, -0.33), "rider": 0.92, "back": -0.10, "side": 1.15, "open": true, "steer": 0.62, "bars": Vector3(0.31, 1.00, -0.80), "pegs": Vector3(0.18, 0.36, -0.72), "back_seat": [Vector3(-0.27, 0.62, 0.62), Vector3(0.27, 0.62, 0.62)]},
-	"pulsar": {"name": "Pulsar motorbike", "mass": 230.0, "force": 1900.0, "top": 118.0, "share": 24, "sound": "bike", "seat": Vector3(0, 0.76, 0.40), "lean": 0.24, "side": 0.85, "open": true, "steer": 0.55, "bars": Vector3(0.35, 0.99, -0.34), "pegs": Vector3(0.16, 0.42, 0.22)},
+	"tuktuk": {"name": "Three-wheeler", "mass": 420.0, "force": 1900.0, "top": 62.0, "share": 34, "sound": "tuk", "seat": Vector3(0, 0.50, -0.33), "rider": 0.92, "back": -0.10, "side": 1.15, "open": true, "steer": 0.62, "bars": Vector3(0.31, 1.00, -0.80), "pegs": Vector3(0.18, 0.36, -0.72), "back_seat": [Vector3(-0.27, 0.62, 0.62), Vector3(0.27, 0.62, 0.62)]},
+	"pulsar": {"name": "Pulsar motorbike", "mass": 230.0, "force": 1900.0, "top": 118.0, "share": 36, "sound": "bike", "seat": Vector3(0, 0.76, 0.40), "lean": 0.24, "side": 0.85, "open": true, "steer": 0.55, "bars": Vector3(0.35, 0.99, -0.34), "pegs": Vector3(0.16, 0.42, 0.22)},
 	"bus": {"name": "Bus", "mass": 7200.0, "force": 26000.0, "top": 84.0, "share": 6, "sound": "diesel", "side": 1.9, "open": false, "steer": 0.72, "back": 0.05, "rider": 1.0},
-	"lorry": {"name": "Lorry", "mass": 4200.0, "force": 17000.0, "top": 86.0, "share": 6, "sound": "diesel", "side": 2.2, "open": false, "steer": 0.62, "back": 0.06, "rider": 1.0},
+	"lorry": {"name": "Lorry", "mass": 4200.0, "force": 17000.0, "top": 86.0, "share": 4, "sound": "diesel", "side": 2.2, "open": false, "steer": 0.62, "back": 0.06, "rider": 1.0},
 	"van": {"name": "Buddy van", "mass": 900.0, "force": 4200.0, "top": 112.0, "share": 8, "sound": "car", "side": 1.5, "open": false, "steer": 0.62, "back": 0.1, "rider": 0.95},
 	"corolla_e80": {"name": "Corolla KE80", "mass": 960.0, "force": 5200.0, "top": 158.0, "share": 6, "sound": "car", "side": 1.5, "open": false, "steer": 0.60, "back": 0.3, "rider": 0.93},
 	"corolla_e70": {"name": "Corolla DX", "mass": 940.0, "force": 5000.0, "top": 152.0, "share": 5, "sound": "car", "side": 1.55, "open": false, "steer": 0.60, "back": 0.28, "rider": 0.94},

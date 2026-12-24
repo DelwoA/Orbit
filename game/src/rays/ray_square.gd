@@ -28,13 +28,15 @@ static func packed(c: Color) -> float:
 	return float(int(sqrt(clampf(c.r, 0, 1)) * 255.0) * 65536 + int(sqrt(clampf(c.g, 0, 1)) * 255.0) * 256 + int(sqrt(clampf(c.b, 0, 1)) * 255.0))
 
 
+## Has to run before the first square is built. The threads that build squares only read the colours, so none of them may fill the list.
+static func prepare(layers: Array) -> void:
+	_average.clear()
+	for l: Array in layers:
+		_average.append(Color(l[0], l[1], l[2]))
+
+
 ## `code` and `tint` as the building shader reads them.
 static func colour_of(code: Vector2, tint: Color) -> Color:
-	if _average.is_empty():
-		var all: Array[Color] = []
-		for l: Array in JSON.parse_string(FileAccess.get_file_as_string("res://world/layers.json")):
-			all.append(Color(l[0], l[1], l[2]))
-		_average = all
 	var own := clampf(fmod(code.y, 2.0), 0.0, 1.0)
 	var c := tint.srgb_to_linear()
 	var tex := _average[int(fmod(code.x + 0.25, 32.0))]

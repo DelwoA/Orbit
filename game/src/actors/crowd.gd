@@ -2,8 +2,8 @@ class_name Crowd
 extends Node3D
 ## People walking beside the roads, waiting and talking, and a few street dogs and cows.
 
-const PEOPLE := 20
-const AT_SHOPS := 18                                              # besides those who walk along the road, where there are shops
+const PEOPLE := 24
+const AT_SHOPS := 32                                              # besides those who walk along the road, where there are shops
 const ANIMALS := 5
 const REACH := 110.0
 

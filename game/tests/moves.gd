@@ -449,6 +449,31 @@ func test_jumping_out_of_a_moving_car() -> void:
 	check(time < 13.0 and me.body.get_parent() == me, "never got up")
 
 
+## No vehicle got past half its top speed, because the resistance of the project was added to that of the vehicle. A three-wheeler
+## with 62 km/h on paper crawled at 33.
+func test_vehicles_reach_their_speed() -> void:
+	var kinds := Garage.TYPES.keys()
+	var cars: Array[Vehicle] = []
+	for i in kinds.size():
+		var car := FlatWorld.car(kinds[i], Transform3D(Basis.IDENTITY, Vector3(i * 8, 0, 0)), false)
+		Game.traffic.parked.erase(car)                            # or it would be taken away once it is far from the player
+		car.freeze = false
+		car.engine_on = true
+		car.throttle = 1.0
+		cars.append(car)
+	await _steps(10.0)
+	var early := cars.map(func(c: Vehicle) -> float: return c.speed * 3.6)
+	for c in cars:                                                # the flat world ends after a kilometre, so give them a push
+		c.linear_velocity = -c.global_basis.z * c.spec.top / 3.6 * 0.8
+	await _steps(11.0)
+	for i in cars.size():
+		var top: float = cars[i].spec.top
+		var fast := cars[i].speed * 3.6
+		check(early[i] > minf(top * 0.6, 48.0), "%s does %.0f km/h after 10 s" % [kinds[i], early[i]])
+		check(fast > top * 0.84 and fast < top * 1.02, "%s ends at %.0f km/h instead of %.0f" % [kinds[i], fast, top])
+		cars[i].queue_free()
+
+
 ## The driver sits on the side of the road with an opinion about it.
 func test_the_driver_reacts() -> void:
 	var moods := {}
