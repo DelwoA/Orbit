@@ -2,8 +2,6 @@ class_name Player
 extends CharacterBody3D
 ## The person you play: walking, getting into vehicles, and the camera that follows.
 
-signal entered(car: Vehicle)
-signal left_car
 
 const WALK := 1.7
 const JOG := 3.6
@@ -20,7 +18,6 @@ var swimming := false
 var locked := false                                              # true while a menu or the map is open
 var target: Vehicle                                              # vehicle that can be entered right now
 var look_speed := 0.0025
-var invert := false
 
 var _zoom := 3.4
 var _view := 0                                                   # 0 behind, 1 far behind, 2 driver's eyes
@@ -33,6 +30,7 @@ var _shape: CollisionShape3D
 var _step := 0.0
 var _smooth_y := 0.0
 var _told := false                                                # the message about the flooded engine was shown
+var _at_edge := false
 
 
 func _ready() -> void:
@@ -63,7 +61,7 @@ func control(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := event as InputEventMouseMotion
 		yaw = wrapf(yaw - m.screen_relative.x * look_speed, -PI, PI)
-		pitch = clampf(pitch - m.screen_relative.y * look_speed * (-1.0 if invert else 1.0), -1.25, 0.9)
+		pitch = clampf(pitch - m.screen_relative.y * look_speed, -1.25, 0.9)
 		_idle = 0.0
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -93,6 +91,11 @@ func _physics_process(dt: float) -> void:
 		_walk(dt)
 	if global_position.y < Land.rough_height(global_position.x, global_position.z) - 25.0:
 		put(global_position)                                      # fell through a gap: back onto the ground
+	var to_edge := Land.SIZE * 0.5 - (Vector2(global_position.x, global_position.z) - Land.ORIGIN - Land.SIZE * 0.5).abs()
+	var near_edge := minf(to_edge.x, to_edge.y) < 10.0
+	if near_edge and not _at_edge and Game.hud:
+		Game.hud.say("The map ends here.")
+	_at_edge = near_edge
 
 
 func _walk(dt: float) -> void:
@@ -190,6 +193,7 @@ func enter(v: Vehicle) -> void:
 	_shape.set_deferred("disabled", true)
 	velocity = Vector3.ZERO
 	car = v
+	target = null
 	v.driver = self
 	v.engine_on = true
 	v.sleeping = false
@@ -203,7 +207,6 @@ func enter(v: Vehicle) -> void:
 	_idle = 5.0
 	_busy = false
 	v.set_beams(Game.darkness > 0.3)
-	entered.emit(v)
 
 
 func leave() -> void:
@@ -236,7 +239,6 @@ func leave() -> void:
 	reset_physics_interpolation()
 	if Game.sound:
 		Game.sound.door(global_position)
-	left_car.emit()
 
 
 func _blocked(spot: Vector3, v: Vehicle) -> bool:

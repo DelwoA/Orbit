@@ -15,7 +15,7 @@ Image.MAX_IMAGE_PIXELS = None
 ASSETS = GAME / "assets"
 OUT = ASSETS / "arrays"
 
-# The order is the layer number used by the shaders and by src/world/layers.gd.
+# The order is the layer number used by the shaders and in the world files.
 GROUND = ["asphalt_02", "asphalt_04", "concrete_floor_worn_001", "red_laterite_soil_stones", "sparse_grass", "leafy_grass",
           "brown_mud_leaves_01", "brown_mud_02", "dirty_concrete", "concrete_pavers", "forest_leaves_03"]
 WALLS = ["plastered_wall_04", "white_plaster_02", "worn_mossy_plasterwall", "grey_plaster_02", "concrete_block_wall",

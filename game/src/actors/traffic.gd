@@ -15,7 +15,6 @@ class Ride:
 	var speed := 0.0
 	var wish := 1.0
 	var tilt := Vector3.UP
-	var driver: Person
 	var gap := 60.0                                               # metres to whatever is ahead
 	var angry := 0.0                                              # seconds until the horn sounds again
 
@@ -137,11 +136,12 @@ func _add_ride(way: int, at: float, rank: int) -> void:
 		bread_van = r.car
 		_add_bread_box(r.car)
 	if r.car.spec.open:
-		r.driver = seat_driver(r.car, _rng)
+		seat_driver(r.car, _rng)
 	var t := _pose(r, r.at)
 	r.car.global_transform = t
 	r.car.reset_physics_interpolation()
 	rides.append(r)
+	_all_tick = -1                                                # so that the next one keeps its distance from this one
 
 
 ## Glass cabinet with loaves on the back of a three-wheeler.
@@ -166,11 +166,10 @@ func _add_bread_box(car: Vehicle) -> void:
 	car.add_child(m)
 
 
-static func seat_driver(car: Vehicle, rng: RandomNumberGenerator) -> Person:
+static func seat_driver(car: Vehicle, rng: RandomNumberGenerator) -> void:
 	var p := Person.make(Person.MEN[rng.randi() % Person.MEN.size()])
 	car.add_child(p)
 	p.ride(car.spec)
-	return p
 
 
 func _park(p: Vector3, dir: Vector3, width: float) -> void:
@@ -195,6 +194,7 @@ func _park(p: Vector3, dir: Vector3, width: float) -> void:
 	car.global_transform = Transform3D(_on_slope(heading, spot), spot)
 	car.reset_physics_interpolation()
 	parked.append(car)
+	_all_tick = -1
 
 
 func _on_slope(heading: Vector3, p: Vector3) -> Basis:
@@ -355,6 +355,9 @@ func _tidy(eye: Vector3) -> void:
 			elif list == parked and not v.freeze:
 				list.remove_at(i)
 				loose.append(v)
+			elif list == loose and v.still > 20.0 and not v.has_meta("driverless") and not _seen(v.global_position, eye):
+				list.remove_at(i)                                 # a knocked vehicle would block its lane; one the player used stays
+				v.queue_free()
 
 
 func _give_beams(eye: Vector3) -> void:
@@ -368,12 +371,14 @@ func _give_beams(eye: Vector3) -> void:
 			given += 1
 
 
-## The player takes over a vehicle. Returns the driver who had to leave, or null.
+## The player takes over a vehicle. Returns the driver who can be seen on it and has to leave, or null.
 func release(v: Vehicle) -> Person:
 	var out: Person = null
+	for c in v.get_children():
+		if c is Person:
+			out = c
 	for i in rides.size():
 		if rides[i].car == v:
-			out = rides[i].driver
 			rides.remove_at(i)
 			break
 	parked.erase(v)

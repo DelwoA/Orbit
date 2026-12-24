@@ -46,6 +46,10 @@ LANDMARKS = [
     ("Miriswatta", 79.9318, 6.7975, "place"), ("Jamburaliya, Wethara", 79.9761, 6.7862, "place"),
 ]
 
+# What people type when they search the map.
+WORSHIP = {"buddhist_place_of_worship": "buddhist temple", "hindu_place_of_worship": "hindu temple",
+           "christian_place_of_worship": "church", "muslim_place_of_worship": "mosque"}
+
 
 def log(msg, t0=[time.time()]):
     print(f"[{time.time() - t0[0]:6.1f}s] {msg}", flush=True)
@@ -385,10 +389,10 @@ def main():
         a, b = r.line.interpolate(max(d - 2, 0)), r.line.interpolate(d + 2)
         q = r.line.interpolate(d)
         spots.append(dict(name=name, group=group, x=q.x, z=q.y, y=float(ground(q.x, q.y)), heading=float(np.arctan2(b.y - a.y, b.x - a.x))))
-    shops = sorted((dict(name=p["name"], kind=p["kind"] or "", x=round(p["x"], 1), z=round(p["z"], 1)) for p in places),
-                   key=lambda p: p["name"].lower())
-    temples = [dict(x=round(p["x"], 1), z=round(p["z"], 1), name=p["name"]) for p in places if p["kind"] == "buddhist_place_of_worship"]
-    json.dump(dict(chunk=256, x0=tr.CX0, x1=tr.CX1, z0=tr.CZ0, z1=tr.CZ1, landmarks=spots, roads=names, temples=temples,
+    # The downloads reach a little past the map, so leave out what nobody can go to.
+    shops = sorted((dict(name=p["name"], kind=WORSHIP.get(p["kind"], p["kind"] or ""), x=round(p["x"], 1), z=round(p["z"], 1)) for p in places
+                    if tr.CX0 * 256 < p["x"] < tr.CX1 * 256 and tr.CZ0 * 256 < p["z"] < tr.CZ1 * 256), key=lambda p: p["name"].lower())
+    json.dump(dict(chunk=256, x0=tr.CX0, x1=tr.CX1, z0=tr.CZ0, z1=tr.CZ1, landmarks=spots, roads=names,
                    clock_tower=tower, places=shops),
               open(OUT / "world.json", "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"{len(nodes)} junctions, {len(edges)} road links, {len(shops)} searchable places")

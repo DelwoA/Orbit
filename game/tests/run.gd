@@ -168,6 +168,7 @@ func test_getting_in_and_out() -> void:
 	check(Game.player.target == car, "a car right beside the player is not offered")
 	Game.player.enter(car)
 	check(Game.player.car == car and car.driver == Game.player, "the player did not get in")
+	check(Game.player.target == null, "the screen still offers the car the player sits in")
 	check(not car.freeze, "the car is still fixed in place")
 	Game.player.enter(car)                                        # pressing the key twice must not matter
 	await _steps(0.5)
@@ -206,8 +207,40 @@ func test_routes() -> void:
 			astray += 1 if Roads.nearest((line[i] + line[i - 1]) * 0.5, 12.0).is_empty() else 0
 		check(astray == 0, "%d pieces of the route do not follow a road" % astray)
 		check(total < 12000.0, "the route is %.0f m long for 6.1 km" % total)
+	# Two places on one road: along that road, not to a junction and back.
+	var tried := 0
+	for e in Roads.length.size():
+		if Roads.length[e] < 200.0 or Roads.edges[e * 8 + 7] == 1:
+			continue
+		var a := Roads.along(e * 2, Roads.length[e] * 0.4)[0]
+		var b := Roads.along(e * 2, Roads.length[e] * 0.6)[0]
+		if Roads.nearest(a).edge != e or Roads.nearest(b).edge != e:
+			continue                                              # another road runs right beside it
+		tried += 1
+		var long := _length(Roads.route(a, b))
+		check(absf(long - Roads.length[e] * 0.2) < 2.0, "%.0f m by road for two places %.0f m apart on it" % [long, Roads.length[e] * 0.2])
+		if tried == 40:
+			break
+	check(tried == 40, "only %d roads to try" % tried)
+	# The first and last pieces follow their road as well.
+	var astray := 0
+	for i in 60:
+		var from: Dictionary = Land.info.places[i * 31]
+		var to: Dictionary = Land.info.places[i * 17 + 900]
+		line = Roads.route(Vector3(from.x, 0, from.z), Vector3(to.x, 0, to.z))
+		for k in line.size() - 1:
+			for part: float in [0.25, 0.5, 0.75]:
+				astray += 1 if Roads.nearest(line[k].lerp(line[k + 1], part), 3.0).is_empty() else 0
+	check(astray == 0, "%d points on 60 routes are not on a road" % astray)
 	Roads.route(PILIYANDALA, PILIYANDALA)
 	Roads.route(PILIYANDALA, Vector3(99999, 0, 99999))
+
+
+func _length(line: PackedVector3Array) -> float:
+	var total := 0.0
+	for i in line.size() - 1:
+		total += line[i].distance_to(line[i + 1])
+	return total
 
 
 ## Bug caught: traffic that jams for good, leaves the road, or sinks.
@@ -316,9 +349,10 @@ func test_map_search() -> void:
 	check((await rows.call("")).size() == Land.info.landmarks.size(), "an empty search does not list the landmarks")
 	check((await rows.call("zzqx")).is_empty() and map._list.get_child_count() == 1, "a search without answers does not say so")
 	check((await rows.call("  CLOCK tow ")).size() > 0, "capitals or spaces around the words break the search")
-	for name: String in ["Mavittara", Land.info.temples[0].name, Land.info.places[0].name]:
+	for name: String in ["Mavittara", Land.info.places[0].name]:
 		var found: Array[Button] = await rows.call(name)
 		check(not found.is_empty() and found[0].text.begins_with(name), "%s is not the first answer to its own name" % name)
+	check((await rows.call("temple")).size() > 20, "temples are not found by what they are")
 	var went: Array = []
 	map.travel.connect(func(p: Vector3, title: String, _heading: float) -> void: went.append_array([p, title]))
 	var answer: Array[Button] = await rows.call("Mavittara")
@@ -412,3 +446,107 @@ func test_engines_are_not_too_loud() -> void:
 			sum += (data.decode_s16(i) / 32768.0) ** 2
 		var loud := linear_to_db(sqrt(sum / (data.size() / 2.0)) * Sound.engine_level(kind, 1.0, 1.0))
 		check(loud < -16.0 and loud > -26.0, "the %s plays at %.1f dB at full throttle" % [type, loud])
+
+
+## Walking or driving over the edge dropped the player 25 m, again and again.
+func test_edge_of_the_map() -> void:
+	var road := Vector3(2414, 0, Land.ORIGIN.y + 30.0)
+	await _go(road)
+	Input.action_press("forward")                                 # north, towards the edge
+	Input.action_press("run")
+	await _steps(8.0)
+	Input.action_release("run")
+	check(Game.player.global_position.z > Land.ORIGIN.y, "walked over the edge to %s" % Game.player.global_position)
+	var car := Vehicle.make("sedan", RandomNumberGenerator.new())
+	Game.traffic.add_child(car)
+	Game.traffic.parked.append(car)
+	car.global_position = Game.streamer.height_at(road) * Vector3.UP + road + Vector3(0, 0.4, 0)
+	Game.player.enter(car)
+	await _steps(6.0)
+	Input.action_release("forward")
+	check(car.global_position.z > Land.ORIGIN.y and car.global_position.y > Game.streamer.height_at(car.global_position) - 1.0, "drove over the edge to %s" % car.global_position)
+	check(car.global_position.z < road.z - 5.0, "the car did not get near the edge")
+	Game.player.leave()
+	for p: Dictionary in Land.info.places:
+		if not Rect2(Land.ORIGIN, Land.SIZE).has_point(Vector2(p.x, p.z)):
+			check(false, "%s can be searched but is outside the map" % p.name)
+
+
+## Every dog and cow walked straight towards the middle of the map.
+func test_animals_stay_near_home() -> void:
+	await _go(PILIYANDALA)
+	for i in 40:
+		if Game.crowd.animals.size() < 3:
+			Game.crowd._add_animal(Game.streamer.focus)
+	check(Game.crowd.animals.size() >= 3, "no animals to watch")
+	await _steps(30.0)
+	for a in Game.crowd.animals:
+		check(a.global_position.distance_to(a.home) < 16.0, "an animal is %.0f m from home" % a.global_position.distance_to(a.home))
+
+
+## The driver of a knocked three-wheeler stayed in it when the player took it, and a second one appeared on the road.
+func test_taking_a_knocked_three_wheeler() -> void:
+	await _go(KESBEWA)
+	var car := await _car_on_road("tuktuk", KESBEWA)
+	Traffic.seat_driver(car, RandomNumberGenerator.new())
+	car.engine_on = true
+	car.wake(Vector3.ZERO)
+	Game.traffic.release(car)                                     # as traffic does after a knock
+	var on_foot := Game.crowd.walkers.size()
+	Game.player.enter(car)
+	check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
+	check(Game.crowd.walkers.size() == on_foot + 1, "%d drivers got out" % (Game.crowd.walkers.size() - on_foot))
+	Game.player.leave()
+
+
+func _riders(car: Vehicle) -> int:
+	return car.get_children().filter(func(c: Node) -> bool: return c is Person).size()
+
+
+## Vehicles appeared inside each other at the start and after every fast travel, and knocked ones blocked their lane for good.
+func test_new_traffic_has_room() -> void:
+	Game.traffic_amount = 1.0
+	Game.traffic.set_physics_process(false)
+	for place in [PILIYANDALA, KESBEWA]:
+		await _go(place)
+		Game.traffic._fill(place)
+		var all := Game.traffic.parked.duplicate()
+		for r in Game.traffic.rides:
+			all.append(r.car)
+		check(all.size() > 15, "only %d vehicles" % all.size())
+		var close := 0
+		for i in all.size():
+			for k in i:
+				close += 1 if all[i].global_position.distance_to(all[k].global_position) < 6.0 else 0
+		check(close == 0, "%d pairs of vehicles are inside each other" % close)
+	Game.traffic.clear()
+	var left: Array[Vehicle] = []
+	for i in 2:
+		var car := Vehicle.make("micra", RandomNumberGenerator.new())
+		Game.traffic.add_child(car)
+		car.global_position = KESBEWA + Vector3(0, 0, 200 + i * 10)
+		car.still = 60.0
+		Game.traffic.loose.append(car)
+		left.append(car)
+	left[1].set_meta("driverless", true)
+	Game.traffic._tidy(KESBEWA)
+	check(Game.traffic.loose == [left[1]], "a knocked vehicle out of sight stays, or the player's own is taken away")
+	Game.traffic_amount = 0.0
+	Game.traffic.set_physics_process(true)
+
+
+## Changed options were lost when the game was closed from the menu.
+func test_options_are_kept_after_quitting() -> void:
+	var before := FileAccess.get_file_as_bytes(Menu.SAVE)         # the player's own, put back below
+	var menu := Menu.new()
+	add_child(menu)
+	menu.options.volume = 0.35
+	menu.free()
+	var again := Menu.new()
+	add_child(again)
+	check(is_equal_approx(again.options.volume, 0.35), "the volume is %.2f after closing the game" % again.options.volume)
+	again.free()
+	if before.is_empty():
+		DirAccess.remove_absolute(Menu.SAVE)
+	else:
+		FileAccess.open(Menu.SAVE, FileAccess.WRITE).store_buffer(before)

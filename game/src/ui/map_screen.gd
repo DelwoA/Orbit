@@ -1,6 +1,6 @@
 class_name MapScreen
 extends CanvasLayer
-## The full map: drag to move, scroll to zoom, search 2,288 real places, click to travel or set a route.
+## The full map: drag to move, scroll to zoom, search real places, click to travel or set a route.
 
 signal travel(where: Vector3, title: String, heading: float)
 signal closed
@@ -134,8 +134,6 @@ func _fill(text: String) -> void:
 	var found: Array[Array] = []
 	for l: Dictionary in Land.info.landmarks:
 		_match(found, words, l.name, "", Vector3(l.x, 0, l.z), 0.0)
-	for t: Dictionary in Land.info.temples:
-		_match(found, words, t.name, "temple", Vector3(t.x, 0, t.z), 1.0)
 	for p: Dictionary in Land.info.places:
 		_match(found, words, p.name, String(p.kind).replace("_", " "), Vector3(p.x, 0, p.z), 2.0)
 	var seen := {}

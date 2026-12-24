@@ -121,30 +121,58 @@ static func street_name(e: int) -> String:
 	return Land.info.roads[edges[e * 8 + 6]]
 
 
+## The points of one road between two distances along it, both ends included. Runs backwards when `to` is the smaller one.
+static func piece(e: int, from: float, to: float) -> PackedVector3Array:
+	var low := minf(from, to)
+	var high := maxf(from, to)
+	var first := edges[e * 8 + 2]
+	var out := PackedVector3Array([along(e * 2, low)[0]])
+	var gone := 0.0
+	for i in range(first, first + edges[e * 8 + 3] - 1):
+		gone += points[i].distance_to(points[i + 1])
+		if gone > low and gone < high:
+			out.append(points[i + 1])
+	out.append(along(e * 2, high)[0])
+	if from > to:
+		out.reverse()
+	return out
+
+
 ## Points of the way by road from one place to another. Empty when there is no connection.
 static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	const WRONG_WAY := 100000.0                                   # added when the first or last road would be driven against its direction
 	var a := nearest(from, 400.0)
 	var b := nearest(to, 400.0)
 	if a.is_empty() or b.is_empty():
 		return PackedVector3Array()
+	var a_one_way := edges[a.edge * 8 + 5] == 1
+	var b_one_way := edges[b.edge * 8 + 5] == 1
+	if a.edge == b.edge and (b.at >= a.at or not a_one_way):
+		return piece(a.edge, a.at, b.at)
 	var best := PackedInt64Array()
 	var least := INF
+	var leave_at := 0.0                                           # where the way leaves the first road and joins the last one, in metres along them
+	var join_at := 0.0
 	for i in 2:                                                    # either end of the first and last road may be the right one
 		for k in 2:
-			var start := edges[a.edge * 8 + i]
-			var goal := edges[b.edge * 8 + k]
-			var ids := _star.get_id_path(start, goal)
+			var ids := _star.get_id_path(edges[a.edge * 8 + i], edges[b.edge * 8 + k])
 			if ids.is_empty():
 				continue
-			var cost := (a.point as Vector3).distance_to(nodes[start]) + (b.point as Vector3).distance_to(nodes[goal])
+			var out_at := length[a.edge] * i
+			var in_at := length[b.edge] * k
+			var cost := absf(out_at - a.at) + absf(in_at - b.at)
+			if (i == 0 and a_one_way) or (k == 1 and b_one_way):
+				cost += WRONG_WAY
 			for n in ids.size() - 1:
 				cost += nodes[ids[n]].distance_to(nodes[ids[n + 1]])
 			if cost < least:
 				least = cost
 				best = ids
+				leave_at = out_at
+				join_at = in_at
 	if best.is_empty():
 		return PackedVector3Array()
-	var out := PackedVector3Array([a.point])
+	var out := piece(a.edge, a.at, leave_at)
 	for n in best.size() - 1:
 		var pick := -1
 		for way in leaving[best[n]]:
@@ -154,11 +182,6 @@ static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 			out.append(nodes[best[n]])
 			continue
 		var e := pick >> 1
-		var slice := points.slice(edges[e * 8 + 2], edges[e * 8 + 2] + edges[e * 8 + 3])
-		if pick & 1 == 1:
-			slice.reverse()
-		out.append_array(slice)
-	if best.size() == 1:
-		out.append(nodes[best[0]])
-	out.append(b.point)
+		out.append_array(piece(e, 0.0, length[e]) if pick & 1 == 0 else piece(e, length[e], 0.0))
+	out.append_array(piece(b.edge, join_at, b.at))
 	return out

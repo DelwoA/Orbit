@@ -12,7 +12,7 @@ const SAVE := "user://options.cfg"
 const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true],
 	["High", 2560, 0.60, 4096, true, false, true], ["Ultra", 3456, 0.70, 8192, true, true, true]]
 
-var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "invert": false, "traffic": 1.0}
+var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "traffic": 1.0}
 var _title := Control.new()
 var _pause := Control.new()
 var _bar: ColorRect
@@ -203,11 +203,19 @@ func open() -> void:
 
 func _close() -> void:
 	_pause.visible = false
+	_save()
+	resumed.emit()
+
+
+func _exit_tree() -> void:                                         # quitting, from the menu or with Cmd+Q
+	_save()
+
+
+func _save() -> void:
 	var file := ConfigFile.new()
 	for k: String in options:
 		file.set_value("options", k, options[k])
 	file.save(SAVE)
-	resumed.emit()
 
 
 func apply(stage: Stage = null) -> void:

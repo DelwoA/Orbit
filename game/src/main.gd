@@ -12,6 +12,7 @@ var map := MapScreen.new()
 var menu := Menu.new()
 var hud := Hud.new()
 var travelling := false
+var _loader := Thread.new()                                       # not load_threaded_request: see the note in streamer.gd
 var _models: Array[Resource] = []                                 # every vehicle, person and animal, kept so load() finds them at once
 
 
@@ -20,8 +21,7 @@ func _ready() -> void:
 	add_child(stage)
 	add_child(menu)
 	await _frames(2)                                              # let the title appear before the heavy work
-	var loader := Thread.new()                                    # not load_threaded_request: see the note in streamer.gd
-	loader.start(_load_models)
+	_loader.start(_load_models)
 	Land.prepare()
 	menu.progress(0.25, "Drawing 4,777 roads")
 	await _frames(1)
@@ -43,18 +43,18 @@ func _ready() -> void:
 	player.locked = true
 	Game.traffic = Traffic.new()
 	Game.crowd = Crowd.new()
-	Game.sound = Sound.new()
 	var home := _landmark(START)
 	player.global_position = Vector3(home.x, home.y + 1.0, home.z)
 	streamer.jump(player.global_position)
 	menu.progress(0.55, "Building houses, shops and trees")
 	await streamer.settled
-	while loader.is_alive():
+	while _loader.is_alive():
 		await _frames(1)
-	_models = loader.wait_to_finish()
+	_models = _loader.wait_to_finish()
 	await _show_once()
 	stage.add_child(Game.traffic)
 	stage.add_child(Game.crowd)
+	Game.sound = Sound.new()                                      # others may use it from here on, so not earlier
 	stage.add_child(Game.sound)
 	stage.add_child(StreetLamps.new())
 	add_child(hud)
@@ -177,9 +177,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and not player.locked and not travelling and hud.is_inside_tree() and not _arguments().has("tour"):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and player and not player.locked and not travelling and hud.is_inside_tree():
+		_pause_away()
+
+
+## The player went to another app.
+func _pause_away() -> void:
+	if not _arguments().has("tour"):
 		_lock()
 		menu.open()
+
+
+func _exit_tree() -> void:
+	if _loader.is_started():                                      # quitting while the models load
+		Streamer.finish(_loader)
 
 
 func _process(_dt: float) -> void:
@@ -221,6 +232,8 @@ func travel(where: Vector3, title: String, heading: float) -> void:
 	travelling = false
 	_unlock()
 	hud.uncover()
+	if not get_window().has_focus():
+		_pause_away()
 
 
 func wait_settled(limit: float) -> bool:

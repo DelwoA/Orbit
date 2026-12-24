@@ -39,17 +39,38 @@ func _ready() -> void:
 	land.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(land)
 	_make_grass()
+	_make_fence()
 
 
 func _exit_tree() -> void:
 	for t in _jobs:                                              # a running job still uses its chunk
-		while t.is_alive():                                      # it may itself wait for the main thread to handle a drawing command
-			RenderingServer.force_sync()
-			OS.delay_msec(1)
-		t.wait_to_finish()
+		finish(t)
 		if not (_jobs[t][0] as Chunk).is_inside_tree():
 			(_jobs[t][0] as Chunk).free()
 	_jobs.clear()
+
+
+## Wait on the main thread for a thread to end. It may itself be waiting for the main thread to handle a drawing command.
+static func finish(t: Thread) -> void:
+	while t.is_alive():
+		RenderingServer.force_sync()
+		OS.delay_msec(1)
+	t.wait_to_finish()
+
+
+## Walls nobody sees, 3 m inside the edge of the map. Without them people and vehicles drive off the last square and fall.
+func _make_fence() -> void:
+	var body := StaticBody3D.new()
+	var middle := Land.ORIGIN + Land.SIZE * 0.5
+	for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		var box := BoxShape3D.new()
+		box.size = Vector3(10.0 if side.x else Land.SIZE.x, 600.0, 10.0 if side.y else Land.SIZE.y)
+		var wall := CollisionShape3D.new()
+		wall.shape = box
+		var at := middle + side * (Land.SIZE * 0.5 + Vector2(2.0, 2.0))
+		wall.position = Vector3(at.x, 0, at.y)
+		body.add_child(wall)
+	add_child(body)
 
 
 static func _distance(c: Vector2i, p: Vector3) -> float:
@@ -178,16 +199,14 @@ func _mark(c: Vector2i, on: bool) -> void:
 
 
 func height_at(p: Vector3) -> float:
-	var c := Land.chunk_of(p)
-	if chunks.has(c) and not chunks[c].height.is_empty():
-		return chunks[c].ground_height(p.x, p.z)
-	return Land.rough_height(p.x, p.z)
+	var chunk: Chunk = chunks.get(Land.chunk_of(p))
+	return chunk.ground_height(p.x, p.z) if chunk and chunk.is_inside_tree() else Land.rough_height(p.x, p.z)
 
 
 ## Level of the water at this place, -INF where there is none.
 func water_at(p: Vector3) -> float:
 	var chunk: Chunk = chunks.get(Land.chunk_of(p))
-	return chunk.water_height(p.x, p.z) if chunk and not chunk.height.is_empty() else -INF
+	return chunk.water_height(p.x, p.z) if chunk and chunk.is_inside_tree() else -INF
 
 
 # ---- grass ----

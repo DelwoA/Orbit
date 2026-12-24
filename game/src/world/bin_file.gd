@@ -1,8 +1,6 @@
 class_name BinFile
 ## Reads the array files written by pipeline/binfile.py.
 
-const TYPES := {"float32": TYPE_FLOAT, "int32": TYPE_INT, "uint8": TYPE_NIL}
-
 var _head: Dictionary
 var _data: PackedByteArray
 var _start := 0

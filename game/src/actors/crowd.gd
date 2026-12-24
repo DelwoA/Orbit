@@ -222,6 +222,7 @@ func _add_animal(eye: Vector3) -> void:
 	p.y = Game.streamer.height_at(p)
 	a.global_position = p
 	a.home = p
+	a._goal = p
 	a.rotation.y = _rng.randf() * TAU
 	a.reset_physics_interpolation()
 	animals.append(a)

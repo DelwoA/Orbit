@@ -15,7 +15,7 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 - **The real map.** 10 by 6 km, with 4,777 roads, the buildings, lakes, paddy fields, hills and trees where they really are. They come from
   Overture Maps (December 2026), OpenStreetMap and satellite elevation and tree data.
-- **Real shops.** Shops and other places carry the names in the December 2026 map data. You can search about 2,300 places on the map and go there.
+- **Real shops.** Shops and other places carry the names in the December 2026 map data. You can search almost 2,000 places on the map and go there.
 - **13 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Traffic keeps left, and drivers brake for you.
 - **People, dogs and cows**, a bread van that plays its tune, day and night, rain and thunder. You can swim, and an engine that goes under water stops.
 
