@@ -29,18 +29,17 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 ## Play
 
-Open Terminal (it is in Applications, Utilities), paste this line and press Return:
+Download the zip from the [releases page](https://github.com/DelwoA/Orbit/releases), open it, and move Orbit.app to your Applications folder. Apple has
+checked the app for malware, so it opens like any other: the first time, macOS only asks whether you want to open an app from the internet.
+
+You can also install it from Terminal. The same line updates it later:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/DelwoA/Orbit/main/install.sh | bash
 ```
 
-It downloads the newest version (about 620 MB), checks it, puts it in Applications and opens it. Run the same line again to update.
-[install.sh](install.sh) is short, so you can read it first. If you rarely use Terminal, your Mac may say "Possible malware, Paste blocked", as it does for most
-commands copied from a website. Choose Paste Anyway if you trust this project.
-
-You can also download the app from the [releases page](https://github.com/DelwoA/Orbit/releases). Apple has not notarised it, so your Mac blocks a copy that came
-through a browser ("Orbit" Not Opened). Choose Done, not Move to Trash. Then open System Settings, Privacy & Security, scroll down and choose Open Anyway.
+If you rarely use Terminal, your Mac may say "Possible malware, Paste blocked", as it does for most commands copied from a website. Choose Paste Anyway if you
+trust this project; [install.sh](install.sh) is short, so you can read it first.
 
 You need a Mac with Apple Silicon and macOS 14 or later. It was made and tested on one machine, an M3 Pro with 18 GB of memory, where High runs at
 about 50 to 70 frames per second. On other Macs, start with Fast or Balanced (press Esc for the options).
@@ -86,7 +85,8 @@ mkdir -p build
 godot --path game --export-release "macOS" ../build/Orbit.app
 ```
 
-The app is signed for local use only, not notarised by Apple.
+An app you build yourself is signed for your own Mac only. The ones on the releases page are signed by Arno & Co. LLC and notarised by Apple, see
+[docs/building.md](docs/building.md#release).
 
 [docs/building.md](docs/building.md) explains how the world is made from the map data and how to make it again.
 
