@@ -1,7 +1,7 @@
 class_name Tour
 extends Node
 ## Developer tool: visits the places in a JSON list, presses keys, takes pictures and prints timings, then quits.
-## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, hud, traffic, keys, measure}.
+## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, beside, person, hud, traffic, rays, keys, measure}.
 ## Without "vehicle" or "walk" the camera is placed freely, `up` metres above the ground.
 ## "keys" is a list of [action, seconds]; "+action" holds it down, "-action" lets go, "wait" does nothing, "shot:<name>" takes a picture,
 ## "travel:<name>" searches the map for a name and goes there, "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
@@ -71,9 +71,26 @@ func _visit(s: Dictionary, free: Camera3D) -> void:
 		Game.traffic.add_child(car)
 		car.global_transform = Transform3D(Basis(Vector3.UP, player.yaw), player.global_position + Vector3(0, 0.2, 0))
 		Game.traffic.parked.append(car)
-		player.enter(car)
+		player.sit_in(car)
 		player.yaw += deg_to_rad(s.get("look", 0.0))
 		player._idle = -1000.0 if s.has("look") else 0.0
+	if s.has("beside"):                                          # somebody waits at the wheel: [type, metres ahead, metres to the right, degrees turned]
+		var taken := Vehicle.make(s.beside[0], RandomNumberGenerator.new())
+		taken.freeze = true
+		Game.traffic.add_child(taken)
+		taken.global_transform = Transform3D(Basis(Vector3.UP, player.yaw + deg_to_rad(s.beside[3])), _near(s.beside[1], s.beside[2]) + Vector3(0, 0.02, 0))
+		Game.traffic.parked.append(taken)
+		var chance := RandomNumberGenerator.new()
+		chance.seed = int(s.get("seed", 1))
+		Traffic.seat_driver(taken, chance)
+		taken.engine_on = true
+	if s.has("person"):                                          # somebody stands there: [name, metres ahead, metres to the right]
+		var other := Person.make(s.person[0])
+		Game.crowd.add_child(other)
+		other.global_position = _near(s.person[1], s.person[2])
+		other.rotation.y = player.yaw
+		other.idle()
+		Game.crowd.adopt(other)
 	player._view = int(s.get("view", 0))
 	player._zoom = s.get("zoom", 3.4)
 	if s.has("vehicle") or s.has("walk"):
@@ -83,7 +100,11 @@ func _visit(s: Dictionary, free: Camera3D) -> void:
 		free.global_position = p + Vector3(0, main.streamer.height_at(p) + s.get("up", 1.7), 0)
 		free.rotation_degrees = Vector3(s.get("pitch", 0.0), s.get("yaw", 0.0), 0)
 		free.make_current()
-		player._view = 2                                           # keeps the player's body out of the picture
+	player.body.visible = s.has("vehicle") or s.has("walk")
+	for k: String in s.get("light", {}):                          # try out settings of the environment: {"sdfgi_enabled": true}
+		main.atmosphere.environment.set(k, s.light[k])
+	if s.has("rays"):
+		Game.rays.turn(s.rays)
 	await _frames(int(s.get("frames", 100)))
 	await _press(s.get("keys", []))
 	var t := Time.get_ticks_usec()
@@ -99,6 +120,13 @@ func _visit(s: Dictionary, free: Camera3D) -> void:
 		await _measure(s.measure)
 
 
+## The ground so many metres ahead of the player and to the right.
+func _near(ahead: float, right: float) -> Vector3:
+	var p: Vector3 = main.player.global_position + Basis(Vector3.UP, main.player.yaw) * Vector3(right, 0, -ahead)
+	p.y = main.streamer.height_at(p)
+	return p
+
+
 func _shot(title: String) -> void:
 	get_viewport().get_texture().get_image().save_png(out.path_join(title + ".png"))
 
@@ -111,7 +139,7 @@ func _press(keys: Array) -> void:
 			_shot(word.trim_prefix("shot:"))
 		elif word.begins_with("say:"):
 			var player: Player = main.player
-			print("  %s: at %s, height above ground %.2f, %s, %.0f km/h, %d loose vehicles, target %s" % [word.trim_prefix("say:"), player.global_position.snapped(Vector3.ONE * 0.1),
+			print("  %s (frame %d): at %s, height above ground %.2f, %s, %.0f km/h, %d loose vehicles, target %s" % [word.trim_prefix("say:"), Engine.get_frames_drawn(), player.global_position.snapped(Vector3.ONE * 0.1),
 				player.global_position.y - main.streamer.height_at(player.global_position), "in " + player.car.type if player.car else "on foot",
 				(player.car.speed if player.car else player.velocity.length()) * 3.6, Game.traffic.loose.size(), player.target.type if player.target else "none"])
 		elif word.begins_with("drive:"):
@@ -159,6 +187,10 @@ func _measure(parts: Array) -> void:
 		match part:
 			"ssr": e.ssr_enabled = false
 			"ssil": e.ssil_enabled = false
+			"rays": Game.rays.turn(false)
+			"traced light": RenderingServer.global_shader_parameter_set("rays", 0.0)
+			"empty effect": Game.rays.effect.enabled = false
+			"trace", "settle", "smooth", "spread": Game.rays.effect.skip.append(part)
 			"ssao": e.ssao_enabled = false
 			"haze": e.volumetric_fog_enabled = false
 			"glow": e.glow_enabled = false

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://b6uyudysiiksm"
+path="res://.godot/imported/spread.glsl-5e64df49686e7894f7d5b39a5c0ec537.res"
+
+[deps]
+
+source_file="res://src/rays/spread.glsl"
+dest_files=["res://.godot/imported/spread.glsl-5e64df49686e7894f7d5b39a5c0ec537.res"]
+
+[params]
+

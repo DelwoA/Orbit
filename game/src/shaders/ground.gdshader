@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 
 uniform sampler2D height_tex : filter_nearest, repeat_disable;
 uniform sampler2D ctrl_tex : filter_linear_mipmap, repeat_disable;
@@ -80,11 +81,11 @@ void fragment() {
 	vec3 sum_color = vec3(0.0); vec4 sum_nra = vec4(0.0); float sum_w = 0.0;
 	float swap = mid.g;
 	// Roads: new and old asphalt in long stretches, sand gathering along the edges.
-	float old = smoothstep(0.42, 0.62, wide.g + (mid.b - 0.5) * 0.5);
+	float old = smoothstep(0.47, 0.53, texture(noise_tex, world.xz / 1500.0 + 0.13).g + (mid.b - 0.5) * 0.03);
 	float sand = on_road * (1.0 - gravel) * smoothstep(0.75, 0.0, road + (fine.r - 0.5) * 0.7) * smoothstep(0.25, 0.8, mid.g) * 0.75;
 	float tar = on_road * (1.0 - gravel) * (1.0 - concrete) * (1.0 - sand);
-	add(sum_color, sum_nra, sum_w, ASPHALT, 4.6, tar * (1.0 - old), swap, vec4(0.80, 0.80, 0.82, 0.0));
-	add(sum_color, sum_nra, sum_w, ASPHALT_OLD, 4.2, tar * old, swap, vec4(0.92, 0.90, 0.88, 0.0));
+	add(sum_color, sum_nra, sum_w, ASPHALT, 4.6, tar * (1.0 - old), swap, vec4(0.80, 0.80, 0.82, 0.3));
+	add(sum_color, sum_nra, sum_w, ASPHALT_OLD, 4.2, tar * old, swap, vec4(0.72, 0.72, 0.73, 0.5));
 	add(sum_color, sum_nra, sum_w, CONCRETE, 3.4, on_road * concrete * (1.0 - sand), swap, vec4(0.92, 0.90, 0.86, 0.0));
 	add(sum_color, sum_nra, sum_w, LATERITE, 2.6, on_road * gravel, swap, vec4(1.12, 0.98, 0.84, 0.50));
 	// House yards: swept concrete, interlock pavers or packed earth, one kind per plot sized area.
@@ -92,7 +93,7 @@ void fragment() {
 	float pav = step(0.72, plot); float earth = step(plot, 0.24);
 	add(sum_color, sum_nra, sum_w, DIRTY, 3.6, on_yard * (1.0 - pav) * (1.0 - earth), swap, vec4(0.95, 0.92, 0.88, 0.0));
 	add(sum_color, sum_nra, sum_w, PAVERS, 2.2, on_yard * pav, 0.0, vec4(0.95, 0.88, 0.84, 0.0));
-	add(sum_color, sum_nra, sum_w, LATERITE, 3.1, on_yard * earth, swap, vec4(1.15, 0.95, 0.78, 0.55));
+	add(sum_color, sum_nra, sum_w, LATERITE, 3.1, on_yard * earth, swap, vec4(1.06, 0.96, 0.84, 0.80));
 	// Open ground: grass, worn to red soil beside roads, leaf litter under trees, mud in the paddies.
 	float verge = smoothstep(-1.9, -0.2, road + (mid.r - 0.5) * 2.4) * (1.0 - soil.g);
 	float dirt = clamp(max(verge * 0.9, soil.b * 0.9) + (mid.g - 0.62) * 0.9, 0.0, 1.0);
@@ -101,14 +102,14 @@ void fragment() {
 	float paddy = smoothstep(0.35, 0.65, soil.g);
 	vec3 green = mix(vec3(0.60, 0.84, 0.28), vec3(0.42, 0.68, 0.22), wide.r) * mix(0.85, 1.15, mid.b);
 	float open = bare * (1.0 - dirt);
-	add(sum_color, sum_nra, sum_w, LATERITE, 2.4, bare * dirt * (1.0 - shade_ * 0.6), swap, vec4(1.08, 0.90, 0.70, 0.58));
+	add(sum_color, sum_nra, sum_w, LATERITE, 2.4, bare * dirt * (1.0 - shade_ * 0.6), swap, vec4(1.04, 0.92, 0.74, 0.70));
 	add(sum_color, sum_nra, sum_w, GRASS, 2.3, open * (1.0 - shade_) * (1.0 - paddy) * (1.0 - smoothstep(0.45, 0.7, mid.r)), swap, vec4(green, 0.72));
 	add(sum_color, sum_nra, sum_w, LEAFY, 2.7, open * (1.0 - shade_ * 0.6) * (1.0 - paddy) * smoothstep(0.45, 0.7, mid.r), swap, vec4(green, 0.60));
 	add(sum_color, sum_nra, sum_w, MUD_LEAVES, 2.4, bare * shade_ * (1.0 - fine.b * 0.4), swap, vec4(0.72, 0.78, 0.52, 0.4));
 	add(sum_color, sum_nra, sum_w, LITTER, 2.1, bare * shade_ * fine.b * 0.4, swap, vec4(0.85, 0.82, 0.70, 0.2));
 	add(sum_color, sum_nra, sum_w, MUD, 3.2, open * paddy * 0.45, swap, vec4(0.62, 0.62, 0.50, 0.3));
 	add(sum_color, sum_nra, sum_w, GRASS, 1.7, open * paddy * 0.55, swap, vec4(0.72, 1.35, 0.26, 0.85));
-	add(sum_color, sum_nra, sum_w, LATERITE, 2.0, sand, swap, vec4(1.12, 0.98, 0.82, 0.6));
+	add(sum_color, sum_nra, sum_w, LATERITE, 2.0, sand, swap, vec4(1.02, 0.96, 0.86, 0.85));
 
 	vec3 color = sum_color / max(sum_w, 0.001);
 	vec4 nra = sum_nra / max(sum_w, 0.001);
@@ -137,4 +138,5 @@ void fragment() {
 	BINORMAL = normalize((VIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz);
 	float depth = mix(1.0, 0.25, smoothstep(15.0, 120.0, far)) * (1.0 - pool);
 	NORMAL_MAP = unpack_normal(vec2(nra.x, nra.y), depth * 1.15);
+	TRACED_LIGHT
 }

@@ -185,3 +185,49 @@ def traffic_graph(roads, ground):
                                   name=r.name, elevated=r.elevated))
             start = k
     return np.array(nodes), edges
+
+
+SEEN_LIGHTS = [(-2350.0, -583.0)]          # the junction in the middle of Piliyandala: on the street photos, not yet on the map
+JUNCTION = 17.0                            # metres from the middle of a junction within which its crossing lanes lie
+
+
+def traffic_lights(edges, points):
+    """Lights at junctions. `points` are the mapped lights (x, z).
+
+    Returns for every edge (phase forwards, stop line forwards, phase backwards, stop line backwards), where the phase is 0 without a
+    light and 1 + turn + 2 * junction otherwise and the stop line is in metres before the end, and one row for every light:
+    (x, y, z, direction of travel, width of the road, turn, seconds the junction is ahead).
+    """
+    middles = []
+    for p in [np.array(q) for q in SEEN_LIGHTS] + [np.asarray(q, float) for q in points]:
+        near = [m for m in middles if np.hypot(*(np.mean(m, 0) - p)) < 40]
+        near[0].append(p) if near else middles.append([p])
+    per_edge, rows, count = np.zeros((len(edges), 4), np.float32), [], 0
+    for m in middles:
+        c = np.mean(m, 0)
+        arrive = []
+        for k, e in enumerate(edges):
+            if e["elevated"] or e["rank"] < 2:
+                continue
+            for back in (False, True):
+                if back and e["oneway"]:
+                    continue
+                p = e["pts"][::-1] if back else e["pts"]
+                far = np.hypot(p[:, 0] - c[0], p[:, 2] - c[1])
+                if far[-1] > JUNCTION or far[0] <= JUNCTION:
+                    continue
+                last = int(np.nonzero(far > JUNCTION)[0][-1])             # the last point outside; the line is where the way enters the junction
+                u = (far[last] - JUNCTION) / max(far[last] - far[last + 1], 1e-6)
+                at = p[last] + (p[last + 1] - p[last]) * u
+                rest = np.vstack([at, p[last + 1:]])
+                d = p[last + 1] - p[last]
+                arrive.append((k, back, at, np.arctan2(d[2], d[0]), float(np.hypot(*np.diff(rest[:, [0, 2]], axis=0).T).sum()), e["width"]))
+        if len(arrive) < 3:                                              # lights for people on foot in the middle of a road
+            continue
+        main = arrive[int(np.argmax([a[5] for a in arrive]))][3]
+        for k, back, at, angle, left, width in arrive:
+            turn = 0 if abs(np.cos(angle - main)) > 0.7 else 1
+            per_edge[k, 2 * back:2 * back + 2] = 1 + turn + 2 * count, left
+            rows.append((*at, angle, width, turn, count * 17.0 % 60.0))
+        count += 1
+    return per_edge, np.array(rows, np.float32).reshape(-1, 7)

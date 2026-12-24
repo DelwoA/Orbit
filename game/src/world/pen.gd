@@ -37,6 +37,15 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, u0: f
 	col.append(color); col.append(color); col.append(color); col.append(color)
 
 
+## Any flat face standing up along x and y, textured by its own coordinates.
+func quad4(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, code: Vector2, color: Color) -> void:
+	v.append(a); v.append(b); v.append(c); v.append(d)
+	n.append(normal); n.append(normal); n.append(normal); n.append(normal)
+	uv.append(Vector2(a.x, a.y)); uv.append(Vector2(b.x, b.y)); uv.append(Vector2(c.x, c.y)); uv.append(Vector2(d.x, d.y))
+	uv2.append(code); uv2.append(code); uv2.append(code); uv2.append(code)
+	col.append(color); col.append(color); col.append(color); col.append(color)
+
+
 ## A face looking along +z.
 func front(x0: float, y0: float, x1: float, y1: float, z: float, code: Vector2, color: Color) -> void:
 	quad(Vector3(x0, y0, z), Vector3(x1, y0, z), Vector3(x1, y1, z), Vector3(x0, y1, z), Vector3(0, 0, 1), x0, y0, x1, y1, code, color)

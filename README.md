@@ -9,14 +9,22 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 |---|---|
 | ![Driving down the Colombo-Horana Road after sunset](docs/images/night-drive.jpg) | ![Sunset over Kesbewa Lake](docs/images/kesbewa-lake.jpg) |
 | ![Rain in Piliyandala](docs/images/rain.jpg) | ![On foot in Polgasowita](docs/images/polgasowita.jpg) |
-| ![A lane in Mavittara](docs/images/mavittara.jpg) | ![The map with fast travel](docs/images/map.jpg) |
+| ![A lane in Mavittara](docs/images/mavittara.jpg) | ![Shops with their real boards in Piliyandala](docs/images/shops.jpg) |
+| ![The map with fast travel](docs/images/map.jpg) | |
 
 ## What is in it
 
 - **The real map.** 10 by 6 km, with 4,777 roads, the buildings, lakes, paddy fields, hills and trees where they really are. They come from
   Overture Maps (December 2026), OpenStreetMap and satellite elevation and tree data.
-- **Real shops.** Shops and other places carry the names in the December 2026 map data. You can search almost 2,000 places on the map and go there.
-- **13 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Traffic keeps left, and drivers brake for you.
+- **Real boards.** Along the main roads, about 1,110 shop boards, banners and billboards hang where street photos from 2021 show them, in their own colours. A
+  third of them also have their real words. About 400 buildings have the colour, floors and front of the real ones. Everywhere else, shops carry the names in the
+  December 2026 map data. You can search almost 2,000 places on the map and go there.
+- **Traced light.** Light bounces between walls and streets, and glass, paint and wet roads reflect what is around them (every setting except Fast).
+- **Shops you can look into**, with 16 kinds of furnished rooms behind the glass, customers, and motorbikes and three-wheelers parked in front.
+- **12 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Somebody sits at the wheel of each one: you open the
+  door, pull them out and get in. Some of them come back at you. Traffic keeps left, stops at red lights and brakes for you.
+- **Fights.** Punches, kicks and a guard, with recorded movements. People fight back, run, or fall and get up again.
+- **Climbing.** Over garden walls, on to cars and roofs, and hand over hand up the side of a house.
 - **People, dogs and cows**, a bread van that plays its tune, day and night, rain and thunder. You can swim, and an engine that goes under water stops.
 
 ## Play
@@ -32,9 +40,13 @@ The first start prepares the graphics and can take a few minutes. After that it 
 | Key | On foot | In a vehicle |
 |---|---|---|
 | W A S D or arrows | Walk | Accelerate, brake, reverse, steer |
-| Shift | Run | |
-| Space | Jump | Handbrake |
-| F or E | Get in | Get out |
+| Shift | Sprint | |
+| Alt | Stroll | |
+| Space | Jump, or climb what is in front of you | Handbrake |
+| Left click | Punch | |
+| Q | Kick | |
+| Right click | Guard | |
+| F or E | Take the vehicle | Get out, or jump out while it moves |
 | H | | Horn |
 | R | | Put the vehicle back on its wheels |
 | C, mouse wheel | Camera | Camera |
@@ -73,18 +85,20 @@ The app is signed for local use only, not notarised by Apple.
 ```sh
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn              # everything
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # tests with "water" in the name
+godot --headless --fixed-fps 60 --path game res://tests/moves.tscn            # walking, fights, climbing and taking vehicles, in a few seconds
 ```
 
 ## What it does not do
 
 - You cannot go inside buildings, and there are no missions, police or money.
-- House and shop fronts are generated from each building's outline, size and use. They are not copies of the real fronts.
-- Signs are redrawn from the names in the map data, so they do not look like the real boards. A shop the map does not know gets a general sign, such as "Book Shop".
+- Away from the photographed main roads, house and shop fronts are generated from each building's outline, size and use.
+- Boards are drawn again from a description, so letters and pictures differ from the real ones. Two thirds could not be read, mostly because the photos were taken at dusk: these
+  have the right place, shape and colours, but general words such as "Book Shop". The photos are from 2021, so some shops have changed since.
 - A place that opened, closed or moved after December 2026, or that nobody mapped, is wrong or missing.
 
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The files in `game/world` are under the Open Database License 1.0, because they are made from OpenStreetMap
-and Overture Maps data. Models, textures and fonts keep their own licences, listed in
+and Overture Maps data. The boards in `game/world/signs` and the readings in `pipeline/street` come from KartaView photos and are under CC BY-SA 4.0. Models, textures and fonts keep their own licences, listed in
 [CREDITS.md](CREDITS.md), with the full texts in [LICENCES.txt](LICENCES.txt). Shop and vehicle names belong to their
 owners, who have no connection with this project.

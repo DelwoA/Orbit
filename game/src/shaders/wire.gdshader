@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 // NORMAL holds the direction of the wire, UV.x which edge, UV.y the real radius.
 varying float cover;
 
@@ -20,4 +21,5 @@ void fragment() {
 	if (dither(FRAGCOORD.xy) > cover * 1.6) { discard; }
 	ALBEDO = vec3(0.018);
 	ROUGHNESS = 0.6;
+	TRACED_LIGHT
 }

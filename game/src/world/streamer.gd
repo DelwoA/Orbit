@@ -204,6 +204,23 @@ func height_at(p: Vector3) -> float:
 
 
 ## Level of the water at this place, -INF where there is none.
+## Shop fronts in reach, each as [foot of the middle, direction it looks, width, space up to the road].
+func fronts_near(p: Vector3, reach: float) -> Array[Array]:
+	var out: Array[Array] = []
+	var lo := Land.chunk_of(p - Vector3(reach, 0, reach))
+	var hi := Land.chunk_of(p + Vector3(reach, 0, reach))
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			var c: Chunk = chunks.get(Vector2i(x, z))
+			if c == null or not c.near_ready:
+				continue
+			for i in range(0, c.fronts.size(), 7):
+				var at := Vector3(c.fronts[i], c.fronts[i + 1], c.fronts[i + 2])
+				if at.distance_squared_to(p) < reach * reach:
+					out.append([at, Vector3(c.fronts[i + 3], 0, c.fronts[i + 4]), c.fronts[i + 5], c.fronts[i + 6]])
+	return out
+
+
 func water_at(p: Vector3) -> float:
 	var chunk: Chunk = chunks.get(Land.chunk_of(p))
 	return chunk.water_height(p.x, p.z) if chunk and chunk.is_inside_tree() else -INF

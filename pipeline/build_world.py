@@ -14,8 +14,10 @@ from rasterio.transform import Affine
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
+import boards
 import buildings as bld
 import config
+import inside
 import landmarks
 import roads as rd
 import signs
@@ -95,10 +97,12 @@ def paint_roads(roads):
 
 def paint_yards(buildings, roads, places):
     """Paved ground: shop forecourts, aprons round houses and town pavements (0.5 m grid)."""
-    shapes = []
+    shapes, centre = [], []
     spots = cKDTree(np.array([[p["x"], p["z"]] for p in places]))
     for b in buildings:
         r = b["rects"][0]
+        if b["kind"] in (bld.SHOP, bld.SUPERMARKET, bld.OFFICE) and b["gap"] < 20 and len(spots.query_ball_point((b["x"], b["z"]), 130)) >= 9:
+            centre += [shapely.Polygon(bld.corners(q, b["angle"])) for q in b["rects"]]
         if b["kind"] in (bld.SHOP, bld.SUPERMARKET, bld.FUEL, bld.OFFICE) and b["gap"] < 26:
             c = np.array(bld.corners(r, b["angle"], 0.6))
             e = {0: (0, 1), 1: (1, 2), 2: (2, 3), 3: (3, 0)}[b["side"]]
@@ -114,6 +118,9 @@ def paint_yards(buildings, roads, places):
             for k in range(len(p) - 1):
                 if busy[k] and busy[k + 1]:
                     shapes.append(shapely.LineString(p[k:k + 2]).buffer(r.width / 2 + 2.0, cap_style="flat"))
+                    centre.append(shapely.LineString(p[k:k + 2]).buffer(r.width / 2))
+    # In a town nobody leaves grass between the shops and the road: close every gap narrower than 16 m.
+    shapes.append(shapely.union_all(centre).buffer(8, quad_segs=4).buffer(-7, quad_segs=4))
     tf = Affine(FINE, 0, tr.X0, 0, FINE, tr.Z0)
     return rasterize([(s, 1) for s in shapes if not s.is_empty], out_shape=(FZ, FX), transform=tf, dtype="uint8")
 
@@ -261,10 +268,16 @@ def main():
 
     def settle():
         found, shops, signbook = bld.load(roads, water), bld.load_places(), SignBook()
+        if not (config.WORK / "goods").exists():
+            log("data/work/goods is missing: boards that show goods get no picture (see docs/building.md)")
+        seen = boards.fix_buildings(roads, found)
+        standing, over_shops = boards.place(roads, found, signbook.real)
+        log(f"from photos: {seen} buildings, {over_shops} boards over shops, {len(standing)} other boards")
         bld.classify(found, shops, signbook.place, signbook.generic)
-        return found, shops, signbook
+        bld.other_fronts(found, roads)
+        return found, shops, signbook, standing
 
-    houses, places, book = stage("buildings", base + [tr, bld, signs], settle)
+    houses, places, book, standing = stage("buildings", base + [tr, bld, signs, boards, inside], settle, [boards.READINGS])
     tower = [float(v) for v in to_local(79.9229672, 6.8013784)]
     houses = [b for b in houses if math.hypot(b["x"] - tower[0], b["z"] - tower[1]) > 6]        # the clock tower is a landmark, not a house
     kinds = np.bincount([b["kind"] for b in houses], minlength=9)
@@ -272,7 +285,7 @@ def main():
     named = [p for b in houses for p in b["names"]]
     log(f"{len(named)} real businesses placed on buildings")
 
-    after_houses = base + [tr, bld, signs, street]
+    after_houses = base + [tr, bld, signs, boards, inside, street]
     walls, gates = stage("walls", after_houses, lambda: street.garden_walls(roads, houses, road_gap, wet_or_field))
     walls = np.column_stack([walls[:, 0], ground(walls[:, 0], walls[:, 1]), walls[:, 1], walls[:, 2],
                              ground(walls[:, 2], walls[:, 3]), walls[:, 3], walls[:, 4:]])
@@ -306,9 +319,51 @@ def main():
     at = np.cumsum([0] + [len(v) for v, _ in paint])
     lines = split_mesh(np.vstack([v for v, _ in paint]), np.concatenate([i + a for (_, i), a in zip(paint, at)]))
     decks, bodies = split_mesh(deck_v, deck_i), split_mesh(body_v, body_i)
-    trees_c, walls_c, gates_c, poles_c, wires_c, stops_c = map(by_chunk, (trees, walls, gates, poles, wires, stops))
+    hung = cKDTree(poles[:, [0, 2]])
+
+    def off_the_road(x, z, facing, wide):
+        """The nearest place where a board of this width stands on open ground beside the road, or None when there is none within 14 m."""
+        side = np.array([math.cos(facing), math.sin(facing)]) * wide / 2
+        turn = np.radians(np.arange(0, 360, 15))
+        for far in np.arange(0, 14, 0.5):
+            x_, z_ = x + np.cos(turn) * far, z + np.sin(turn) * far
+            ends = [(x_ + side[0] * k, z_ + side[1] * k) for k in (-1, 0, 1)]
+            good = np.all([(road_gap(a, b) > 0.5) & (occupied[((b - tr.Z0)).astype(int).clip(0, occupied.shape[0] - 1),
+                                                              ((a - tr.X0)).astype(int).clip(0, occupied.shape[1] - 1)] == 0) for a, b in ends], axis=0)
+            if good.any():
+                k = int(np.argmax(good))
+                return x_[k], z_[k]
+        return None
+
+    rows = []
+    for x, z, *rest in standing:                            # small boards beside the road hang on the power poles
+        far, k = hung.query((x, z))
+        if rest[-2] == boards.POLE and far < 9:
+            x, z = poles[k, 0] + math.sin(rest[1]) * 0.24, poles[k, 2] - math.cos(rest[1]) * 0.24
+            rest[-2] = boards.ON_WALL
+        elif rest[-2] in (boards.POSTS, boards.POLE, boards.STANDEE, boards.TOTEM):
+            spot = off_the_road(x, z, rest[1], rest[2])
+            if spot is None:
+                continue
+            x, z = spot
+        rows.append((x, float(ground(x, z)), z, *rest))
+    standing = rows
+    trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]     # no trunk through a board
+    trees_c, walls_c, gates_c, poles_c, wires_c, stops_c, boards_c = map(by_chunk, (trees, walls, gates, poles, wires, stops, standing))
     marks_c = by_chunk(marks, 1, 3)
+    nodes, edges = rd.traffic_graph(roads, ground)
+    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
+    lights_c = by_chunk(light_rows)
+    log(f"{len(light_rows)} traffic lights")
     log("meshes split")
+
+    def look(b):
+        """The colour a building has on the photos plus one, and how its front looks; zero where nobody took a photo."""
+        seen = b.get("seen")
+        if not seen:
+            return 0, 0
+        paint = int(seen["wall"][1:], 16) + 1 if isinstance(seen["wall"], str) and len(seen["wall"]) == 7 else 0
+        return paint, boards.FRONTS.index(seen["front"]) + 1 if seen["front"] in boards.FRONTS else 0
 
     b_rows, rect_rows, sign_rows = {}, {}, {}
     for b in houses:
@@ -317,7 +372,7 @@ def main():
         c = np.array([q for r in b["rects"] for q in bld.corners(r, b["angle"])])
         y = ground(c[:, 0], c[:, 1])
         rows.append((b["x"], y.max(), b["z"], b["angle"], b["kind"], b["roof"], b["floors"], b["side"], min(b["gap"], 60),
-                     b["seed"] % 65521, len(rects), len(b["rects"]), len(sg), len(b["signs"]), y.max() - y.min(), b["rank"]))
+                     b["seed"] % 65521, len(rects), len(b["rects"]), len(sg), len(b["signs"]), y.max() - y.min(), b["rank"], *look(b), b["fronts"]))
         rects += b["rects"]
         sg += b["signs"]
 
@@ -351,7 +406,7 @@ def main():
             arrays["rects"] = np.array(rect_rows[key], np.float32)
             arrays["signs"] = np.array(sign_rows[key], np.int32)
         for name, table in (("trees", trees_c), ("walls", walls_c), ("gates", gates_c), ("poles", poles_c),
-                            ("wires", wires_c), ("stops", stops_c), ("marks", marks_c)):
+                            ("wires", wires_c), ("stops", stops_c), ("marks", marks_c), ("boards", boards_c), ("lights", lights_c)):
             if key in table:
                 arrays[name] = table[key]
         for name, table in (("line", lines), ("deck", decks), ("body", bodies)):
@@ -366,7 +421,6 @@ def main():
         total = sum(pool.map(write_chunk, every))
     log(f"chunks {total / 1e6:.0f} MB")
 
-    nodes, edges = rd.traffic_graph(roads, ground)
     starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
     names = sorted({e["name"] for e in edges})
     where = {n: k for k, n in enumerate(names)}
@@ -374,7 +428,7 @@ def main():
         nodes=nodes.astype(np.float32), pts=np.vstack([e["pts"] for e in edges]).astype(np.float32),
         edges=np.array([[e["a"], e["b"], starts[k], len(e["pts"]), e["rank"], e["oneway"], where[e["name"]], e["elevated"]]
                         for k, e in enumerate(edges)], np.int32),
-        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32)))
+        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32), lights=lights))
     small = height[::4, ::4]
     write_arrays(OUT / "far.bin", dict(height=small.astype(np.float32), canopy=ndi.uniform_filter(chm, 17)[8::16, 8::16],
                                        water=np.where(np.isfinite(level), level, -999)[::4, ::4].astype(np.float32)))

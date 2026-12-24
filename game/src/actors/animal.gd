@@ -23,6 +23,7 @@ static func make(kind: String) -> Animal:
 	a._cow = kind.begins_with("cow")
 	var model: Node3D = (load("res://assets/animals/%s.glb" % kind) as PackedScene).instantiate()
 	a.add_child(model)
+	Rays.connect_materials(model)
 	a._skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	for i in a._skeleton.get_bone_count():
 		var n := a._skeleton.get_bone_name(i)

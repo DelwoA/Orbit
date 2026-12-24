@@ -1,13 +1,18 @@
 class_name Street
-## Garden walls, gates, power poles, wires and bus stops of one chunk.
+## Garden walls, gates, power poles, wires, traffic lights and bus stops of one chunk.
 
-enum Wall { NONE, PLASTER, BLOCK, GRILLE, HEDGE }
+enum Wall { NONE, PLASTER, BLOCK, GRILLE, HEDGE, SHEET, WIRE }        # the same order as in pipeline/street.py
 
 const SMOOTH := Vector2(1, 1)
 const CONCRETE := Vector2(5, 0)
+const WALLS := [Color(0.82, 0.81, 0.78), Color(0.80, 0.74, 0.60), Color(0.36, 0.25, 0.18), Color(0.13, 0.24, 0.17), Color(0.74, 0.70, 0.63)]      # garden walls on the photos
+
+enum Stands { ON_WALL, HANGING, POSTS, POLE, STANDEE, TOTEM }     # the same order as in pipeline/boards.py
 
 var solid: Pen
 var wires: Pen
+var signs: Pen
+var lenses := Pen.new()                                          # the lenses of traffic lights
 var hard: PackedVector3Array
 var hedges := PackedFloat32Array()                               # multimesh rows, one per metre of hedge
 var lamps := PackedVector3Array()
@@ -34,9 +39,18 @@ func wall(w: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		var steps := maxi(1, roundi(length))
 		for i in steps:
 			var p := a.lerp(b, (i + 0.5) / steps)
-			var x := dir * (length / steps) * 1.15
-			hedges.append_array(PackedFloat32Array([x.x, 0, side.x * 0.9, p.x, 0, h * 0.62, 0, p.y - 0.1, x.z, 0, side.z * 0.9, p.z,
-				0.72 + 0.2 * _rng.randf(), 1.05, 0.55, fmod(p.x * 0.37 + p.z * 0.73, 1.0)]))
+			var chance := fposmod(sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453, 1.0)
+			var turned := 1.0 if chance < 0.5 else -1.0           # every other metre stands the other way round, which hides that all are the same
+			var x := dir * (length / steps) * 1.15 * turned
+			var z := side * (0.85 + 0.2 * chance) * turned
+			hedges.append_array(PackedFloat32Array([x.x, 0, z.x, p.x, 0, h * (0.58 + 0.08 * chance), 0, p.y - 0.1, x.z, 0, z.z, p.z,
+				0.50 + 0.14 * chance, 0.80 + 0.1 * chance, 0.42, chance]))
+	elif style == Wall.SHEET:
+		h += 0.25
+		_sheets(a, b, dir, side, h, length)
+	elif style == Wall.WIRE:
+		h = 1.25
+		_barbed(a, b, dir, side, length)
 	else:
 		var code := Vector2(Buildings.PLASTER, 0.92)
 		var c := Color(0.86, 0.84, 0.78)
@@ -47,8 +61,8 @@ func wall(w: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		elif pick < 0.35:
 			code = Vector2(Buildings.MOSSY, 0.3)
 			c = Color(0.92, 0.90, 0.86)
-		elif pick < 0.7:
-			c = Buildings.PLASTERS[_rng.randi() % Buildings.PLASTERS.size()]
+		elif pick < 0.8:
+			c = WALLS[_rng.randi() % WALLS.size()]
 		c.a = _rng.randf_range(0.45, 1.0)
 		var top := h if style != Wall.GRILLE else minf(h, 0.85)
 		var t := 0.075
@@ -67,9 +81,65 @@ func wall(w: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		solid.quad(b - lip + up, a - lip + up, a - lip + up + cap, b - lip + up + cap, -side, -u1, 0, -u0, 0.07, CONCRETE, cc)
 		if style == Wall.GRILLE:
 			_grille(a + up, b + up, dir, side, h - top, length)
-	var lift := Vector3(0, h, 0)
-	var under := Vector3(0, -0.5, 0)
-	hard.append_array(PackedVector3Array([a + under, b + under, b + lift, a + under, b + lift, a + lift]))
+	if style == Wall.HEDGE:                                       # nobody can stand on leaves
+		var lift := Vector3(0, h, 0)
+		var under := Vector3(0, -0.5, 0)
+		hard.append_array(PackedVector3Array([a + under, b + under, b + lift, a + under, b + lift, a + lift]))
+	else:
+		_barrier(a, b, -0.5, h + (0.07 if style == Wall.PLASTER or style == Wall.BLOCK else 0.0), 0.075)
+
+
+## Something upright to bump into and to climb over: two sides and a top to hold on to, `half` as thick to each side.
+func _barrier(a: Vector3, b: Vector3, low: float, high: float, half: float) -> void:
+	var side := Vector3(a.z - b.z, 0, b.x - a.x).normalized() * half
+	var lo := Vector3(0, low, 0)
+	var hi := Vector3(0, high, 0)
+	for s: Vector3 in [side, -side]:
+		hard.append_array(PackedVector3Array([a + s + lo, b + s + lo, b + s + hi, a + s + lo, b + s + hi, a + s + hi]))
+	hard.append_array(PackedVector3Array([a + side + hi, b + side + hi, b - side + hi, a + side + hi, b - side + hi, a - side + hi]))
+
+
+## A fence of galvanised sheets nailed to posts. Every sheet weathers in its own way and none ends at quite the same height.
+func _sheets(a: Vector3, b: Vector3, dir: Vector3, side: Vector3, h: float, length: float) -> void:
+	var count := maxi(1, roundi(length / 0.8))
+	var worn := _rng.randf() < 0.35
+	for i in count:
+		var p := a.lerp(b, float(i) / count)
+		var q := a.lerp(b, float(i + 1) / count + 0.02 / length)
+		var chance := fposmod(sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453, 1.0)      # the same for both sides and every time
+		var code := Vector2(Buildings.IRON_WORN if worn != (chance > 0.88) else Buildings.IRON, 0.0)
+		var c := Color(0.92, 0.92, 0.90, 0.3 + 0.5 * chance).darkened(0.22 * chance)
+		var s := side * (0.012 + 0.008 * (i % 2))
+		var low := Vector3(0, -0.2, 0)
+		var up := Vector3(0, h - 0.09 * chance, 0)
+		var u := a.dot(dir) + length * i / count
+		solid.quad(p + s + low, q + s + low, q + s + up, p + s + up, side, u, -0.2, u + length / count, up.y, code, c)
+		solid.quad(q - s + low, p - s + low, p - s + up, q - s + up, -side, -u - length / count, -0.2, -u, up.y, code, c)
+	_post(a - side * 0.06, dir, side, 0.045, h - 0.1, Color(0.42, 0.33, 0.24, 0.5))
+
+
+## Barbed wire on concrete posts, painted green at the foot and white at the top.
+func _barbed(a: Vector3, b: Vector3, dir: Vector3, side: Vector3, length: float) -> void:
+	for i in maxi(1, roundi(length / 2.4)):
+		var p := a.lerp(b, i * 2.4 / maxf(length, 2.4))
+		_post(p, dir, side, 0.05, 1.25, Color(0.80, 0.80, 0.77, 0.7))
+		_post(p, dir, side, 0.054, 0.55, Color(0.10, 0.27, 0.17, 0.6))
+	for i in 5:
+		var up := Vector3(0, 0.2 + 0.24 * i, 0) + side * 0.05
+		_hang(a + up, b + up, 0.012, 0.004, 1)
+
+
+## An upright square post in the open air, `half` as thick to each side.
+func _post(foot: Vector3, dir: Vector3, side: Vector3, half: float, h: float, c: Color) -> void:
+	var low := Vector3(0, -0.4, 0)
+	var up := Vector3(0, h, 0)
+	for k in 4:
+		var n: Vector3 = [side, dir, -side, -dir][k]
+		var t := Vector3.UP.cross(n) * half
+		var m := foot + n * half
+		solid.quad(m - t + low, m + t + low, m + t + up, m - t + up, n, 0, -0.4, half * 2.0, h, Vector2(Buildings.GREY, 0.8), c)
+	solid.quad(foot + (side - dir) * half + up, foot + (side + dir) * half + up, foot + (dir - side) * half + up, foot + (-side - dir) * half + up, Vector3.UP,
+			0, 0, half * 2.0, half * 2.0, Vector2(Buildings.GREY, 0.8), c)
 
 
 func _grille(a: Vector3, b: Vector3, dir: Vector3, side: Vector3, h: float, length: float) -> void:
@@ -113,10 +183,7 @@ func gate(g: PackedFloat32Array, at: int, origin: Vector3) -> void:
 					_s.box(x0 + i * 0.14, 0.08, -0.01, x0 + i * 0.14 + 0.022, h - 0.1, 0.01, SMOOTH, c, false, false, true)
 			for y: float in [0.08, h * 0.5, h - 0.15]:
 				_s.box(x0, y, -0.03, x1, y + 0.06, 0.03, SMOOTH, c, true, true, true)
-		var p0 := place * Vector3(-w * 0.5, -0.4, 0)
-		var p1 := place * Vector3(w * 0.5, -0.4, 0)
-		var up := Vector3(0, h + 0.3, 0)
-		hard.append_array(PackedVector3Array([p0, p1, p1 + up, p0, p1 + up, p0 + up]))
+		_barrier(place * Vector3(-w * 0.5, 0, 0), place * Vector3(w * 0.5, 0, 0), -0.4, h - 0.1, 0.05)
 	solid.add(_s, place)
 
 
@@ -135,7 +202,15 @@ func pole(p: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		_s.quad(q * Vector3(-a, -0.5, a), q * Vector3(a, -0.5, a), q * Vector3(b, h, b), q * Vector3(-b, h, b), q * Vector3(0, 0, 1), 0, -0.5, 0.3, h, CONCRETE, c)
 	_s.box(-0.09, h, -0.09, 0.09, h + 0.01, 0.09, CONCRETE, c, true, false)
 	var steel := Color(0.42, 0.42, 0.42, 0.5)
+	_rng.seed = int(absf(p[at]) * 10.0) * 31 + int(absf(p[at + 2]) * 10.0)
 	if h > 8.5:
+		if _rng.randf() < 0.75:                                   # black and white bands on the foot, so that drivers see it at night
+			for band in 4:
+				var y0 := 0.12 + 0.30 * band
+				var out := lerpf(a, b, y0 / h) + 0.004
+				_s.box(-out, y0, -out, out, y0 + 0.30, out, Vector2(Buildings.PLASTER, 0.9), Color(0.05, 0.05, 0.05, 0.6) if band % 2 == 0 else Color(0.82, 0.81, 0.77, 0.9), false, false, true)
+		if _rng.randf() < 0.10:
+			_transformer(h)
 		_s.box(-0.85, h - 0.35, 0.09, 0.85, h - 0.26, 0.17, SMOOTH, steel, true, true, true)
 		for x: float in [-0.75, 0.0, 0.75]:
 			_s.tube(Vector3(x, h - 0.26, 0.13), 0.05, 0.03, 0.17, 5, SMOOTH, Color(0.38, 0.20, 0.13, 0.1), true)
@@ -152,6 +227,24 @@ func pole(p: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		_s.box(x0 + 0.05, y - 0.02, -0.08, x1 - 0.05, y - 0.01, 0.08, SMOOTH, Color(1, 1, 0.95, 0), false, true, true)
 		lamps.append(place * Vector3(out + 0.28 * s, y - 0.05, 0))
 	solid.add(_s, place)
+
+
+## The transformer that feeds a few streets: a tank with cooling fins on a bracket, insulators on its lid and fuses above.
+func _transformer(h: float) -> void:
+	var y := h - 3.6
+	var paint := Color(0.42, 0.46, 0.44, 0.8)
+	var steel := Color(0.34, 0.34, 0.34, 0.7)
+	_s.box(-0.62, y - 0.12, 0.10, 0.62, y, 1.02, SMOOTH, steel, true, true, true)
+	_s.box(-0.42, y, 0.22, 0.42, y + 0.95, 0.86, Vector2(Buildings.PLASTER, 1.0), paint, true, true, true)
+	for i in 7:
+		var x := -0.36 + i * 0.12
+		_s.box(x - 0.012, y + 0.10, 0.86, x + 0.012, y + 0.82, 0.98, SMOOTH, paint, true, true, true)
+	for x: float in [-0.25, 0.0, 0.25]:
+		_s.tube(Vector3(x, y + 0.95, 0.54), 0.05, 0.03, 0.30, 6, SMOOTH, Color(0.36, 0.17, 0.10, 0.1), true)
+	_s.box(-0.80, h - 1.9, 0.10, 0.80, h - 1.8, 0.18, SMOOTH, steel, true, true, true)
+	for x: float in [-0.6, 0.0, 0.6]:
+		_s.tube(Vector3(x, h - 1.8, 0.14), 0.035, 0.035, 0.34, 5, SMOOTH, Color(0.75, 0.73, 0.68, 0.2), true)
+	_s.box(-0.17, 1.4, 0.13, 0.17, 1.95, 0.36, SMOOTH, Color(0.50, 0.52, 0.50, 0.7), true, true, true)      # the box with the switch
 
 
 ## Four stacked street wires plus a thick phone cable, or a single drop to a house.
@@ -185,6 +278,91 @@ func _hang(a: Vector3, b: Vector3, sag: float, r: float, parts: int) -> void:
 			wires.col.append(Color.WHITE)
 		wires.uv.append(Vector2(-1, r)); wires.uv.append(Vector2(-1, r)); wires.uv.append(Vector2(1, r)); wires.uv.append(Vector2(1, r))
 		last = p
+
+
+## A board beside the road or on a wall, where it stands in the real street. Ten numbers: the place, the height of the lower edge over
+## the ground, the compass direction it faces, width, height, its picture, how it stands, and the side of the wall for one on a bracket.
+func board(p: PackedFloat32Array, at: int, origin: Vector3) -> void:
+	var front := Vector3(sin(p[at + 4]), 0, -cos(p[at + 4]))
+	var place := Transform3D(Basis(Vector3.UP.cross(front), Vector3.UP, front), Vector3(p[at], p[at + 1], p[at + 2]) - origin)
+	var low := p[at + 3]
+	var w := p[at + 5] * 0.5
+	var h := p[at + 6]
+	var id := int(p[at + 7])
+	var steel := Color(0.36, 0.36, 0.36, 0.6)
+	var edge := Color(0.62, 0.62, 0.60, 0.4)
+	var face := Pen.new()
+	_s.clear()
+	var deep := 0.03
+	var both := false
+	match int(p[at + 8]) as Stands:
+		Stands.HANGING:
+			deep = 0.07
+			both = true
+			var wall := p[at + 9]
+			for y: float in [low + h * 0.18, low + h * 0.82]:
+				_s.box(minf(wall * w, wall * (w + 0.3)), y - 0.02, -0.02, maxf(wall * w, wall * (w + 0.3)), y + 0.02, 0.02, SMOOTH, steel, true, true, true)
+		Stands.POSTS:
+			deep = 0.05
+			var posts_ := 2 if w < 2.4 else 3
+			var r := 0.045 if h < 2.0 else 0.08
+			for i in posts_:
+				var x := lerpf(-w * 0.8, w * 0.8, float(i) / (posts_ - 1))
+				_s.box(x - r, -0.5, -deep - r * 2.0, x + r, low + h * 0.95, -deep, SMOOTH, steel, true, false, true)
+			for y: float in [low + h * 0.15, low + h * 0.85]:
+				_s.box(-w, y - 0.03, -deep - 0.05, w, y + 0.03, -deep, SMOOTH, steel, true, true, true)
+		Stands.POLE:
+			_s.box(-0.03, -0.4, -0.09, 0.03, low + h * 0.9, -deep, SMOOTH, steel, true, false, true)
+		Stands.STANDEE:
+			for x: float in [-w + 0.02, w - 0.02]:
+				_s.box(x - 0.015, 0, -0.03, x + 0.015, low + h, 0.0, SMOOTH, steel, true, false, true)
+				_s.slope(Vector3(x - 0.015, 0, -0.42), Vector3(x + 0.015, 0, -0.42), Vector3(x + 0.015, low + h * 0.9, -0.03), Vector3(x - 0.015, low + h * 0.9, -0.03), SMOOTH, steel)
+		Stands.TOTEM:
+			deep = 0.16
+			both = true
+			_s.box(-w * 0.75, -0.5, -0.12, w * 0.75, low, 0.12, CONCRETE, Color(0.8, 0.79, 0.76, 0.5), false, false, true)
+	_s.box(-w - 0.02, low - 0.02, -deep, w + 0.02, low + h + 0.02, deep, SMOOTH, edge, true, true, true)
+	Land.sign_face(face, id, Vector3(-w, low, deep + 0.005), Vector3(w * 2, 0, 0), Vector3(0, h, 0))
+	if both:
+		Land.sign_face(face, id, Vector3(w, low, -deep - 0.005), Vector3(-w * 2, 0, 0), Vector3(0, h, 0))
+	solid.add(_s, place)
+	signs.add(face, place)
+
+
+## A traffic light on the left at its stop line, with a second head on an arm over the lane. Seven numbers: the place, the direction of
+## travel, the width of the road, which turn it has and how many seconds the junction is ahead.
+func light(p: PackedFloat32Array, at: int, origin: Vector3) -> void:
+	var travel := Vector3(cos(p[at + 3]), 0, sin(p[at + 3]))
+	var right := Vector3(-travel.z, 0, travel.x)
+	var half := p[at + 4] * 0.5
+	var foot := Vector3(p[at], p[at + 1], p[at + 2]) - origin - right * (half + 0.7)
+	var place := Transform3D(Basis(right, Vector3.UP, -travel), foot)       # z towards the drivers who wait
+	posts.append(foot)
+	_s.clear()
+	var paint := Color(0.74, 0.75, 0.75, 0.4)
+	_s.tube(Vector3(0, -0.4, 0), 0.10, 0.07, 6.2, 8, SMOOTH, paint, true)
+	var out := minf(half + 0.4, 5.0)                             # the arm reaches over the lane, which is to the right of the pole
+	_s.box(0.0, 5.45, -0.05, out, 5.55, 0.05, SMOOTH, paint, true, true, true)
+	for z: float in [-0.02, 0.02]:
+		_s.quad4(Vector3(0, 5.0, z), Vector3(out * 0.35, 5.45, z), Vector3(out * 0.35, 5.50, z), Vector3(0, 5.08, z), Vector3(0, 0, signf(z)), SMOOTH, paint)
+	var tone := Color(0, p[at + 5], p[at + 6] / 60.0)
+	for head: Vector3 in [Vector3(0, 2.5, 0.16), Vector3(out - 0.3, 4.9, 0.12)]:
+		_s.box(head.x - 0.17, head.y, head.z - 0.09, head.x + 0.17, head.y + 1.0, head.z + 0.09, SMOOTH, Color(0.03, 0.03, 0.03, 0.2), true, true, true)
+		for i in 3:
+			var c := head + Vector3(0, 0.83 - 0.33 * i, 0.095)
+			var face := Pen.new()
+			face.quad(c + Vector3(-0.13, -0.13, 0), c + Vector3(0.13, -0.13, 0), c + Vector3(0.13, 0.13, 0), c + Vector3(-0.13, 0.13, 0), Vector3(0, 0, 1),
+					0, 0, 1, 1, Vector2.ZERO, Color(i * 0.5, tone.g, tone.b))
+			lenses.add(face, place)
+			for k in 5:                                           # the hood over the lens
+				var a := PI * k / 5.0
+				var b := PI * (k + 1) / 5.0
+				var q := c + Vector3(cos(a), sin(a), 0) * 0.15
+				var r := c + Vector3(cos(b), sin(b), 0) * 0.15
+				var deep := Vector3(0, 0, 0.16)
+				_s.slope(q, r, r + deep, q + deep, SMOOTH, Color(0.03, 0.03, 0.03, 0.2))
+				_s.slope(r, q, q + deep, r + deep, SMOOTH, Color(0.03, 0.03, 0.03, 0.2))
+	solid.add(_s, place)
 
 
 func stop(p: PackedFloat32Array, at: int, origin: Vector3) -> void:

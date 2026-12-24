@@ -18,6 +18,9 @@ var _models: Array[Resource] = []                                 # every vehicl
 
 func _ready() -> void:
 	Game.define_controls()
+	if _arguments().has("tour"):                                  # the developer may be working in another window
+		get_window().unfocusable = true
+		get_window().mouse_passthrough = true
 	add_child(stage)
 	add_child(menu)
 	await _frames(2)                                              # let the title appear before the heavy work
@@ -57,6 +60,8 @@ func _ready() -> void:
 	Game.sound = Sound.new()                                      # others may use it from here on, so not earlier
 	stage.add_child(Game.sound)
 	stage.add_child(StreetLamps.new())
+	Game.rays = Rays.new()
+	stage.add_child(Game.rays)
 	add_child(hud)
 	add_child(map)
 	hud.show_play(false)
@@ -67,6 +72,7 @@ func _ready() -> void:
 	menu.resumed.connect(_unlock)
 	menu.wants_map.connect(_open_map)
 	menu.started.connect(_begin)
+	player.passed_out.connect(_wake_in_hospital)
 	var args := _arguments()
 	if args.has("tour"):
 		add_child(Tour.new(self, args.tour, args.get("out", "user://")))
@@ -133,7 +139,7 @@ func _frames(n: int) -> void:
 func _begin() -> void:
 	hud.show_play(true)
 	_unlock()
-	hud.say("Press M for the map. Walk up to any vehicle and press F to take it.", 9.0)
+	hud.say("Press M for the map. Walk up to any vehicle and press F to take it.\nClick to punch, Q to kick, right click to guard, Space to jump and climb.", 11.0)
 
 
 func _unlock() -> void:
@@ -202,13 +208,27 @@ func _process(_dt: float) -> void:
 		streamer.focus = player.global_position
 
 
+## Knocked out: a moment to see it, then the nearest hospital.
+func _wake_in_hospital() -> void:
+	await get_tree().create_timer(2.6, false).timeout
+	var best := Vector3.INF
+	var title := ""
+	for p: Dictionary in Land.info.places:
+		var at := Vector3(p.x, 0, p.z)
+		if "Hospital" in p.name and not "Animal" in p.name and not "Veterinary" in p.name and at.distance_to(player.global_position) < best.distance_to(player.global_position):
+			best = at
+			title = p.name
+	player.fighter.health = 100.0
+	travel(best, title, NAN, "You were knocked out. The nurses have patched you up.")
+
+
 ## Fast travel. The vehicle comes along; the arrival point is the nearest road when one is close.
-func travel(where: Vector3, title: String, heading: float) -> void:
+func travel(where: Vector3, title: String, heading: float, note := "Travelling") -> void:
 	if travelling:
 		return
 	travelling = true
 	player.locked = true
-	await hud.cover(title, "Travelling")
+	await hud.cover(title, note)
 	var road := Roads.nearest(where, 120.0, true)
 	if not road.is_empty() and (player.car or is_nan(heading)):
 		where = road.point
@@ -219,12 +239,16 @@ func travel(where: Vector3, title: String, heading: float) -> void:
 	where.z = clampf(where.z, Land.ORIGIN.y + 20.0, Land.ORIGIN.y + Land.SIZE.y - 20.0)
 	if player.car:
 		player.car.freeze = true
+	player.break_off(player.global_position)
 	Game.traffic.clear()
 	Game.crowd.clear()
 	streamer.jump(where)
 	player.global_position = where + Vector3(0, 60, 0)
 	if not await wait_settled(12.0):
 		push_warning("The map around %s is still loading" % title)
+	if player.car == null:
+		await get_tree().physics_frame                            # the new walls exist for the physics from the next step on
+		where = player.beside_the_road(where)
 	player.put(where, 0.0 if is_nan(heading) else heading)
 	if player.car:
 		player.car.freeze = false

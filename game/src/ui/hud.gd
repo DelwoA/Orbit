@@ -31,6 +31,9 @@ var _place_at := {}                                                # 64 m square
 var _street_now := ""
 var _fading: Tween
 var _off_route := 0.0
+var _health := 100.0
+var _health_shown := 0.0                                           # how clearly the bar can be seen
+var _hurt := TextureRect.new()
 
 
 func _ready() -> void:
@@ -51,6 +54,21 @@ func _ready() -> void:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_draw_map_marks)
 	_map.add_child(_over)
+	var red := Gradient.new()                                     # the edges of the screen turn red after a blow
+	red.colors = PackedColorArray([Color(0.5, 0.0, 0.0, 0.0), Color(0.5, 0.0, 0.0, 0.0), Color(0.45, 0.01, 0.0, 0.75)])
+	red.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	var picture := GradientTexture2D.new()
+	picture.gradient = red
+	picture.fill = GradientTexture2D.FILL_RADIAL
+	picture.fill_from = Vector2(0.5, 0.5)
+	picture.fill_to = Vector2(1.0, 1.0)
+	_hurt.texture = picture
+	_hurt.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hurt.stretch_mode = TextureRect.STRETCH_SCALE
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.modulate.a = 0.0
+	_root.add_child(_hurt)
 
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation", -2)
@@ -191,10 +209,13 @@ func _process(dt: float) -> void:
 		_dash.queue_redraw()
 	_prompt.visible = not player.locked and (player.target != null or (player.car != null and fast < 1.5 and player._idle > 3.0))
 	if player.target:
-		_prompt_text.text = "Get into the %s" % String(player.target.spec.name).to_lower() if not player.target.spec.name in ["Micra", "Tucson", "Sportage", "C-HR", "Mazda 3", "Corolla DX", "Corolla KE80", "Tercel wagon", "Pulsar motorbike"] \
+		_prompt_text.text = "Get into the %s" % String(player.target.spec.name).to_lower() if not player.target.spec.name in ["Micra", "Tucson", "Sportage", "C-HR", "Mazda 3", "Corolla DX", "Corolla KE80", "Pulsar motorbike"] \
 				else "Take the %s" % player.target.spec.name
 	elif player.car:
 		_prompt_text.text = "Get out"
+	_health = lerpf(_health, player.fighter.health, 1.0 - exp(-8.0 * dt))
+	_health_shown = move_toward(_health_shown, 1.0 if player.fighter.health < 99.5 or player.fighter.alert > 0.0 else 0.0, dt * 2.0)
+	_hurt.modulate.a = maxf(player.hurt * 0.8, clampf(1.0 - _health / 35.0, 0.0, 0.7))
 	_notice_left -= dt
 	_notice.modulate.a = clampf(_notice_left, 0.0, 1.0)
 	_slow -= dt
@@ -299,6 +320,11 @@ func _draw_map_marks() -> void:
 		g = middle + (g - middle).limit_length(rim)
 		_over.draw_circle(g, 8.0, Style.INK, true, -1.0, true)
 		_over.draw_circle(g, 5.5, Style.PLATE, true, -1.0, true)
+	if _health_shown > 0.0:                                       # strength left, as a ring around the map from the bottom upwards on the left
+		var full := PI * 0.9
+		var low := PI * 0.55
+		_over.draw_arc(middle, RADIUS + 7.0, low, low + full, 48, Color(Style.INK, 0.65 * _health_shown), 9.0, true)
+		_over.draw_arc(middle, RADIUS + 7.0, low, low + full * clampf(_health / 100.0, 0.001, 1.0), 48, Color(Style.PAPER.lerp(Color(0.86, 0.12, 0.08), clampf(1.4 - _health / 50.0, 0.0, 1.0)), _health_shown), 5.0, true)
 	var north := middle + Vector2(0, -1).rotated(turn) * (RADIUS - 11.0)
 	_over.draw_circle(north, 11.0, Style.INK, true, -1.0, true)
 	_over.draw_string(Style.font(true, 700), north + Vector2(-5, 6), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Style.PAPER)

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "common.gdshaderinc"
+#include "rays.gdshaderinc"
 // One patch of tufts is reused everywhere: each tuft looks up the ground below it and hides on roads, yards and floors.
 
 uniform sampler2D height_tex : filter_nearest, repeat_disable;
@@ -59,4 +60,5 @@ void fragment() {
 	BACKLIGHT = shade_ * 0.9 * up_;
 	AO = mix(0.35, 1.0, up_);
 	AO_LIGHT_AFFECT = 0.4;
+	TRACED_LIGHT
 }

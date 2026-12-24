@@ -9,7 +9,7 @@ from buildings import FUEL, HOUSE, SCHOOL, SHOP, SUPERMARKET, TEMPLE, corners, u
 from config import RAW, to_local
 from roads import resample, smooth_line
 
-WALL_NONE, WALL_PLASTER, WALL_BLOCK, WALL_GRILLE, WALL_HEDGE = range(5)
+WALL_NONE, WALL_PLASTER, WALL_BLOCK, WALL_GRILLE, WALL_HEDGE, WALL_SHEET, WALL_WIRE = range(7)      # the same order as in game/src/world/street.gd
 
 
 def side_lines(roads, offset):
@@ -39,9 +39,9 @@ def garden_walls(roads, buildings, road_gap, wet_or_field):
             return WALL_NONE
         if b["kind"] in (TEMPLE, SCHOOL):
             return WALL_PLASTER
-        r = u01(b["seed"], 21)
-        return WALL_PLASTER if r < 0.42 else WALL_BLOCK if r < 0.6 else WALL_GRILLE if r < 0.76 else \
-            WALL_HEDGE if r < 0.88 else WALL_NONE
+        r = u01(b["seed"], 21)                 # about as often as on the street photos
+        return WALL_PLASTER if r < 0.40 else WALL_BLOCK if r < 0.57 else WALL_GRILLE if r < 0.68 else WALL_SHEET if r < 0.80 else \
+            WALL_WIRE if r < 0.88 else (WALL_HEDGE if b["rank"] < 4 else WALL_PLASTER) if r < 0.95 else WALL_NONE
 
     for road, side, p, t, s in side_lines(roads, 0.75):
         if road.rank == 0:
@@ -196,7 +196,7 @@ def markings(roads, ground):
             edge = r.width / 2 - (0.35 if deck is None else 1.4)
             for side in (-1, 1):
                 add_runs(out, p, t, s, y, solid, side * edge, 0.06)
-    for x, z in crossings():
+    for x, z in mapped("crossing"):
         road = min((r for r in roads if r.rank >= 3 and not r.elevated), key=lambda r: r.line.distance(shapely.Point(x, z)))
         if road.line.distance(shapely.Point(x, z)) > 6:
             continue
@@ -212,9 +212,10 @@ def markings(roads, ground):
     return out
 
 
-def crossings():
+def mapped(what):
+    """Places of one kind of thing on the road, from OpenStreetMap."""
     for e in json.load(open(RAW / "osm_poi.json"))["elements"]:
-        if e["tags"].get("highway") == "crossing" and "lat" in e:
+        if e["tags"].get("highway") == what and "lat" in e:
             x, z = to_local(e["lon"], e["lat"])
             yield float(x), float(z)
 

@@ -9,8 +9,8 @@ signal wants_map
 const PREPARED := "user://prepared"
 const SAVE := "user://options.cfg"
 # Name, most pixels across, share of them that is really drawn (the rest is filled in by MetalFX), shadow size, reflections, light bounce, volumetric haze
-const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true],
-	["High", 2560, 0.60, 4096, true, false, true], ["Ultra", 3456, 0.70, 8192, true, true, true]]
+const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true, true],
+	["High", 2560, 0.60, 4096, true, false, true, true], ["Ultra", 3456, 0.70, 8192, true, true, true, true]]
 
 var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "traffic": 1.0}
 var _title := Control.new()
@@ -145,7 +145,7 @@ func _make_pause() -> void:
 	_slide(rows, "Mouse speed", 0.2, 3.0, func() -> float: return options.mouse, func(v: float) -> void:
 		options.mouse = v
 		apply())
-	var help := Style.label("W A S D  move or drive      Shift  run\nSpace  jump or handbrake      F  get in or out\nC  camera      M  map      H  horn\nR  turn a rolled vehicle over      P  photo", 16, false, Style.FADED)
+	var help := Style.label("W A S D  move or drive      Shift  run      Alt  stroll\nSpace  jump, climb or handbrake      F  get in or out\nLeft click  punch      Q  kick      Right click  guard\nC  camera      M  map      H  horn\nR  turn a rolled vehicle over      P  photo", 16, false, Style.FADED)
 	rows.add_child(help)
 	rows.add_child(Style.button("Quit the game", func() -> void: get_tree().quit()))
 
@@ -227,9 +227,10 @@ func apply(stage: Stage = null) -> void:
 	_stage.scaling_3d_scale = q[2]
 	RenderingServer.directional_shadow_atlas_set_size(q[3], true)
 	var e := Game.atmosphere.environment
-	e.ssr_enabled = q[4]
-	e.ssil_enabled = q[5]
+	e.ssr_enabled = q[4] and not q[7]                             # traced light and reflections do the same work better
+	e.ssil_enabled = q[5] and not q[7]
 	e.volumetric_fog_enabled = q[6]
+	Game.rays.turn(q[7])
 	AudioServer.set_bus_volume_linear(0, options.volume)
 	Game.player.look_speed = 0.0025 * options.mouse
 	Game.traffic_amount = options.traffic

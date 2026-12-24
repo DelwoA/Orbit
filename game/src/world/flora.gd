@@ -66,13 +66,14 @@ static func _hedge(f: BinFile, material: Material) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var p := Pen.new()
-	for i in 34:
-		var at := Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.12, 1.45), rng.randf_range(-0.30, 0.30))
-		var n := Vector3(rng.randfn(0, 0.5), rng.randfn(0.2, 0.5), 1.0 if i % 2 == 0 else -1.0).normalized()
+	for i in 64:
+		var at := Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.02, 1.45), rng.randf_range(-0.32, 0.32))
+		var n := Vector3(rng.randfn(0, 0.8), rng.randfn(0.25, 0.6), 1.0 if i % 2 == 0 else -1.0).normalized()
 		if at.y > 1.25:
 			n = Vector3(rng.randfn(0, 0.4), 1, rng.randfn(0, 0.4)).normalized()
-		var x := n.cross(Vector3(0.3, 1, 0.1)).normalized() * 0.36
-		var y := n.cross(x).normalized() * 0.36
+		var size := rng.randf_range(0.20, 0.32)
+		var x := n.cross(Vector3(rng.randfn(0, 0.8), 1, 0.1)).normalized() * size
+		var y := n.cross(x).normalized() * size
 		var u := 0.5 * (rng.randi() % 2)
 		var t := 0.5 * (rng.randi() % 2)
 		var c := Color(0.35 + 0.65 * clampf(at.y / 1.4, 0, 1), 0.25 * at.y, rng.randf())
@@ -83,6 +84,27 @@ static func _hedge(f: BinFile, material: Material) -> ArrayMesh:
 	tool.generate_tangents()
 	tool.set_material(material)
 	return tool.commit()
+
+
+## The leaves of every tree as an egg: middle, half its size and colour. For the ray tracer.
+static func crowns(t: PackedFloat32Array, origin: Vector3) -> Array[Array]:
+	var out: Array[Array] = []
+	for at in range(0, t.size(), 6):
+		var species := int(t[at + 5])
+		var tall := t[at + 3]
+		if tall < 1.2:
+			continue
+		var foot := Vector3(t[at] - origin.x, t[at + 1], t[at + 2] - origin.z)
+		var size := Vector3(0.36, 0.30, 0.36) * tall              # broad crowns begin a third of the way up
+		var middle := 0.66
+		if species in [Species.COCONUT, Species.ARECA]:
+			size = Vector3(0.26, 0.13, 0.26) * tall
+			middle = 0.86
+		elif species in [Species.BANANA, Species.SHRUB_A, Species.SHRUB_B]:
+			size = Vector3(0.40, 0.42, 0.40) * tall
+			middle = 0.55
+		out.append([foot + Vector3(0, tall * middle, 0), size, Color(0.055, 0.095, 0.022)])
+	return out
 
 
 ## Splits the trees of a chunk into rows of 16 numbers per model and per 64 m cell.

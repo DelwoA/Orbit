@@ -1,6 +1,7 @@
 extends Node3D
 ## Runs the game without a window and checks that it behaves:
 ##   godot --headless --fixed-fps 60 --path game res://tests/run.tscn [-- <part of a test name>]
+## What people do (walking, fighting, climbing, getting into vehicles) is tested in moves.gd, without the map.
 ## Every function that starts with "test_" is a test. The exit code is the number of failed checks.
 
 const PILIYANDALA := Vector3(-2321, 0, -545)
@@ -64,6 +65,22 @@ func _go(p: Vector3) -> bool:
 	return Game.streamer.is_settled()
 
 
+## Wait until the player has got into or out of a vehicle.
+func _boarded() -> void:
+	var time := 0.0
+	while Game.player.boarding and time < 12.0:
+		await _steps(0.1)
+		time += 0.1
+	check(time < 12.0, "getting in or out never ends")
+
+
+func _out() -> void:
+	if Game.player.car:
+		Game.player.car.linear_velocity = Vector3.ZERO
+	Game.player.leave()
+	await _boarded()
+
+
 ## A road without other vehicles, with a car standing on it.
 func _car_on_road(kind: String, near: Vector3) -> Vehicle:
 	var road := Roads.nearest(near, 200.0, true)
@@ -124,12 +141,31 @@ func test_fast_travel_reaches_every_town() -> void:
 		check(above > -0.2 and above < 3.0, "%s: the player stands %.1f m above the ground" % [l.name, above])
 
 
+## Bug caught: fast travel leaves somebody on foot in the middle of the road, where the next car runs into them.
+func test_travellers_arrive_beside_the_road() -> void:
+	var moved := 0
+	for l: Dictionary in Land.info.landmarks:
+		if l.group != "town":
+			continue
+		var there := Vector3(l.x, 0, l.z)
+		await _go(there)
+		var spot := Game.player.beside_the_road(there)
+		check(Roads.in_lane(there, 0.0), "%s is no longer in the road, so this test shows nothing" % l.name)
+		check(not Roads.in_lane(spot, 0.2), "%s: arrives in the road" % l.name)
+		check(there.distance_to(spot * Vector3(1, 0, 1)) < 15.0, "%s: arrives %.0f m away" % [l.name, there.distance_to(spot)])
+		moved += 1
+	check(moved == 4, "%d towns" % moved)
+	Game.player.global_position = KESBEWA + Vector3(0, 60, 0)     # where the player waits while the map loads
+	check(not Game.traffic._free(KESBEWA + Vector3(3, 0, 0), 1.0), "a vehicle can appear where the player is about to arrive")
+	Game.player.put(KESBEWA, 0.0)
+
+
 ## Bug caught: a vehicle that tips over, sinks, jumps about or will not move, turn or stop.
 func test_every_vehicle_drives_and_stops() -> void:
 	await _go(KESBEWA)
 	for kind: String in Garage.TYPES:
 		var car := await _car_on_road(kind, KESBEWA)
-		Game.player.enter(car)
+		Game.player.sit_in(car)
 		Game.player.locked = true                                 # the test holds the wheel
 		await _steps(1.5)
 		check(car.global_basis.y.y > 0.97, "%s does not stand level (%.2f)" % [kind, car.global_basis.y.y])
@@ -152,7 +188,7 @@ func test_every_vehicle_drives_and_stops() -> void:
 		check(time < 6.0, "%s did not stop" % kind)
 		car.throttle = 0.0
 		Game.player.set_physics_process(true)
-		Game.player.leave()
+		await _out()
 		Game.player.locked = false
 		await _steps(0.1)
 		Game.traffic.clear()
@@ -167,19 +203,19 @@ func test_getting_in_and_out() -> void:
 	await _steps(0.3)
 	check(Game.player.target == car, "a car right beside the player is not offered")
 	Game.player.enter(car)
+	await _steps(0.1)
+	check(Game.player.target == null, "the screen still offers the car the player gets into")
+	await _boarded()
 	check(Game.player.car == car and car.driver == Game.player, "the player did not get in")
-	check(Game.player.target == null, "the screen still offers the car the player sits in")
 	check(not car.freeze, "the car is still fixed in place")
-	Game.player.enter(car)                                        # pressing the key twice must not matter
-	await _steps(0.5)
-	Game.player.leave()
+	await _out()
 	await _steps(0.5)
 	check(Game.player.car == null and car.driver == null, "the player did not get out")
 	var local := car.global_transform.affine_inverse() * Game.player.global_position
 	check(absf(local.x) > car.size.size.x * 0.5, "the player stands inside the car")
 	check(absf(Game.player.global_position.y - Game.streamer.height_at(Game.player.global_position)) < 0.6, "the player is not on the ground")
 	Game.player.leave()                                           # already on foot
-	check(Game.player.car == null, "leaving twice broke something")
+	check(Game.player.car == null and Game.player.boarding == null, "leaving twice broke something")
 
 
 ## Bug caught: walking keys do nothing, or the player walks through walls of houses.
@@ -190,7 +226,7 @@ func test_walking() -> void:
 	await _steps(2.0)
 	Input.action_release("forward")
 	var gone := Game.player.global_position.distance_to(from)
-	check(gone > 2.0 and gone < 9.0, "walked %.1f m in 2 s" % gone)
+	check(gone > 4.0 and gone < 7.0, "went %.1f m in 2 s" % gone)
 
 
 ## Bug caught: the red line on the map ends in the wrong place, or freezes the game when no road leads there.
@@ -295,7 +331,7 @@ func test_hitting_a_parked_car_moves_it() -> void:
 	car.global_transform = other.global_transform.translated(other.global_basis.z * 9.0)
 	car.global_position.y = Game.streamer.height_at(car.global_position) + 0.1
 	await _steps(0.05)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	car.linear_velocity = -car.global_basis.z * 14.0
 	var from := other.global_position
 	var highest := 0.0
@@ -305,7 +341,7 @@ func test_hitting_a_parked_car_moves_it() -> void:
 	check(not other.freeze and other.global_position.distance_to(from) > 0.8, "the parked car moved %.2f m" % other.global_position.distance_to(from))
 	check(car.global_position.distance_to(other.global_position) > 2.5, "the two cars are inside each other")
 	check(highest < 2.5, "the parked car flew %.1f m up" % highest)
-	Game.player.leave()
+	await _out()
 
 
 ## Triangles wound the wrong way are not drawn. The lines on every road were missing because of that.
@@ -420,16 +456,16 @@ func test_water() -> void:
 	Game.traffic.add_child(car)
 	Game.traffic.parked.append(car)
 	car.global_position = Vector3(lake.x, level + 0.5, lake.z)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	await _steps(5.0)
 	check(car.flooded and not car.engine_on, "the engine still runs under water")
-	Game.player.leave()
+	await _out()
 	await _steps(4.0)
 	check(Game.player.car == null and Game.player.swimming, "the driver does not come up again")
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	Game.player.put(KESBEWA, 0.0)
 	check(not car.flooded, "the engine stays flooded after travelling to dry land")
-	Game.player.leave()
+	await _out()
 
 
 ## A grey or green evening sky, and headlights that light up haze that should have gone with the sun.
@@ -474,12 +510,12 @@ func test_edge_of_the_map() -> void:
 	Game.traffic.add_child(car)
 	Game.traffic.parked.append(car)
 	car.global_position = Game.streamer.height_at(road) * Vector3.UP + road + Vector3(0, 0.4, 0)
-	Game.player.enter(car)
+	Game.player.sit_in(car)
 	await _steps(6.0)
 	Input.action_release("forward")
 	check(car.global_position.z > Land.ORIGIN.y and car.global_position.y > Game.streamer.height_at(car.global_position) - 1.0, "drove over the edge to %s" % car.global_position)
 	check(car.global_position.z < road.z - 5.0, "the car did not get near the edge")
-	Game.player.leave()
+	await _out()
 	Game.traffic_amount = 1.0
 	await _steps(6.0)
 	Game.traffic_amount = 0.0
@@ -509,24 +545,24 @@ func test_animals_stay_near_home() -> void:
 ## The driver of a knocked three-wheeler stayed in it when the player took it, and a second one appeared on the road.
 func test_taking_a_knocked_three_wheeler() -> void:
 	await _go(KESBEWA)
-	var car := await _car_on_road("tuktuk", KESBEWA)
-	Traffic.seat_driver(car, RandomNumberGenerator.new())
-	car.engine_on = true
-	car.wake(Vector3.ZERO)
-	Game.traffic.release(car)                                     # as traffic does after a knock
-	var on_foot := Game.crowd.walkers.size()
-	Game.player.enter(car)
-	check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
-	check(Game.crowd.walkers.size() == on_foot + 1, "%d drivers got out" % (Game.crowd.walkers.size() - on_foot))
-	Game.player.leave()
-	Game.traffic.clear()
-	car = await _car_on_road("tuktuk", KESBEWA)                   # knocked into a lake: the engine is off, the driver still sits there
-	Traffic.seat_driver(car, RandomNumberGenerator.new())
-	car.flooded = true
-	car.engine_on = false
-	Game.player.enter(car)
-	check(_riders(car) == 1, "%d people sit in the flooded three-wheeler" % _riders(car))
-	Game.player.leave()
+	for flooded: bool in [false, true]:                           # knocked into a lake: the engine is off, the driver still sits there
+		var car := await _car_on_road("tuktuk", KESBEWA)
+		Traffic.seat_driver(car, RandomNumberGenerator.new())
+		car.engine_on = not flooded
+		car.flooded = flooded
+		car.wake(Vector3.ZERO)
+		Game.traffic.release(car)                                 # as traffic does after a knock
+		Game.crowd.set_physics_process(false)                     # nobody else comes along meanwhile
+		Game.crowd.clear()
+		Game.player.put(car.door() + car.global_basis.x * 0.6)
+		await _steps(0.1)
+		Game.player.enter(car)
+		await _boarded()
+		Game.crowd.set_physics_process(true)
+		check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
+		check(Game.crowd.walkers.size() == 1, "%d drivers got out (engine off: %s)" % [Game.crowd.walkers.size(), flooded])
+		await _out()
+		Game.traffic.clear()
 
 
 ## Travelling again while the last cover still faded away showed the new place before it was there.
@@ -578,6 +614,94 @@ func test_new_traffic_has_room() -> void:
 	Game.traffic.set_physics_process(true)
 
 
+## Vehicles in front of shops stood inside each other, because the physics space does not know the ones added in the same step.
+## In the first version one also stood across the road.
+func test_shops_have_customers_and_parked_vehicles() -> void:
+	await _go(PILIYANDALA)
+	Game.traffic_amount = 1.0
+	Game.traffic.set_physics_process(false)
+	for i in 6:
+		Game.traffic._fill_shops(PILIYANDALA)
+	var all := Game.traffic.at_shops
+	check(all.size() > 10, "only %d vehicles at the shops in the middle of the town" % all.size())
+	var inside := 0
+	var in_lane := 0
+	for i in all.size():
+		var nose := -all[i].global_basis.z
+		var own := Traffic._outline(all[i].size.size, all[i].global_position, Vector3(nose.x, 0, nose.z).normalized())
+		for k in i:
+			nose = -all[k].global_basis.z
+			var other := Traffic._outline(all[k].size.size, all[k].global_position, Vector3(nose.x, 0, nose.z).normalized())
+			for piece in Geometry2D.intersect_polygons(own, other):
+				inside += 1 if absf(_area(piece)) > 0.4 else 0      # the margins of two outlines may touch
+		var road := Roads.nearest(all[i].global_position, 40.0, true)
+		if not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 - 0.6:
+			in_lane += 1
+	check(inside == 0, "%d pairs of vehicles at shops are inside each other" % inside)
+	check(in_lane == 0, "%d vehicles at shops stand in the road" % in_lane)
+	await _steps(1.0)
+	Game.crowd._add_customers(PILIYANDALA, true)
+	check(Game.crowd.walkers.size() > 8, "only %d people in the middle of the town" % Game.crowd.walkers.size())
+	Game.traffic.clear()
+	Game.traffic_amount = 0.0
+	Game.traffic.set_physics_process(true)
+
+
+func _area(p: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in p.size():
+		sum += p[i].cross(p[(i + 1) % p.size()])
+	return sum * 0.5
+
+
+## Traffic has to wait at its stop line while the light is red and to drive on when it turns green.
+func test_traffic_stops_at_a_red_light() -> void:
+	await _go(PILIYANDALA)
+	Game.player.global_position.y += 40.0                         # out of the way
+	Game.player.set_physics_process(false)
+	var way := -1
+	for e in Roads.edges_near(PILIYANDALA, 200.0):
+		for w: int in [e * 2, e * 2 + 1]:
+			if Roads.stop_line(w) >= 0.0 and Roads.length[e] - Roads.stop_line(w) > 45.0:
+				way = w
+	check(way >= 0, "no traffic light near the junction in Piliyandala")
+	if way < 0:
+		return
+	Game.traffic.clock = 0.0
+	while not (Roads.is_red(way, Game.traffic.clock) and Roads.is_red(way, Game.traffic.clock + 16.0)):
+		Game.traffic.clock += 1.0
+	var line := Roads.length[way >> 1] - Roads.stop_line(way)
+	Game.traffic._add_ride(way, line - 38.0, 5)
+	var ride := Game.traffic.rides[-1]
+	await _steps(14.0)
+	var short := line - ride.at - ride.car.size.size.z * 0.5
+	check(ride.way == way and short > -0.5 and short < 6.0, "it stands %.1f m before the line on way %d instead of %d" % [short, ride.way, way])
+	check(ride.speed < 0.4, "it drives at %.1f m/s through a red light" % ride.speed)
+	while Roads.is_red(way, Game.traffic.clock):
+		Game.traffic.clock += 1.0
+	await _steps(5.0)
+	check(ride.way != way or ride.at > line, "it still waits after the light turned green")
+	Game.player.set_physics_process(true)
+
+
+## Boards on posts stood in the middle of the lanes where the photo was placed a little beside the street.
+func test_boards_stand_beside_the_road() -> void:
+	await _go(PILIYANDALA)
+	var seen := 0
+	var wrong := 0
+	for c: Chunk in Game.streamer.chunks.values():
+		var rows := c.data.floats("boards")
+		for i in range(0, rows.size(), 10):
+			if int(rows[i + 8]) < Street.Stands.POSTS:
+				continue
+			seen += 1
+			var road := Roads.nearest(Vector3(rows[i], 0, rows[i + 2]), 30.0, true)
+			if not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 - 0.4:
+				wrong += 1
+	check(seen > 20, "only %d boards on posts around Piliyandala" % seen)
+	check(wrong == 0, "%d boards stand in the road" % wrong)
+
+
 ## Changed options were lost when the game was closed from the menu.
 func test_options_are_kept_after_quitting() -> void:
 	var before := FileAccess.get_file_as_bytes(Menu.SAVE)         # the player's own, put back below
@@ -593,3 +717,109 @@ func test_options_are_kept_after_quitting() -> void:
 		DirAccess.remove_absolute(Menu.SAVE)
 	else:
 		FileAccess.open(Menu.SAVE, FileAccess.WRITE).store_buffer(before)
+
+
+## Bug caught: the solid version of garden walls, gates and fences is a sheet without a top, so on the map nobody can climb them, although a test with a block passes.
+func test_walls_and_gates_can_be_climbed() -> void:
+	var me := Game.player
+	for town: Vector3 in [PILIYANDALA, KESBEWA]:
+		await _go(town)
+		var tried := {}
+		var failures := {}
+		for chunk: Chunk in Game.streamer.chunks.values():
+			if not chunk.near_ready:
+				continue
+			var walls := chunk.data.floats("walls")
+			for i in range(0, walls.size(), 9):
+				var a := Vector3(walls[i], walls[i + 1], walls[i + 2])
+				var b := Vector3(walls[i + 3], walls[i + 4], walls[i + 5])
+				var style := int(walls[i + 6])
+				if style != Street.Wall.NONE and style != Street.Wall.HEDGE and Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)) > 2.0:
+					_try_wall((a + b) * 0.5, b - a, Street.Wall.keys()[style], tried, failures)
+			var gates := chunk.data.floats("gates")
+			for i in range(0, gates.size(), 7):
+				var at := Vector3(gates[i], gates[i + 1], gates[i + 2])
+				var run := Basis(Vector3.UP, -gates[i + 3]).x
+				var hit := PhysicsRayQueryParameters3D.create(at + run * 0.4 + run.cross(Vector3.UP) * 0.5 + Vector3(0, 0.8, 0), at + run * 0.4 - run.cross(Vector3.UP) * 0.5 + Vector3(0, 0.8, 0), 1)
+				if not get_world_3d().direct_space_state.intersect_ray(hit).is_empty():      # some stand open
+					_try_wall(at + run * 0.4, run, "GATE", tried, failures)
+		var total := 0
+		for style: String in tried:
+			total += tried[style]
+			check(failures.get(style, 0) <= tried[style] * 0.05, "%d of %d walls of the kind %s cannot be climbed" % [failures.get(style, 0), tried[style], style])
+		check(total > 40, "only %d walls tried" % total)
+	# One of them from start to end, with the keys: run, jump, hold on, and down on the other side.
+	await _go(Vector3(-277.9, 0, -883.4))
+	me.put(me.global_position, deg_to_rad(-168.5))
+	await _steps(0.3)
+	Input.action_press("forward")
+	await _steps(0.8)
+	Input.action_press("jump")
+	await _steps(0.05)
+	Input.action_release("jump")
+	var held := false
+	for i in 20:
+		held = held or me.climbing != null
+		await _steps(0.05)
+	check(held, "ran and jumped at a garden wall and did not get hold of it")
+	Input.action_release("forward")
+	await _steps(4.0)
+	check(me.climbing == null and me.global_position.z > -878.7, "did not get over the garden wall: at %s" % me.global_position)
+
+
+func _try_wall(middle: Vector3, run: Vector3, style: String, tried: Dictionary, failures: Dictionary) -> void:
+	var me := Game.player
+	var side := Vector3(-run.z, 0, run.x).normalized()
+	var p := middle + side * 0.6
+	p.y = Game.streamer.height_at(p) + 0.02
+	var space := get_world_3d().direct_space_state
+	var room := PhysicsShapeQueryParameters3D.new()
+	var man := CapsuleShape3D.new()
+	man.radius = 0.25
+	man.height = 1.6
+	room.shape = man
+	room.transform.origin = p + Vector3(0, 1.1, 0)
+	room.collision_mask = 3
+	room.exclude = [me.get_rid()]
+	if absf(p.y - middle.y) > 0.5 or not space.intersect_shape(room, 1).is_empty():
+		return                                                    # a bank, a post, a tree or a house in the way
+	me.global_position = p
+	tried[style] = tried.get(style, 0) + 1
+	if Climbing.find(me, -side) == null:
+		failures[style] = failures.get(style, 0) + 1
+	else:
+		me.body.idle()
+		me.body.poser.let_go_all(6.0)
+
+
+## Bug caught: the page of the adverts is counted from the end of the picture sheet, which has empty layers unless the number of pages divides by four.
+func test_adverts_follow_the_last_page_of_boards() -> void:
+	var last := 0
+	for r: Array in JSON.parse_string(FileAccess.get_file_as_string("res://world/signs.json")).rects:
+		last = maxi(last, int(r[0]))
+	check(Land.ad_page == last + 1, "the adverts start at page %d, the boards end at %d" % [Land.ad_page, last])
+	var pages: TextureLayered = load("res://assets/arrays/signs.png")
+	check(pages.get_layers() >= Land.ad_page + 3, "only %d pages for boards and adverts" % pages.get_layers())
+
+
+## Bug caught: the app and the game name different versions, so the note about a slow first start stays away after an update.
+func test_one_version() -> void:
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	var version: String = ProjectSettings.get_setting("application/config/version")
+	check(preset.get_value("preset.0.options", "application/short_version") == version and preset.get_value("preset.0.options", "application/version") == version, "the app has another version than %s" % version)
+
+
+## Bug caught: a driver who lost their vehicle argues, then stands in the road for good, and everybody behind waits.
+func test_nobody_stays_in_the_road() -> void:
+	await _go(KESBEWA)
+	var road := Roads.nearest(KESBEWA, 200.0, true)
+	for mood: Crowd.Mood in [Crowd.Mood.ARGUES, Crowd.Mood.FLEES]:
+		var p := Person.make(Person.MEN[0])
+		Game.crowd.add_child(p)
+		p.global_position = road.point
+		var w := Game.crowd.adopt(p)
+		w.mood = mood
+		w.left = 0.02
+		await _steps(6.0)
+		check(is_instance_valid(p) and not Roads.in_lane(p.global_position, 0.0), "still in the road 6 s after %s" % Crowd.Mood.keys()[mood])

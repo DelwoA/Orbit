@@ -1,10 +1,13 @@
 """Draw shop signs for real businesses into texture pages."""
 import colorsys
+import json
 
 from PIL import Image, ImageDraw, ImageFont, features
 
 from buildings import u01
 from config import GAME, RAW
+from inside import room_of
+import boards
 
 W, H, PAGE = 512, 112, 2048
 COLS, ROWS = PAGE // W, PAGE // H
@@ -55,6 +58,12 @@ def font(spec, size):
     return f
 
 
+def need_shaping():
+    """Sinhala vowels join their letters only with Raqm. Without it the words fall apart, so rather stop."""
+    if not features.check("raqm"):
+        raise RuntimeError("Sinhala text needs Raqm. Install fribidi and set DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib.")
+
+
 def is_sinhala(text):
     return any("\u0d80" <= c <= "\u0dff" for c in text)
 
@@ -77,6 +86,10 @@ class SignBook:
         en, si = GENERIC[i % len(GENERIC)]
         return self.add(f"generic {i}", dict(name=si if i // len(GENERIC) != 1 else en,
                                              sub=en if i // len(GENERIC) != 1 else si, kind="generic", seed=i))
+
+    def real(self, k, reading, w, h):
+        """A board read from a photo; w and h in metres."""
+        return self.add(f"board {k}", dict(name=reading["name"], sub="", kind=reading["kind"], board=reading, number=k, metres=(w, h)))
 
     def draw(self, i):
         e = self.entries[i]
@@ -136,16 +149,31 @@ class SignBook:
             y += b[3] - b[1] + 6
 
     def save(self):
-        if not features.check("raqm"):
-            raise RuntimeError("Sinhala text needs Raqm. Install fribidi and set DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib.")
+        need_shaping()
         out = GAME / "world" / "signs"
         out.mkdir(parents=True, exist_ok=True)
         for old in out.glob("page_*.jpg"):
             old.unlink()
+        made = [i for i, e in enumerate(self.entries) if "board" not in e]
+        read = [i for i, e in enumerate(self.entries) if "board" in e]
+        rects = [None] * len(self.entries)                       # page, left, top, right, bottom, lit by its own lamps, height in metres
         per = COLS * ROWS
-        for page in range((len(self.entries) + per - 1) // per):
+        pages = -(-len(made) // per)
+        for page in range(pages):
             im = Image.new("RGB", (PAGE, PAGE), "#808080")
-            for k, i in enumerate(range(page * per, min((page + 1) * per, len(self.entries)))):
-                im.paste(self.draw(i), ((k % COLS) * W, (k // COLS) * H))
+            for k, i in enumerate(made[page * per:(page + 1) * per]):
+                x, y = (k % COLS) * W, (k // COLS) * H
+                im.paste(self.draw(i), (x, y))
+                rects[i] = (page, x, y, x + W, y + H, int(u01(i, 41) < 0.55), 0.9)
             im.save(out / f"page_{page:02d}.jpg", quality=90)
+        drawn = [boards.draw(self.entries[i]["board"], self.entries[i]["number"], self.entries[i]["metres"], font, is_sinhala) for i in read]
+        spots, more = boards.pack([im.size for im in drawn], PAGE)
+        sheets = [Image.new("RGB", (PAGE, PAGE), "#808080") for _ in range(more if drawn else 0)]
+        for i, im, (page, x, y) in zip(read, drawn, spots):
+            sheets[page].paste(im, (x, y))
+            rects[i] = (pages + page, x, y, x + im.width, y + im.height, int(self.entries[i]["board"]["lit"]), round(self.entries[i]["metres"][1], 2))
+        for page, sheet in enumerate(sheets):
+            sheet.save(out / f"page_{pages + page:02d}.jpg", quality=92)
+        rooms = [room_of(e["name"] + " " + e["sub"], e["kind"]) for e in self.entries]
+        (GAME / "world" / "signs.json").write_text(json.dumps(dict(page=PAGE, rooms=rooms, rects=rects), separators=(",", ":")))
         return len(self.entries)

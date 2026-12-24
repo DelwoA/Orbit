@@ -6,6 +6,18 @@ enum Weather { CLEAR, CLOUDY, RAIN }
 
 const LATITUDE := deg_to_rad(6.8)
 const DECLINATION := deg_to_rad(-23.4)                           # late December
+# Measured from the sky itself by tests/sky_light.gd: sine of the sun's height, then the light when clear, cloudy and raining.
+const SKY := [[-0.30, Vector3(0.0105, 0.0135, 0.0199), Vector3(0.0130, 0.0161, 0.0230), Vector3(0.0122, 0.0148, 0.0207)],
+	[-0.17, Vector3(0.0107, 0.0137, 0.0203), Vector3(0.0132, 0.0164, 0.0237), Vector3(0.0123, 0.0151, 0.0215)],
+	[-0.10, Vector3(0.0122, 0.0130, 0.0214), Vector3(0.0150, 0.0165, 0.0291), Vector3(0.0133, 0.0153, 0.0282)],
+	[-0.05, Vector3(0.0508, 0.0349, 0.0401), Vector3(0.0528, 0.0375, 0.0502), Vector3(0.0310, 0.0251, 0.0424)],
+	[0.00, Vector3(0.1837, 0.1274, 0.1364), Vector3(0.1809, 0.1296, 0.1411), Vector3(0.0903, 0.0740, 0.0909)],
+	[0.05, Vector3(0.3330, 0.2812, 0.2832), Vector3(0.3228, 0.2727, 0.2720), Vector3(0.1545, 0.1385, 0.1495)],
+	[0.10, Vector3(0.3884, 0.3770, 0.4080), Vector3(0.3745, 0.3579, 0.3799), Vector3(0.1782, 0.1737, 0.1926)],
+	[0.20, Vector3(0.4399, 0.4810, 0.5674), Vector3(0.4258, 0.4529, 0.5200), Vector3(0.2014, 0.2120, 0.2462)],
+	[0.35, Vector3(0.4736, 0.5562, 0.7036), Vector3(0.4648, 0.5278, 0.6489), Vector3(0.2181, 0.2430, 0.2993)],
+	[0.55, Vector3(0.4976, 0.6104, 0.8110), Vector3(0.4954, 0.5869, 0.7598), Vector3(0.2323, 0.2708, 0.3535)],
+	[0.86, Vector3(0.5293, 0.6704, 0.9302), Vector3(0.5200, 0.6455, 0.8877), Vector3(0.2517, 0.3105, 0.4358)]]
 const DAY_LENGTH := 48.0 * 60.0                                  # real seconds for one game day
 
 var hour := 16.2
@@ -15,6 +27,7 @@ var wetness := 0.0                                               # 0 dry .. 1 st
 var rain := 0.0
 var darkness := 0.0                                              # 0 day .. 1 night
 var environment: Environment
+var holder := WorldEnvironment.new()
 
 var _sun := DirectionalLight3D.new()
 var _moon := DirectionalLight3D.new()
@@ -42,10 +55,11 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.0
+	environment.tonemap_exposure = 1.45
+	environment.tonemap_agx_contrast = 1.45
 	environment.ssao_enabled = true
 	environment.ssao_radius = 1.6
-	environment.ssao_intensity = 2.2
+	environment.ssao_intensity = 1.4
 	environment.ssao_power = 1.4
 	environment.ssao_light_affect = 0.12
 	environment.ssil_enabled = true
@@ -56,7 +70,7 @@ func _ready() -> void:
 	environment.ssr_depth_tolerance = 0.4
 	environment.glow_enabled = true
 	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	environment.glow_intensity = 0.55
+	environment.glow_intensity = 0.4
 	environment.glow_bloom = 0.04
 	environment.glow_hdr_threshold = 1.2
 	environment.fog_enabled = true
@@ -67,10 +81,6 @@ func _ready() -> void:
 	environment.volumetric_fog_length = 140.0
 	environment.volumetric_fog_anisotropy = 0.65
 	environment.volumetric_fog_sky_affect = 0.0
-	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.06
-	environment.adjustment_saturation = 1.10
-	var holder := WorldEnvironment.new()
 	holder.environment = environment
 	var lens := CameraAttributesPractical.new()
 	lens.auto_exposure_enabled = true
@@ -136,6 +146,32 @@ static func _fade(depth: Vector3) -> Vector3:
 	return Vector3(exp(-depth.x), exp(-depth.y), exp(-depth.z))
 
 
+## The stronger of sun and moon, for the ray tracer: the way towards it, and its light.
+func light_from() -> Vector4:
+	var d := (_sun if _sun.visible else _moon).global_basis.z
+	return Vector4(d.x, d.y, d.z, 0)
+
+
+func light_colour() -> Vector4:
+	var lamp := _sun if _sun.visible else _moon
+	var c := lamp.light_color.srgb_to_linear() * lamp.light_energy
+	return Vector4(c.r, c.g, c.b, 0) if lamp.visible else Vector4.ZERO
+
+
+## Light of the whole sky on level ground, from the table SKY.
+func sky_colour() -> Vector4:
+	var up := sun_direction(hour).y
+	var i := 1
+	while i < SKY.size() - 1 and SKY[i][0] < up:
+		i += 1
+	var k := clampf(inverse_lerp(SKY[i - 1][0], SKY[i][0], up), 0.0, 1.0)
+	var out := Vector3.ZERO
+	var cloudy := clampf((_cover - 0.42) / 0.20, 0.0, 1.0)
+	for w: Array in [[1, (1.0 - _storm) * (1.0 - cloudy)], [2, (1.0 - _storm) * cloudy], [3, _storm]]:
+		out += (SKY[i - 1][w[0]] as Vector3).lerp(SKY[i][w[0]], k) * w[1]
+	return Vector4(out.x, out.y, out.z, 0)
+
+
 func set_weather(w: Weather, now := false) -> void:
 	weather = w
 	if now:
@@ -178,7 +214,7 @@ func _apply(now: bool) -> void:
 	var length := 1.0 / maxf(up + 0.06, 0.05)
 	var red := Vector3(exp(-0.060 * length), exp(-0.125 * length), exp(-0.27 * length))
 	var clear := 1.0 - _storm * 0.93 - clampf(_cover - 0.42, 0.0, 0.2) * 1.2
-	_sun.light_color = Color(red.x, red.y, red.z) / maxf(red.x, 0.001)
+	_sun.light_color = (Color(red.x, red.y, red.z) / maxf(red.x, 0.001)).linear_to_srgb()
 	_sun.light_energy = 3.6 * red.x * clear * smoothstep(-0.03, 0.04, up)
 	_sun.visible = _sun.light_energy > 0.01
 	_sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.FORWARD if absf(dir.y) > 0.99 else Vector3.UP)
@@ -202,12 +238,12 @@ func _apply(now: bool) -> void:
 		_sky.set_shader_parameter("cover", _cover)
 		_sky.set_shader_parameter("storm", _storm)
 	var day := 1.0 - darkness
-	var haze := Color(0.66, 0.74, 0.82).lerp(Color(0.95, 0.72, 0.50), smoothstep(0.35, 0.02, up) * day)
+	var haze := Color(0.66, 0.74, 0.82).lerp(Color(0.93, 0.80, 0.68), smoothstep(0.35, 0.02, up) * day)
 	environment.fog_light_color = haze.lerp(Color(0.10, 0.12, 0.17), darkness).lerp(Color(0.55, 0.58, 0.60), _storm * day * 0.8)
 	environment.fog_light_energy = lerpf(0.06, lerpf(0.55, 0.30, _storm), day)
-	environment.fog_density = lerpf(0.00075, 0.0036, _storm)
+	environment.fog_density = lerpf(0.00042, 0.0036, _storm)
 	environment.fog_sun_scatter = 0.12 * day * clear
-	environment.volumetric_fog_density = lerpf(0.0028, 0.010, _storm) + 0.004 * smoothstep(0.30, 0.0, up) * smoothstep(-0.05, 0.02, up)
+	environment.volumetric_fog_density = lerpf(0.0011, 0.010, _storm) + 0.004 * smoothstep(0.30, 0.0, up) * smoothstep(-0.05, 0.02, up)
 	environment.volumetric_fog_albedo = Color(0.92, 0.94, 0.96)
 	_drops.emitting = rain > 0.02
 	_drops.amount_ratio = clampf(rain, 0.02, 1.0)
