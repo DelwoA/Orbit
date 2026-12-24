@@ -203,7 +203,8 @@ func _pull() -> void:
 		body.poser.let_go_all(6.0)
 		body.poser.fists = 0.0
 		var away := car.global_basis * Vector3(1.6 * side, 0.7, 2.9)
-		Game.crowd.adopt(victim, car.linear_velocity + away, car)
+		var robbed := Game.crowd.adopt(victim, car.linear_velocity + away, car)
+		Game.crowd.alarm(car.global_position, 14.0, robbed)       # whoever sees it runs or stares
 	if u >= 1.0:
 		_start_sitting()
 

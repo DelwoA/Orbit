@@ -43,12 +43,12 @@ func clear() -> void:
 	for r in rides:
 		r.car.queue_free()
 	for v in parked + at_shops + loose:
-		if v.driver == null:
+		if not _in_use(v):
 			v.queue_free()
 	rides.clear()
 	parked.clear()
 	at_shops.clear()
-	loose = loose.filter(func(v: Vehicle) -> bool: return v.driver != null)
+	loose = loose.filter(_in_use)
 
 
 func _physics_process(dt: float) -> void:
@@ -156,7 +156,8 @@ func _fill_shops(eye: Vector3) -> void:
 		for i in many:
 			if at_shops.size() < AT_SHOPS:
 				var spot: Vector3 = f[0] + out * away + along * (slide + i * (0.85 if type == "pulsar" else 1.6))
-				_stand(type, spot, nose.rotated(Vector3.UP, _rng.randf_range(-0.08, 0.08)), at_shops)
+				if not _in_lane(spot, 0.9 if turned else 0.7):
+					_stand(type, spot, nose.rotated(Vector3.UP, _rng.randf_range(-0.08, 0.08)), at_shops)
 
 
 func _free(p: Vector3, room: float) -> bool:
@@ -219,6 +220,12 @@ func _park(p: Vector3, dir: Vector3, width: float) -> void:
 	var type := Garage.pick(_rng, true)
 	var side := dir.cross(Vector3.UP).normalized() * -1.0          # left edge of the road
 	_stand(type, p + side * (width * 0.5 + 0.95), dir if _rng.randf() < 0.85 else -dir, parked)
+
+
+## Whether a vehicle that needs `room` metres on each side would stand in the road here. A shop on a corner has a road on two sides.
+func _in_lane(p: Vector3, room: float) -> bool:
+	var road := Roads.nearest(p, 20.0, true)
+	return not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 + room
 
 
 ## Whether a vehicle of this size would touch another one. The physics space does not know vehicles that were added in the same step.
@@ -417,11 +424,16 @@ func _body_gap(p: Vector3, here: Vector3, nose: Vector3, half: float, own: float
 	return ahead - own
 
 
+## Whether the player drives it or is just getting in or out: then their body hangs on the vehicle and would go with it.
+func _in_use(v: Vehicle) -> bool:
+	return v.driver != null or (Game.player != null and v.is_ancestor_of(Game.player.body))
+
+
 func _tidy(eye: Vector3) -> void:
 	for list: Array[Vehicle] in [parked, at_shops, loose]:
 		for i in range(list.size() - 1, -1, -1):
 			var v := list[i]
-			if v.driver:
+			if _in_use(v):
 				continue
 			var d := v.global_position.distance_to(eye)
 			if d > (SHOP_REACH + 40.0 if list == at_shops else FAR_LIMIT + 80.0) or v.global_position.y < -30.0:

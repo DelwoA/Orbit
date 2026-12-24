@@ -474,6 +474,22 @@ func test_vehicles_reach_their_speed() -> void:
 		cars[i].queue_free()
 
 
+## People walked past a car theft as if nothing had happened.
+func test_people_notice_a_car_theft() -> void:
+	var car := FlatWorld.car("micra", Transform3D(Basis.IDENTITY, Vector3(0, 0, -4)))
+	var near: Array[Crowd.Walker] = []
+	for i in 4:
+		near.append(FlatWorld.person(Person.MEN[i % Person.MEN.size()], Vector3(6, 0, i * 2.0 - 6.0)))
+	var far := FlatWorld.person(Person.MEN[0], Vector3(40, 0, 0))
+	me.put(Vector3(2.4, 0, -4), 0.0)
+	await _steps(0.2)
+	me.enter(car)
+	await _until(func() -> bool: return me.boarding == null, 14.0)
+	check(me.car == car, "the theft did not work")
+	check(near.all(func(w: Crowd.Walker) -> bool: return w.mood == Crowd.Mood.FLEES or w.person.poser.look_at_point != Vector3.INF), "somebody 6 m away did not notice")
+	check(far.mood != Crowd.Mood.FLEES and far.person.poser.look_at_point == Vector3.INF, "somebody 40 m away noticed")
+
+
 ## The driver sits on the side of the road with an opinion about it.
 func test_the_driver_reacts() -> void:
 	var moods := {}
