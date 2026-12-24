@@ -1,6 +1,7 @@
 """Blender: export Rocketbox characters, their animations and animals as GLB.
 
 Usage: blender -b -P people.py -- <rocketbox folder> <prepared textures> <output folder> avatars|animals
+The textures of the people are not put into the GLB files; people_textures.py writes them next to those.
 """
 import glob
 import os
@@ -51,17 +52,12 @@ def keep_only_mesh_and_rig():
 
 
 if WHAT == "avatars":
-    for fbx in sorted(glob.glob(f"{SRC}/Avatars/*/*/Export/*.fbx")):
-        name = os.path.basename(fbx)[:-4]
-        t = f"{TEX}/{name}"
-        fresh(fbx)
-        for m in bpy.data.materials:
-            if m.name.endswith("body"):
-                material(m, f"{t}/body.jpg", f"{t}/body_normal.jpg", rough=0.82)
-            elif m.name.endswith("head"):
-                material(m, f"{t}/head.jpg", f"{t}/head_normal.jpg", rough=0.62)
-            elif os.path.exists(f"{t}/hair.png"):
-                material(m, f"{t}/hair.png", alpha=True, rough=0.6)
+    for name in sorted(os.listdir(TEX)):
+        fresh(glob.glob(f"{SRC}/Avatars/*/{name}/Export/{name}.fbx")[0])
+        for m in bpy.data.materials:                       # the game puts its own materials on, by these names
+            part = m.name.split("_")[-1].split(".")[0]
+            m.name = part if part in ("head", "body") else "hair"
+            m.node_tree.nodes.clear()                      # and so no pictures belong in the file
         keep_only_mesh_and_rig()
         export(f"{OUT}/{name.lower()}.glb", False)
 else:

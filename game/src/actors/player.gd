@@ -64,7 +64,7 @@ func _ready() -> void:
 	_shape.shape = capsule
 	_shape.position.y = 0.90
 	add_child(_shape)
-	body = Person.make("male_adult_01")
+	body = Person.make(Person.PLAYER)
 	add_child(body)
 	body.idle()
 	fighter = Fighter.new(body)

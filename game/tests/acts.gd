@@ -1,7 +1,7 @@
 extends Node3D
 ## Draws one movement as a row of pictures, to judge it by eye:
 ##   godot --path game res://tests/acts.tscn -- <picture.png> <act> [more]
-## Acts: steal <type>, enter <type>, leave <type>, bail <type>, fight, brawl, climb <height>, run, look <type>
+## Acts: steal <type>, enter <type>, leave <type>, bail <type>, fight, brawl, climb <height>, run, look <type>, cast
 const FlatWorld = preload("res://tests/flat.gd")
 const CELL := Vector2i(300, 250)
 const COLUMNS := 8
@@ -58,7 +58,7 @@ func _snap(at: Vector3, from: Vector3) -> void:
 	var shot := _view.get_texture().get_image()
 	shot.convert(Image.FORMAT_RGB8)
 	if _sheet == null:
-		_sheet = Image.create(CELL.x * COLUMNS, CELL.y * 6, false, Image.FORMAT_RGB8)
+		_sheet = Image.create(CELL.x * COLUMNS, CELL.y * 8, false, Image.FORMAT_RGB8)
 	_sheet.blit_rect(shot, Rect2i(Vector2i.ZERO, CELL), Vector2i(_shots % COLUMNS, _shots / COLUMNS) * CELL)
 	_shots += 1
 
@@ -178,3 +178,19 @@ func _act_look(kind: String) -> void:
 		await _wait(0.1)
 		_eye.fov = Game.player.camera.fov
 		await _snap(Game.player.camera.global_position - Game.player.camera.global_basis.z, Game.player.camera.global_basis.z)
+
+
+## Faces and clothes of everybody in the cast, seen close from the front and from behind.
+func _act_cast(_unused: String) -> void:
+	_eye.fov = 26.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for who: String in Person.MEN + Person.WOMEN:
+		var p := Person.make(who)
+		add_child(p)
+		p.position = Vector3(3, 0, 3)
+		p.idle()
+		await _wait(0.1)
+		await _snap(Vector3(3, 1.55, 3), Vector3(0.45, 0.05, 1.15))
+		await _snap(Vector3(3, 0.95, 3), Vector3(1.6, 0.4, 3.9))
+		p.queue_free()

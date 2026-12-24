@@ -8,8 +8,9 @@ from config import WORK
 
 TREE = "https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/master?recursive=1"
 FILES = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/"
-PEOPLE = ("Male_Adult_01 Male_Adult_02 Male_Adult_04 Male_Adult_08 Male_Adult_09 Male_Adult_11 Male_Adult_14 Male_Adult_16 "
-          "Business_Male_06 Police_Male_01 Female_Adult_01 Female_Adult_03 Female_Adult_06 Female_Adult_08 Female_Adult_14 Female_Adult_17").split()
+PEOPLE = ("Male_Adult_01 Male_Adult_02 Male_Adult_04 Male_Adult_08 Male_Adult_10 Male_Adult_11 Male_Adult_14 Male_Adult_15 Male_Adult_17 "
+          "Business_Male_06 Business_Male_07 Female_Adult_02 Female_Adult_03 Female_Adult_05 Female_Adult_06 Female_Adult_08 "
+          "Female_Adult_10 Female_Adult_14 Female_Adult_15 Medical_Female_01").split()
 ANIMALS = ["Dog_Beagle_01", "Cow_Brown_01"]
 MOVING = ("m_walk_neutral_01 m_walk_neutral_02 m_walk_cool_01 m_walk_stroll_01 m_run_neutral m_run_fast_01 "
           "f_walk_neutral_01 f_walk_neutral_02 f_walk_stroll_01 f_run_neutral "

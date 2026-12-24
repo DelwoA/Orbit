@@ -2,8 +2,18 @@ class_name Person
 extends Node3D
 ## A dressed character that can play the shared movements.
 
-const MEN := ["male_adult_01", "male_adult_02", "male_adult_04", "male_adult_08", "male_adult_11", "male_adult_14", "male_adult_16", "business_male_06"]
-const WOMEN := ["female_adult_01", "female_adult_03", "female_adult_06", "female_adult_08", "female_adult_14", "female_adult_17"]
+const MEN := ["male_adult_01", "male_adult_02", "male_adult_04", "male_adult_08", "male_adult_10", "male_adult_11", "male_adult_14", "male_adult_15", "male_adult_17",
+	"business_male_06", "business_male_06", "business_male_07"]
+const WOMEN := ["female_adult_02", "female_adult_02", "female_adult_03", "female_adult_05", "female_adult_06", "female_adult_08", "female_adult_10", "female_adult_14",
+	"female_adult_15", "female_adult_15", "medical_female_01"]
+const PLAYER := "male_adult_08"
+# Colours clothes are dyed in, so that people who share a model do not look the same.
+const SHIRTS := [Color(0.86, 0.86, 0.84), Color(0.72, 0.80, 0.88), Color(0.84, 0.78, 0.64), Color(0.42, 0.52, 0.66), Color(0.52, 0.20, 0.18), Color(0.30, 0.42, 0.34),
+	Color(0.78, 0.62, 0.30), Color(0.36, 0.36, 0.40), Color(0.66, 0.70, 0.60), Color(0.74, 0.52, 0.44)]
+const BLOUSES := [Color(0.80, 0.24, 0.26), Color(0.90, 0.84, 0.72), Color(0.24, 0.50, 0.46), Color(0.86, 0.54, 0.22), Color(0.48, 0.26, 0.52), Color(0.84, 0.50, 0.60),
+	Color(0.30, 0.40, 0.66), Color(0.84, 0.74, 0.34), Color(0.88, 0.88, 0.86), Color(0.44, 0.60, 0.32)]
+const TROUSERS := [Color(0.13, 0.13, 0.15), Color(0.20, 0.22, 0.28), Color(0.34, 0.29, 0.23), Color(0.46, 0.41, 0.33), Color(0.18, 0.24, 0.34), Color(0.26, 0.25, 0.24)]
+const UNIFORMS := ["medical_female_01", "female_adult_10"]       # never dyed
 const LOOPS := ["m_walk_neutral_01", "m_walk_neutral_02", "m_walk_cool_01", "m_walk_stroll_01", "m_walk_fast_01", "m_walk_fast_02", "m_walk_bruised", "m_run_slow_01",
 	"m_run_neutral", "m_run_neutral_01", "m_run_fast_01", "m_run_fast_02", "f_walk_neutral_01", "f_walk_neutral_02", "f_walk_stroll_01", "f_walk_fast_01", "f_run_neutral",
 	"f_run_fast_01", "m_idle_neutral_01", "m_idle_neutral_04", "m_idle_look_around_01", "m_idle_angry_01", "m_idle_nervous_01", "m_crouch_idle", "m_sit_chair_idle_neutral_01",
@@ -26,6 +36,7 @@ static var _library: AnimationLibrary
 static var _pace := {}                                            # metres per second each walking clip was recorded at
 static var _path := {}                                            # clip played once: where the hips go over the ground, 30 points a second
 static var _scenes := {}
+static var _cloth := {}                                           # person: usual brightness of the shirt and the trousers in the pictures
 static var strikes := {}                                          # clip: when, how far, how high and with which hand or foot it lands
 static var _sitting := {}                                         # sitting clip: height of the hips
 static var _lying := {}                                           # clip for getting up: direction from the hips to the head at its start
@@ -37,6 +48,7 @@ var poser: Poser
 var woman := false
 var ragdoll: Ragdoll
 var seat := -1                                                    # 0 at the wheel, 1 and up behind, -1 on foot
+var _meshes: Array[MeshInstance3D] = []
 var _clip := ""
 var _gone := 0.0                                                  # how much of the path of the current clip was handed out
 
@@ -159,21 +171,15 @@ static func make(who: String) -> Person:
 		_scenes[who] = load("res://assets/people/%s.glb" % who)
 	var model: Node3D = _scenes[who].instantiate()
 	p.add_child(model)
-	p.woman = who.begins_with("female")
+	p.woman = who.contains("female")
 	p.skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
 	model.position.y = (p.skeleton.get_parent() as Node3D).position.y - HIPS      # longer or shorter legs than the person in the clips
 	for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		p._meshes.append(m)
+		if m.mesh.surface_get_material(0) is ShaderMaterial:
+			continue                                              # every copy of a person shares one mesh
 		for i in m.mesh.get_surface_count():
-			var mat := m.mesh.surface_get_material(i) as BaseMaterial3D
-			if mat == null:
-				continue
-			if mat.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:    # hair and lashes: cut out, so they sort and cast shadows properly
-				mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				mat.alpha_scissor_threshold = 0.6
-				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-			mat.metallic = 0.0
-			mat.roughness = 0.62 if "head" in mat.resource_name else 0.82
-			mat.metallic_specular = 0.35
+			m.mesh.surface_set_material(i, _material(who, m.mesh.surface_get_material(i).resource_name))
 	p.player = AnimationPlayer.new()
 	p.skeleton.get_parent().add_child(p.player)
 	p.player.root_node = p.player.get_path_to(p.skeleton.get_parent()) if p.player.is_inside_tree() else NodePath("..")
@@ -184,14 +190,41 @@ static func make(who: String) -> Person:
 	return p
 
 
+## Skin and clothes, or hair, of one person.
+static func _material(who: String, part: String) -> ShaderMaterial:
+	if _cloth.is_empty():
+		_cloth = JSON.parse_string(FileAccess.get_file_as_string("res://assets/people/cloth.json"))
+	var path := "res://assets/people/%s_%s" % [who, part]
+	if part == "hair":
+		return Land.shader("hair", {"color_tex": load(path + ".webp")})
+	return Land.shader("person", {"color_tex": load(path + ".webp"), "surface_tex": load(path + "_surface.webp"), "noise_tex": Land.noise, "dressed": 1.0 if part == "body" else 0.0,
+		"woman": 1.0 if who.contains("female") else 0.0, "usual": Vector2(_cloth[who][0], _cloth[who][1])})
+
+
+## Dye the clothes. The alpha of a colour is how much of it is used.
+func dress(shirt: Color, lower: Color) -> void:
+	for m in _meshes:
+		m.set_instance_shader_parameter("shirt", shirt)
+		m.set_instance_shader_parameter("lower", lower)
+
+
 ## People further away do without a shadow, which saves many draw calls.
 func set_shadow(on: bool) -> void:
-	for m: GeometryInstance3D in skeleton.find_children("*", "GeometryInstance3D", true, false):
+	for m in _meshes:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func any(rng: RandomNumberGenerator) -> Person:
-	return make(MEN[rng.randi() % MEN.size()] if rng.randf() < 0.55 else WOMEN[rng.randi() % WOMEN.size()])
+	var man := rng.randf() < 0.58
+	var who: String = MEN[rng.randi() % MEN.size()] if man else WOMEN[rng.randi() % WOMEN.size()]
+	var p := make(who)
+	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()] if man else BLOUSES[rng.randi() % BLOUSES.size()]
+	var lower: Color = TROUSERS[rng.randi() % TROUSERS.size()]
+	if who not in UNIFORMS:
+		shirt.a = 0.92 if rng.randf() < 0.75 else 0.0             # some wear what the model came with
+		lower.a = 0.85 if rng.randf() < 0.6 else 0.0
+		p.dress(shirt, lower)
+	return p
 
 
 ## Loops start at a random moment, so that a crowd does not move in step.
