@@ -18,6 +18,7 @@ var body: Person
 var fighter: Fighter
 var boarding: Boarding
 var climbing: Climbing
+var _leap := 0.0                                                  # seconds left of a jump in which the hands look for an edge
 var camera := Camera3D.new()
 var yaw := 0.0
 var pitch := -0.12
@@ -204,6 +205,15 @@ func _walk(dt: float) -> void:
 		if is_on_floor():
 			velocity.y = 4.4
 			body.play("jump", 0.10, 1.35, 0.12)
+			_leap = 0.9
+	elif _leap > 0.0:                                            # who jumps at a wall gets hold of it on the way
+		_leap = 0.0 if locked or fighter.busy() or (is_on_floor() and _leap < 0.8) else _leap - dt
+		if _leap > 0.0 and dir.length() > 0.3:
+			climbing = Climbing.find(self, dir, 0.75)
+			if climbing:
+				_leap = 0.0
+				velocity = Vector3.ZERO
+				return
 	var deep := Game.streamer.water_at(global_position) - global_position.y
 	swimming = deep > SWIM - 0.05
 	if swimming:

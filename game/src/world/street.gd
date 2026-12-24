@@ -81,9 +81,22 @@ func wall(w: PackedFloat32Array, at: int, origin: Vector3) -> void:
 		solid.quad(b - lip + up, a - lip + up, a - lip + up + cap, b - lip + up + cap, -side, -u1, 0, -u0, 0.07, CONCRETE, cc)
 		if style == Wall.GRILLE:
 			_grille(a + up, b + up, dir, side, h - top, length)
-	var lift := Vector3(0, h, 0)
-	var under := Vector3(0, -0.5, 0)
-	hard.append_array(PackedVector3Array([a + under, b + under, b + lift, a + under, b + lift, a + lift]))
+	if style == Wall.HEDGE:                                       # nobody can stand on leaves
+		var lift := Vector3(0, h, 0)
+		var under := Vector3(0, -0.5, 0)
+		hard.append_array(PackedVector3Array([a + under, b + under, b + lift, a + under, b + lift, a + lift]))
+	else:
+		_barrier(a, b, -0.5, h + (0.07 if style == Wall.PLASTER or style == Wall.BLOCK else 0.0), 0.075)
+
+
+## Something upright to bump into and to climb over: two sides and a top to hold on to, `half` as thick to each side.
+func _barrier(a: Vector3, b: Vector3, low: float, high: float, half: float) -> void:
+	var side := Vector3(a.z - b.z, 0, b.x - a.x).normalized() * half
+	var lo := Vector3(0, low, 0)
+	var hi := Vector3(0, high, 0)
+	for s: Vector3 in [side, -side]:
+		hard.append_array(PackedVector3Array([a + s + lo, b + s + lo, b + s + hi, a + s + lo, b + s + hi, a + s + hi]))
+	hard.append_array(PackedVector3Array([a + side + hi, b + side + hi, b - side + hi, a + side + hi, b - side + hi, a - side + hi]))
 
 
 ## A fence of galvanised sheets nailed to posts. Every sheet weathers in its own way and none ends at quite the same height.
@@ -170,10 +183,7 @@ func gate(g: PackedFloat32Array, at: int, origin: Vector3) -> void:
 					_s.box(x0 + i * 0.14, 0.08, -0.01, x0 + i * 0.14 + 0.022, h - 0.1, 0.01, SMOOTH, c, false, false, true)
 			for y: float in [0.08, h * 0.5, h - 0.15]:
 				_s.box(x0, y, -0.03, x1, y + 0.06, 0.03, SMOOTH, c, true, true, true)
-		var p0 := place * Vector3(-w * 0.5, -0.4, 0)
-		var p1 := place * Vector3(w * 0.5, -0.4, 0)
-		var up := Vector3(0, h + 0.3, 0)
-		hard.append_array(PackedVector3Array([p0, p1, p1 + up, p0, p1 + up, p0 + up]))
+		_barrier(place * Vector3(-w * 0.5, 0, 0), place * Vector3(w * 0.5, 0, 0), -0.4, h - 0.1, 0.05)
 	solid.add(_s, place)
 
 

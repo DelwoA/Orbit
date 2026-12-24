@@ -717,3 +717,76 @@ func test_options_are_kept_after_quitting() -> void:
 		DirAccess.remove_absolute(Menu.SAVE)
 	else:
 		FileAccess.open(Menu.SAVE, FileAccess.WRITE).store_buffer(before)
+
+
+## Bug caught: the solid version of garden walls, gates and fences is a sheet without a top, so on the map nobody can climb them, although a test with a block passes.
+func test_walls_and_gates_can_be_climbed() -> void:
+	var me := Game.player
+	for town: Vector3 in [PILIYANDALA, KESBEWA]:
+		await _go(town)
+		var tried := {}
+		var failures := {}
+		for chunk: Chunk in Game.streamer.chunks.values():
+			if not chunk.near_ready:
+				continue
+			var walls := chunk.data.floats("walls")
+			for i in range(0, walls.size(), 9):
+				var a := Vector3(walls[i], walls[i + 1], walls[i + 2])
+				var b := Vector3(walls[i + 3], walls[i + 4], walls[i + 5])
+				var style := int(walls[i + 6])
+				if style != Street.Wall.NONE and style != Street.Wall.HEDGE and Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z)) > 2.0:
+					_try_wall((a + b) * 0.5, b - a, Street.Wall.keys()[style], tried, failures)
+			var gates := chunk.data.floats("gates")
+			for i in range(0, gates.size(), 7):
+				var at := Vector3(gates[i], gates[i + 1], gates[i + 2])
+				var run := Basis(Vector3.UP, -gates[i + 3]).x
+				var hit := PhysicsRayQueryParameters3D.create(at + run * 0.4 + run.cross(Vector3.UP) * 0.5 + Vector3(0, 0.8, 0), at + run * 0.4 - run.cross(Vector3.UP) * 0.5 + Vector3(0, 0.8, 0), 1)
+				if not get_world_3d().direct_space_state.intersect_ray(hit).is_empty():      # some stand open
+					_try_wall(at + run * 0.4, run, "GATE", tried, failures)
+		var total := 0
+		for style: String in tried:
+			total += tried[style]
+			check(failures.get(style, 0) <= tried[style] * 0.05, "%d of %d walls of the kind %s cannot be climbed" % [failures.get(style, 0), tried[style], style])
+		check(total > 40, "only %d walls tried" % total)
+	# One of them from start to end, with the keys: run, jump, hold on, and down on the other side.
+	await _go(Vector3(-277.9, 0, -883.4))
+	me.put(me.global_position, deg_to_rad(-168.5))
+	await _steps(0.3)
+	Input.action_press("forward")
+	await _steps(0.8)
+	Input.action_press("jump")
+	await _steps(0.05)
+	Input.action_release("jump")
+	var held := false
+	for i in 20:
+		held = held or me.climbing != null
+		await _steps(0.05)
+	check(held, "ran and jumped at a garden wall and did not get hold of it")
+	Input.action_release("forward")
+	await _steps(4.0)
+	check(me.climbing == null and me.global_position.z > -878.7, "did not get over the garden wall: at %s" % me.global_position)
+
+
+func _try_wall(middle: Vector3, run: Vector3, style: String, tried: Dictionary, failures: Dictionary) -> void:
+	var me := Game.player
+	var side := Vector3(-run.z, 0, run.x).normalized()
+	var p := middle + side * 0.6
+	p.y = Game.streamer.height_at(p) + 0.02
+	var space := get_world_3d().direct_space_state
+	var room := PhysicsShapeQueryParameters3D.new()
+	var man := CapsuleShape3D.new()
+	man.radius = 0.25
+	man.height = 1.6
+	room.shape = man
+	room.transform.origin = p + Vector3(0, 1.1, 0)
+	room.collision_mask = 3
+	room.exclude = [me.get_rid()]
+	if absf(p.y - middle.y) > 0.5 or not space.intersect_shape(room, 1).is_empty():
+		return                                                    # a bank, a post, a tree or a house in the way
+	me.global_position = p
+	tried[style] = tried.get(style, 0) + 1
+	if Climbing.find(me, -side) == null:
+		failures[style] = failures.get(style, 0) + 1
+	else:
+		me.body.idle()
+		me.body.poser.let_go_all(6.0)

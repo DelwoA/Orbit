@@ -21,8 +21,8 @@ var _start := 0.0
 var _tired := 0.0
 
 
-## Look for something to climb in this direction. Returns null when there is nothing.
-static func find(who: Player, toward: Vector3) -> Climbing:
+## Look for something to climb in this direction. Returns null when there is nothing. `square`: how directly it has to be in front, up to 1.
+static func find(who: Player, toward: Vector3, square := 0.35) -> Climbing:
 	toward.y = 0.0
 	if toward.length() < 0.1:
 		return null
@@ -40,7 +40,7 @@ static func find(who: Player, toward: Vector3) -> Climbing:
 	if face.collider is Vehicle and absf((face.collider as Vehicle).speed) > 0.8:
 		return null
 	c.dir = -Vector3(face.normal.x, 0, face.normal.z).normalized()
-	if c.dir.dot(toward.normalized()) < 0.35:
+	if c.dir.dot(toward.normalized()) < square:
 		return null
 	c._from = who.global_position
 	var up := c._find_edge(face.position, 0.45, FREE_AT)

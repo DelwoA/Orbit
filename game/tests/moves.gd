@@ -286,6 +286,27 @@ func test_over_a_garden_wall() -> void:
 	check(me.global_position.z < -1.2 and absf(me.global_position.y) < 0.1, "ended at %s" % me.global_position)
 
 
+## Who ran at a wall and pressed Space a little early jumped against it and fell back.
+func test_a_run_and_a_jump_end_on_the_wall() -> void:
+	for early: float in [1.3, 1.9, 2.5]:
+		for high: float in [1.7, 2.6]:
+			_block(Vector3(0, 0, -7.0), Vector3(6, high, 2.0))
+			me.put(Vector3(0, 0, 0), 0.0)
+			Input.action_press("forward")
+			await _until(func() -> bool: return me.global_position.z < -6.0 + early, 5.0)
+			Input.action_press("jump")
+			await _steps(0.05)
+			Input.action_release("jump")
+			await _until(func() -> bool: return me.climbing != null, 1.2)
+			check(me.climbing != null, "jumped %.1f m before a wall of %.1f m and did not get hold of it" % [early, high])
+			Input.action_release("forward")
+			await _until(func() -> bool: return me.climbing == null, 6.0)
+			await _steps(0.4)
+			check(absf(me.global_position.y - high) < 0.08, "ends at %.2f m on a wall of %.1f m" % [me.global_position.y, high])
+			for b in get_children().filter(func(n: Node) -> bool: return n.has_meta("block")):
+				b.free()
+
+
 func test_up_the_side_of_a_house() -> void:
 	_block(Vector3(0, 0, -4.0), Vector3(12, 7.0, 6.0))
 	me.put(Vector3(0, 0, -0.6), 0.0)
