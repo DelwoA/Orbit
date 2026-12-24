@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwu3nw5s24bv6"
-path="res://.godot/imported/wagon_Image_0.png-e7fe9d469f52a84389f4c3a04b9e9d99.ctex"
+uid="uid://c4qk522ou7qld"
+path="res://.godot/imported/sportage_Image_8.png-74e1c814daa6299b564373daddbd22bd.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "3a2f044461266e37a2b2dadfddfcc220"
+"md5": "6279ac71de67948963ca4deece18e06c"
 }
 
 [deps]
 
-source_file="res://assets/vehicles/wagon_Image_0.png"
-dest_files=["res://.godot/imported/wagon_Image_0.png-e7fe9d469f52a84389f4c3a04b9e9d99.ctex"]
+source_file="res://assets/vehicles/sportage_Image_8.png"
+dest_files=["res://.godot/imported/sportage_Image_8.png-74e1c814daa6299b564373daddbd22bd.ctex"]
 
 [params]
 

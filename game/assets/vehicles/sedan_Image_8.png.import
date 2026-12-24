@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bm8bab0xi7qd7"
-path="res://.godot/imported/wagon_Image_2.png-100f3a0ded0a5280ecfea5fac8cbaf0e.ctex"
+uid="uid://dqfmpbvc223jt"
+path="res://.godot/imported/sedan_Image_8.png-6fa214f2fe2029f37cd5b84d820d118c.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "f7dbf412550395f02c561442de005105"
+"md5": "6279ac71de67948963ca4deece18e06c"
 }
 
 [deps]
 
-source_file="res://assets/vehicles/wagon_Image_2.png"
-dest_files=["res://.godot/imported/wagon_Image_2.png-100f3a0ded0a5280ecfea5fac8cbaf0e.ctex"]
+source_file="res://assets/vehicles/sedan_Image_8.png"
+dest_files=["res://.godot/imported/sedan_Image_8.png-6fa214f2fe2029f37cd5b84d820d118c.ctex"]
 
 [params]
 
