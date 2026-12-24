@@ -48,7 +48,7 @@ func _physics_process(dt: float) -> void:
 		_add_animal(eye)
 	for i in range(walkers.size() - 1, -1, -1):
 		var w := walkers[i]
-		if w.body.global_position.distance_to(eye) > REACH + 25.0:
+		if w.body.global_position.distance_to(eye) > REACH + 25.0 or not Land.inside(Land.chunk_of(w.body.global_position)):
 			w.body.queue_free()
 			walkers.remove_at(i)
 			continue

@@ -15,9 +15,12 @@ void vertex() {
 }
 
 void fragment() {
-	if (texture(loaded_tex, at).r > 0.5) { discard; }
+	bool on_map = at == clamp(at, vec2(0.0), vec2(1.0));
+	if (on_map && texture(loaded_tex, at).r > 0.5) { discard; }
+	float trees = on_map ? canopy : texture(canopy_tex, 1.0 - abs(1.0 - mod(at, 2.0))).r;   // past the edge the map is mirrored
 	vec3 forest = vec3(0.050, 0.082, 0.026);
-	ALBEDO = mix(vec3(0.15, 0.135, 0.095), forest, smoothstep(0.3, 3.0, canopy));
+	vec3 bare = on_map ? vec3(0.15, 0.135, 0.095) : vec3(0.080, 0.098, 0.036);              // towns, and grass past the edge
+	ALBEDO = mix(bare, forest, smoothstep(0.3, 3.0, trees));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;
 }

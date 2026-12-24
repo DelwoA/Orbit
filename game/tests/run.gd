@@ -467,6 +467,15 @@ func test_edge_of_the_map() -> void:
 	check(car.global_position.z > Land.ORIGIN.y and car.global_position.y > Game.streamer.height_at(car.global_position) - 1.0, "drove over the edge to %s" % car.global_position)
 	check(car.global_position.z < road.z - 5.0, "the car did not get near the edge")
 	Game.player.leave()
+	Game.traffic_amount = 1.0
+	await _steps(6.0)
+	Game.traffic_amount = 0.0
+	var outside := 0
+	for v in Game.traffic.all():
+		outside += 0 if Land.inside(Land.chunk_of(v.global_position)) else 1
+	for w in Game.crowd.walkers:
+		outside += 0 if Land.inside(Land.chunk_of(w.body.global_position)) else 1
+	check(Game.traffic.all().size() > 5 and outside == 0, "%d vehicles and people float outside the map, of %d vehicles" % [outside, Game.traffic.all().size()])
 	for p: Dictionary in Land.info.places:
 		if not Rect2(Land.ORIGIN, Land.SIZE).has_point(Vector2(p.x, p.z)):
 			check(false, "%s can be searched but is outside the map" % p.name)

@@ -57,7 +57,7 @@ func _physics_process(dt: float) -> void:
 			loose.append(r.car)
 			continue
 		var d := r.car.global_position.distance_to(eye)
-		if d > FAR_LIMIT + 60.0:
+		if d > FAR_LIMIT + 60.0 or not Land.inside(Land.chunk_of(r.car.global_position)):
 			rides.remove_at(i)
 			r.car.queue_free()
 			continue

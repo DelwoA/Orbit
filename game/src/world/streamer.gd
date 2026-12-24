@@ -180,7 +180,7 @@ func _near_done() -> bool:
 ## After a jump to another place: true once the ground there can be stood on.
 func ready_at(p: Vector3) -> bool:
 	var c := Land.chunk_of(p)
-	return not Land.inside(c) or (chunks.has(c) and chunks[c].near_ready)
+	return chunks.has(c) and chunks[c].near_ready
 
 
 func is_settled() -> bool:

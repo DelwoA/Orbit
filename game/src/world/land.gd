@@ -4,6 +4,7 @@ class_name Land
 const CHUNK := 256.0
 const ORIGIN := Vector2(-5120, -3072)
 const SIZE := Vector2(10240, 6144)
+const BEYOND := 5000.0                                           # how far the land can be seen past the edge
 
 static var info: Dictionary
 static var ground: ShaderMaterial                                # copied for each chunk, with its own textures
@@ -108,17 +109,20 @@ static func inside(c: Vector2i) -> bool:
 	return c.x >= int(info.x0) and c.x < int(info.x1) and c.y >= int(info.z0) and c.y < int(info.z1)
 
 
-## The land beyond the loaded chunks, as one coarse mesh.
+## The land beyond the loaded chunks, as one coarse mesh. It goes on past the edge of the map, so that the edge does not look out over nothing.
 static func far_mesh(loaded: Texture2D) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var index := PackedInt32Array()
 	var step := 2
 	var w := (_far_n.x - 1) / step + 1
 	var h := (_far_n.y - 1) / step + 1
-	for z in h:
-		for x in w:
-			v.append(Vector3(ORIGIN.x + x * 16.0 * step, _far_height[z * step * _far_n.x + x * step], ORIGIN.y + z * 16.0 * step))
-	for z in h - 1:
+	for z in range(-1, h + 1):
+		for x in range(-1, w + 1):
+			var ix := clampi(x, 0, w - 1)
+			var iz := clampi(z, 0, h - 1)
+			v.append(Vector3(ORIGIN.x + ix * 16.0 * step + (x - ix) * BEYOND, _far_height[iz * step * _far_n.x + ix * step], ORIGIN.y + iz * 16.0 * step + (z - iz) * BEYOND))
+	w += 2
+	for z in h + 1:
 		for x in w - 1:
 			var i := z * w + x
 			index.append_array(PackedInt32Array([i, i + 1, i + w, i + 1, i + w + 1, i + w]))
