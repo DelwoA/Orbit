@@ -1,0 +1,5 @@
+These fonts are licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+NotoSansSinhala_wdth_wght.ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/sinhala)
+StickNoBills_wght.ttf: Copyright 2021 The Stick No Bills Project Authors (https://github.com/mooniak/stick-no-bills-font)
+Yaldevi_wght.ttf: Copyright 2021 The Yaldevi Project Authors (https://github.com/mooniak/yaldevi-font)

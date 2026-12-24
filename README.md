@@ -1,14 +1,87 @@
 # Orbit
 
-An open world driving and walking game set in the real streets south of Colombo, Sri Lanka:
-Piliyandala, Mavittara, Kesbewa and Polgasowita.
+An open world game set in the real streets south of Colombo, Sri Lanka: Piliyandala, Mavittara, Kesbewa and Polgasowita.
+Walk anywhere, get into any vehicle on the road, drive it, and fast travel to any place on the map. It runs on Macs with Apple Silicon.
 
-The roads, buildings, water and shops come from open map data. The game runs on macOS (Apple Silicon)
-and is built with Godot 4.8.
+![The Piliyandala clock tower at sunset](docs/images/clock-tower.jpg)
 
-Early development. The first playable build is in progress.
+| | |
+|---|---|
+| ![Driving down the Colombo-Horana Road after sunset](docs/images/night-drive.jpg) | ![Sunset over Kesbewa Lake](docs/images/kesbewa-lake.jpg) |
+| ![Rain in Piliyandala](docs/images/rain.jpg) | ![On foot in Polgasowita](docs/images/polgasowita.jpg) |
+| ![A lane in Mavittara](docs/images/mavittara.jpg) | ![The map with fast travel](docs/images/map.jpg) |
+
+## What is in it
+
+- **The real map.** 10 by 6 km, with 4,777 roads, the buildings, lakes, paddy fields, hills and trees where they really are. They come from
+  Overture Maps (December 2026), OpenStreetMap and satellite elevation and tree data.
+- **Real shops.** Shops and other places carry the names in the December 2026 map data. You can search almost 2,000 places on the map and go there.
+- **13 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Traffic keeps left, and drivers brake for you.
+- **People, dogs and cows**, a bread van that plays its tune, day and night, rain and thunder. You can swim, and an engine that goes under water stops.
+
+## Play
+
+You need a Mac with Apple Silicon and macOS 14 or later. It was made and tested on one machine, an M3 Pro with 18 GB of memory, where High runs at
+about 50 to 70 frames per second. On other Macs, start with Fast or Balanced (press Esc for the options).
+
+The first start prepares the graphics and can take a few minutes. After that it takes about 15 seconds.
+
+| Key | On foot | In a vehicle |
+|---|---|---|
+| W A S D or arrows | Walk | Accelerate, brake, reverse, steer |
+| Shift | Run | |
+| Space | Jump | Handbrake |
+| F or E | Get in | Get out |
+| H | | Horn |
+| R | | Put the vehicle back on its wheels |
+| C, mouse wheel | Camera | Camera |
+| M | Map and fast travel | Map and fast travel |
+| T, Y | Change the weather, move the clock on | The same |
+| P | Save a photo | Save a photo |
+| Esc | Pause and options | Pause and options |
+
+Gamepads are set up too, but nobody has tested them yet.
+
+## Build it
+
+You need [Godot 4.8](https://godotengine.org) and [uv](https://docs.astral.sh/uv/), and about 5 GB of free disk space.
+
+```sh
+cd pipeline
+uv run python pack_assets.py          # packs the textures, about 20 seconds
+cd ..
+godot --path game --import            # compresses them for the graphics chip, 5 to 15 minutes the first time
+godot --path game                     # play
+```
+
+To make the Mac app, install the export templates in Godot (Editor, Manage Export Templates) and run:
+
+```sh
+mkdir -p build
+godot --path game --export-release "macOS" ../build/Orbit.app
+```
+
+The app is signed for local use only, not notarised by Apple. A Mac that downloads it blocks it at first. To allow it, open System Settings,
+Privacy & Security, and choose Open Anyway.
+
+[docs/building.md](docs/building.md) explains how the world is made from the map data and how to make it again.
+
+## Test it
+
+```sh
+godot --headless --fixed-fps 60 --path game res://tests/run.tscn              # everything
+godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # tests with "water" in the name
+```
+
+## What it does not do
+
+- You cannot go inside buildings, and there are no missions, police or money.
+- House and shop fronts are generated from each building's outline, size and use. They are not copies of the real fronts.
+- Signs are redrawn from the names in the map data, so they do not look like the real boards. A shop the map does not know gets a general sign, such as "Book Shop".
+- A place that opened, closed or moved after December 2026, or that nobody mapped, is wrong or missing.
 
 ## Licence
 
-The code is MIT. Map data and third-party models keep their own licences, listed in `CREDITS.md`
-as they are added.
+The code is under the [MIT licence](LICENSE). The files in `game/world` are under the Open Database License 1.0, because they are made from OpenStreetMap
+and Overture Maps data. Models, textures and fonts keep their own licences, listed in [CREDITS.md](CREDITS.md). Shop and vehicle names belong to their
+owners, who have no connection with this project.
