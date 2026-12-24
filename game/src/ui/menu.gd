@@ -6,6 +6,7 @@ signal started
 signal resumed
 signal wants_map
 
+const PREPARED := "user://prepared"
 const SAVE := "user://options.cfg"
 # Name, most pixels across, share of them that is really drawn (the rest is filled in by MetalFX), shadow size, reflections, light bounce, volumetric haze
 const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true],
@@ -73,14 +74,22 @@ func _make_title() -> void:
 
 func progress(share: float, text: String) -> void:
 	_bar.size.x = 420.0 * clampf(share, 0.0, 1.0)
-	_note.text = text
+	_note.text = text + ("" if _prepared() else ". The first start prepares the graphics, which can take a few minutes.")
 	if text != "":
 		print("[%5.1f s] %s" % [Time.get_ticks_msec() / 1000.0, text])
+
+
+## True when this version has loaded completely before. The system keeps the shaders it compiled then, so later starts are quick.
+static func _prepared() -> bool:
+	return FileAccess.file_exists(PREPARED) and FileAccess.get_file_as_string(PREPARED) == ProjectSettings.get_setting("application/config/version")
 
 
 ## The map is there: fade the cover away and show the place behind the title.
 func ready_to_start() -> void:
 	_ready_to_start = true
+	var done := FileAccess.open(PREPARED, FileAccess.WRITE)
+	if done:
+		done.store_string(ProjectSettings.get_setting("application/config/version"))
 	_bar_back.visible = false
 	_note.visible = false
 	_go.visible = true

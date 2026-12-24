@@ -104,7 +104,9 @@ func _show_once() -> void:
 		all[i].position = Vector3((i % 6 - 2.5) * 4.0, i / 6 * 2.5 - 5.0, -16.0)
 		parade.add_child(all[i])
 	player.camera.add_child(parade)
+	atmosphere.set_weather(Atmosphere.Weather.RAIN, true)
 	await _frames(4)
+	atmosphere.set_weather(Atmosphere.Weather.CLEAR, true)
 	parade.queue_free()
 
 

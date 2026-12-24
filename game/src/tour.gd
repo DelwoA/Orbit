@@ -19,6 +19,9 @@ func _init(owner_: Node, list: String, folder: String) -> void:
 
 
 func _ready() -> void:
+	main.menu.ready_to_start()                                    # a picture of the title first
+	await get_tree().create_timer(1.6).timeout
+	_shot("title")
 	main.menu._title.visible = false
 	main.atmosphere.running = false
 	_view = main.stage

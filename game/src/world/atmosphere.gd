@@ -168,7 +168,7 @@ func _process(dt: float) -> void:
 func _apply(now: bool) -> void:
 	var dir := sun_direction(hour)
 	var up := dir.y
-	darkness = smoothstep(0.03, -0.10, up)
+	darkness = smoothstep(0.0, -0.17, up)                         # dusk lasts about 40 minutes this close to the equator
 	var length := 1.0 / maxf(up + 0.06, 0.05)
 	var red := Vector3(exp(-0.060 * length), exp(-0.125 * length), exp(-0.27 * length))
 	var clear := 1.0 - _storm * 0.93 - clampf(_cover - 0.42, 0.0, 0.2) * 1.2
