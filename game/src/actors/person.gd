@@ -14,16 +14,14 @@ const BLOUSES := [Color(0.80, 0.24, 0.26), Color(0.90, 0.84, 0.72), Color(0.24, 
 	Color(0.30, 0.40, 0.66), Color(0.84, 0.74, 0.34), Color(0.88, 0.88, 0.86), Color(0.44, 0.60, 0.32)]
 const TROUSERS := [Color(0.13, 0.13, 0.15), Color(0.20, 0.22, 0.28), Color(0.34, 0.29, 0.23), Color(0.46, 0.41, 0.33), Color(0.18, 0.24, 0.34), Color(0.26, 0.25, 0.24)]
 const UNIFORMS := ["medical_female_01", "female_adult_10"]       # never dyed
-const LOOPS := ["m_walk_neutral_01", "m_walk_neutral_02", "m_walk_cool_01", "m_walk_stroll_01", "m_walk_fast_01", "m_walk_fast_02", "m_walk_bruised", "m_run_slow_01",
-	"m_run_neutral", "m_run_neutral_01", "m_run_fast_01", "m_run_fast_02", "f_walk_neutral_01", "f_walk_neutral_02", "f_walk_stroll_01", "f_walk_fast_01", "f_run_neutral",
-	"f_run_fast_01", "m_idle_neutral_01", "m_idle_neutral_04", "m_idle_look_around_01", "m_idle_angry_01", "m_idle_nervous_01", "m_crouch_idle", "m_sit_chair_idle_neutral_01",
-	"m_cell_phone_talk_01", "m_cell_phone_textmessage", "m_gestic_talk_neutral_01", "m_gestic_talk_angry_01", "m_gestic_talk_angry_02", "m_gestic_listen_neutral_01",
-	"f_idle_neutral_01", "f_idle_angry_01", "f_idle_nervous_01", "f_crouch_idle", "f_gestic_talk_neutral_01", "f_gestic_talk_angry_01", "f_cell_phone_textmessage",
-	"f_sit_chair_idle_neutral_01", "guard", "hang", "climb_wall", "in_air", "swim", "tread_water", "drive"]
-const ONCE := ["jab", "cross", "hook", "uppercut", "push_kick", "roundhouse", "block", "step_in", "step_back", "hit_head", "hit_chest", "get_up_back", "get_up_front", "fall_back",
-	"drag_out", "dragged_out", "pull_person", "is_pulled", "stumble", "vault", "pull_up", "jump", "land", "m_run_start", "m_run_stop", "m_walk_start", "m_walk_stop",
-	"m_sit_down_chair_left", "m_sit_down_chair_right", "m_sit_stand_up_chair_left", "m_sit_stand_up_chair_right", "m_try_door_outwards"]
-const STRIKES := {"jab": "Bip01 L Hand", "cross": "Bip01 R Hand", "hook": "Bip01 L Hand", "uppercut": "Bip01 R Hand", "push_kick": "Bip01 R Foot", "roundhouse": "Bip01 R Foot"}
+const LOOPS := ["m_walk_neutral_01", "m_walk_fast_01", "m_run_neutral", "m_run_fast_01", "f_walk_neutral_01", "f_walk_fast_01", "f_run_neutral",
+	"f_run_fast_01", "m_idle_neutral_01", "m_idle_neutral_04", "m_idle_look_around_01", "m_idle_nervous_01", "m_crouch_idle", "m_sit_chair_idle_neutral_01",
+	"m_cell_phone_talk_01", "m_cell_phone_textmessage", "m_gestic_talk_neutral_01", "m_gestic_talk_angry_01", "f_idle_neutral_01", "f_idle_nervous_01",
+	"f_crouch_idle", "f_gestic_talk_neutral_01", "f_gestic_talk_angry_01", "f_cell_phone_textmessage", "f_sit_chair_idle_neutral_01", "guard", "climb_wall",
+	"in_air", "swim", "tread_water", "drive"]
+const ONCE := ["jab", "cross", "uppercut", "push_kick", "roundhouse", "block", "hit_head", "hit_chest", "get_up_back", "get_up_front", "drag_out",
+	"dragged_out", "vault", "pull_up", "jump", "land", "m_sit_down_chair_left", "m_sit_down_chair_right", "m_sit_stand_up_chair_right", "m_try_door_outwards"]
+const STRIKES := {"jab": "Bip01 L Hand", "cross": "Bip01 R Hand", "uppercut": "Bip01 R Hand", "push_kick": "Bip01 R Foot", "roundhouse": "Bip01 R Foot"}
 const RIDE := "ride"
 const HIPS := 0.90                                                # how high the hips stand in every clip
 # How long two clips blend into each other, unless the caller says otherwise.

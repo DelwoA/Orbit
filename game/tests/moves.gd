@@ -44,6 +44,7 @@ func _clear() -> void:
 	if me.car:
 		me._let_go_of(me.car)
 		me._back_on_foot(Vector3.ZERO, Vector3.ZERO)
+	Game.streamer.set("water", -INF)
 	me.put(Vector3.ZERO, 0.0)
 	me.fighter = Fighter.new(me.body)
 	Game.crowd.clear()
@@ -123,6 +124,22 @@ func test_a_long_fall_hurts_and_a_short_one_does_not() -> void:
 	check(absf(me.global_position.y) < 0.1, "stands at %.2f m after getting up" % me.global_position.y)
 
 
+## The speed of a fall was kept through fast travel and through water, and hurt or killed at the next step on firm ground.
+func test_an_old_fall_does_not_hurt_later() -> void:
+	me.global_position.y = 40.0
+	await _steps(2.0)
+	me.put(Vector3.ZERO, 0.0)
+	await _steps(0.6)
+	check(me.fighter.health == 100.0 and me._on_foot(), "health is %.0f after travelling in the middle of a fall" % me.fighter.health)
+	Game.streamer.set("water", 3.0)
+	me.global_position.y = 12.0
+	await _steps(3.0)
+	check(me.swimming, "does not swim in 3 m of water")
+	Game.streamer.set("water", -INF)                              # out of the water: 1.6 m down to the ground
+	await _steps(1.0)
+	check(me.fighter.health == 100.0 and me._on_foot(), "health is %.0f after a jump into water" % me.fighter.health)
+
+
 # ---- fighting
 
 func test_a_blow_lands_once_and_hurts() -> void:
@@ -189,6 +206,19 @@ func test_the_guard_takes_most_of_a_blow() -> void:
 	me.fighter.guarding = true
 	me.struck("cross", Vector3.BACK)
 	check(100.0 - me.fighter.health > open * 0.9, "the guard also covers the back")
+
+
+## Somebody who cowered stayed bent forward for good when a blow or a scare ended it, and an old guard kept stopping blows.
+func test_a_new_mood_starts_afresh() -> void:
+	var w := FlatWorld.person("male_adult_04", Vector3(0, 0, -3.0))
+	for ended: Callable in [func() -> void: Game.crowd._take_up(w, Crowd.Mood.FIGHTS), func() -> void: Game.crowd._scare(w, Vector3.FORWARD, 3.0)]:
+		Game.crowd._take_up(w, Crowd.Mood.COWERS)
+		await _steps(0.4)
+		check(w.person.poser.lean.y > 0.1, "does not cower")
+		w.fighter.guarding = true
+		ended.call()
+		check(w.person.poser.lean == Vector2.ZERO, "still bent forward")
+		check(not w.fighter.guarding, "still has the guard up")
 
 
 ## Without strength the player falls, and somebody has to be told so that the game can go on.
@@ -340,6 +370,27 @@ func test_up_the_side_of_a_house() -> void:
 	check(me.climbing == null, "cannot let go of the wall")
 
 
+## Climbing down ended only at the ground, so from a lower roof the way led through it into the house.
+func test_down_to_a_lower_roof() -> void:
+	_block(Vector3(0, 0, 0), Vector3(6, 3.0, 4.0))
+	_block(Vector3(0, 0, -4.0), Vector3(6, 12.0, 4.0))
+	me.put(Vector3(0, 0, -1.5), 0.0)
+	me.global_position.y = 3.05
+	await _steps(0.2)
+	Input.action_press("forward")
+	Input.action_press("jump")
+	await _steps(0.05)
+	Input.action_release("jump")
+	await _steps(2.0)
+	Input.action_release("forward")
+	check(me.climbing != null and me.global_position.y > 3.5, "did not climb the higher wall")
+	Input.action_press("back")
+	await _until(func() -> bool: return me.climbing == null, 8.0)
+	Input.action_release("back")
+	await _steps(0.4)
+	check(me.climbing == null and absf(me.global_position.y - 3.0) < 0.1, "ends at %.2f m instead of on the roof at 3 m" % me.global_position.y)
+
+
 func test_nothing_to_climb() -> void:
 	for p: Vector3 in [Vector3(0, 0, 0), Vector3(3, 0, 0)]:
 		if p.x > 0.0:                                             # a post is not a wall
@@ -418,6 +469,17 @@ func test_touching_a_vehicle_does_not_throw_it() -> void:
 	check(car.linear_velocity.length() < 1.5 and car.global_basis.y.y > 0.98, "running against it moves it at %.1f m/s" % car.linear_velocity.length())
 
 
+## Who pressed the key in the middle of a punch glided to the door in the pose of that punch.
+func test_boarding_ends_a_blow() -> void:
+	var car := FlatWorld.car("micra", Transform3D.IDENTITY, false)
+	me.put(Vector3(5.0, 0, 1.0), 0.0)
+	me.attack("jab")
+	await _steps(0.05)
+	me.enter(car)
+	await _steps(0.5)
+	check(me.boarding != null and me.body.playing() in Person.GAITS, "walks to the door in the pose %s" % me.body.playing())
+
+
 func test_changing_your_mind_on_the_way() -> void:
 	var car := FlatWorld.car("micra", Transform3D.IDENTITY)
 	me.put(Vector3(-2.2, 0, 1.0), 0.0)
@@ -448,8 +510,10 @@ func test_boarding_is_broken_off() -> void:
 	me.put(Vector3(2.0, 0, 0.6), 0.0)
 	me.enter(car)
 	await _until(func() -> bool: return me.boarding and me.boarding.step == Boarding.Step.PULL, 5.0)
+	var victim := me.boarding.victim
 	me.put(Vector3(30, 0, 30), 0.0)
 	await _steps(0.3)
+	check(victim != null and victim.get_parent() == Game.crowd and car.occupant() == null, "the driver is stuck half way out of the door")
 	check(me._on_foot() and me.body.get_parent() == me and me.global_position.distance_to(Vector3(30, 0, 30)) < 1.0, "travelling away left the player behind")
 	Input.action_press("forward")
 	await _steps(1.0)

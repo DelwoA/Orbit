@@ -217,6 +217,8 @@ func _walk(dt: float) -> void:
 	var deep := Game.streamer.water_at(global_position) - global_position.y
 	swimming = deep > SWIM - 0.05
 	if swimming:
+		_air = 0.0                                                # the water ends a fall
+		_fall = 0.0
 		velocity.y = clampf((deep - SWIM) * 3.0, -1.5, 2.0)
 	if deep > 0.4:
 		var most := 1.9 if swimming else 2.4
@@ -426,9 +428,7 @@ func _harm(amount: float) -> void:
 
 ## Fall over with this speed.
 func _go_down(speed: Vector3, from: Vehicle = null) -> void:
-	fighter.blow = ""
-	fighter.guarding = false
-	fighter.push = Vector3.ZERO
+	fighter.stop()
 	_wish = ""
 	climbing = null
 	body.fall(speed, from)
@@ -530,6 +530,8 @@ func enter(v: Vehicle) -> void:
 	if not _on_foot():
 		return
 	target = null
+	fighter.stop()
+	_wish = ""
 	boarding = Boarding.enter(self, v)
 
 
@@ -728,19 +730,26 @@ func _on_crash(strength: float) -> void:
 	_shake = clampf(_shake + strength * 0.05, 0.0, 0.7)
 	body.poser.hit(-car.global_basis.z, clampf(strength * 0.08, 0.1, 0.9), true)
 	if strength > 9.0:
-		_harm((strength - 9.0) * 3.0)
+		_harm(minf((strength - 9.0) * 3.0, fighter.health - 1.0))  # nobody passes out at the wheel
 	if Game.sound:
 		Game.sound.thump(global_position, clampf(strength / 9.0, 0.15, 1.0))
+
+
+## Stop getting into or out of a vehicle, and stand at `p` instead.
+func break_off(p: Vector3) -> void:
+	if boarding:
+		boarding.cancel()
+		boarding = null
+		_back_on_foot(p, Vector3.ZERO)
 
 
 ## Move to another place at once (fast travel). A vehicle comes along.
 func put(p: Vector3, heading := NAN) -> void:
 	p.y = maxf(Game.streamer.height_at(p) + 0.1, Game.streamer.water_at(p) - SWIM)
-	if boarding:
-		boarding.cancel()
-		boarding = null
-		_back_on_foot(p, Vector3.ZERO)
+	break_off(p)
 	climbing = null
+	_air = 0.0
+	_fall = 0.0
 	if body.ragdoll:
 		body.rise(p.y)
 		body.position = Vector3.ZERO
@@ -817,13 +826,13 @@ func _process(dt: float) -> void:
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-3.0 * dt))
 	var jolt := Vector3(sin(Time.get_ticks_msec() * 0.091), cos(Time.get_ticks_msec() * 0.077), 0) * _shake * 0.12
 	if _view == 2 and mode != 1 and mode != 3:
-		_through_the_eyes(look, jolt)
+		_through_the_eyes(look, jolt, dt)
 	else:
 		_place_camera(get_world_3d().direct_space_state, _head, look, look.z * _back + jolt, skip, dt)
 
 
 ## The camera sits just in front of the face, so that your own arms and the steering wheel can be seen.
-func _through_the_eyes(look: Basis, jolt: Vector3) -> void:
+func _through_the_eyes(look: Basis, jolt: Vector3, dt: float) -> void:
 	var sk := body.skeleton
 	var face: Vector3 = sk.global_transform * sk.get_bone_global_pose(body.poser.bone("Bip01 Head")).origin
 	if car:
@@ -832,7 +841,7 @@ func _through_the_eyes(look: Basis, jolt: Vector3) -> void:
 		var turned := Basis.from_euler(Vector3(pitch + 0.10, yaw, t.basis.get_euler().z * 0.6))
 		camera.global_transform = Transform3D(turned, t * (eye + Vector3(0, 0.07, -0.15)) + jolt)
 	else:
-		body.rotation.y = lerp_angle(body.rotation.y, yaw + PI, 0.35) if fighter.alert <= 0.0 else body.rotation.y
+		body.rotation.y = lerp_angle(body.rotation.y, yaw + PI, 1.0 - exp(-26.0 * dt)) if fighter.alert <= 0.0 else body.rotation.y
 		var foot := get_global_transform_interpolated().origin
 		var eye := Vector3(foot.x, maxf(face.y, foot.y + 0.9) + 0.07, foot.z)
 		camera.global_transform = Transform3D(look, eye - Basis(Vector3.UP, yaw).z * 0.17 + jolt)

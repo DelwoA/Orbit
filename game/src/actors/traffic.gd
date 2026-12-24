@@ -477,8 +477,7 @@ func hitting(p: Vector3) -> Vector3:
 
 
 ## The player takes over a vehicle. Returns the driver who sits in it and has to leave, or null.
-func release(v: Vehicle) -> Person:
-	var out := v.occupant()
+func release(v: Vehicle) -> void:
 	for i in rides.size():
 		if rides[i].car == v:
 			rides.remove_at(i)
@@ -487,4 +486,3 @@ func release(v: Vehicle) -> Person:
 	at_shops.erase(v)
 	if v not in loose:
 		loose.append(v)
-	return out

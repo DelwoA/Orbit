@@ -210,7 +210,7 @@ func _process(_dt: float) -> void:
 
 ## Knocked out: a moment to see it, then the nearest hospital.
 func _wake_in_hospital() -> void:
-	await get_tree().create_timer(2.6).timeout
+	await get_tree().create_timer(2.6, false).timeout
 	var best := Vector3.INF
 	var title := ""
 	for p: Dictionary in Land.info.places:
@@ -239,6 +239,7 @@ func travel(where: Vector3, title: String, heading: float, note := "Travelling")
 	where.z = clampf(where.z, Land.ORIGIN.y + 20.0, Land.ORIGIN.y + Land.SIZE.y - 20.0)
 	if player.car:
 		player.car.freeze = true
+	player.break_off(player.global_position)
 	Game.traffic.clear()
 	Game.crowd.clear()
 	streamer.jump(where)

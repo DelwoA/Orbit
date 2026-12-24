@@ -60,6 +60,9 @@ static func leave(who: Player, v: Vehicle) -> Boarding:
 
 ## Changed their mind on the way, or something else came first.
 func cancel() -> void:
+	if step == Step.PULL and not _thrown and is_instance_valid(victim):
+		_thrown = true
+		Game.crowd.adopt(victim, car.global_basis * Vector3(1.6 * side, 0.7, 0.0), car)      # half way out of the door already
 	if is_instance_valid(car):
 		car.braked = false
 		Game.traffic.hold(car, false)

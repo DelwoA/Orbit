@@ -205,6 +205,7 @@ func alarm(p: Vector3, reach: float, except: Walker = null) -> void:
 
 
 func _scare(w: Walker, away: Vector3, seconds: float) -> void:
+	_straighten(w)
 	away.y = 0.0
 	w.mood = Mood.FLEES
 	w.left = seconds
@@ -267,7 +268,14 @@ func bowl_over(w: Walker, dir: Vector3, speed: float) -> void:
 		Game.sound.punch(w.body.global_position + Vector3.UP, 0.4, true)
 
 
+## Before a new mood: up from cowering, and the guard down.
+func _straighten(w: Walker) -> void:
+	w.person.poser.lean = Vector2.ZERO
+	w.fighter.guarding = false
+
+
 func _take_up(w: Walker, mood: Mood) -> void:
+	_straighten(w)
 	w.mood = mood
 	w.left = 6.0
 	match mood:
@@ -328,7 +336,7 @@ func _step(w: Walker, dt: float) -> void:
 			_go(w, flee, w.speed, dt)
 			_face(w.body, w.flee, dt * 9.0)
 			w.person.move(w.speed, 0.16)
-			if w.left <= 0.0:
+			if w.left <= 0.0 and not _leave_the_road(w):
 				w.speed = 0.0
 				w.mood = Mood.STANDS
 				w.left = 5.0
@@ -338,7 +346,6 @@ func _step(w: Walker, dt: float) -> void:
 				w.person.play("f_crouch_idle" if w.person.woman else "m_crouch_idle", 0.3)
 				w.person.poser.lean = Vector2(0, 0.35)
 			if w.left <= 0.0:
-				w.person.poser.lean = Vector2.ZERO
 				_take_up(w, Mood.FLEES)
 		Mood.ARGUES: _step_argue(w, dt)
 		Mood.STANDS:
@@ -386,10 +393,24 @@ func _step_argue(w: Walker, dt: float) -> void:
 	else:
 		w.speed = 0.0
 		w.person.play("f_gestic_talk_angry_01" if w.person.woman else "m_gestic_talk_angry_01", 0.3)
-	if w.left <= 0.0:
+	if w.left <= 0.0 and not _leave_the_road(w):
 		w.mood = Mood.STANDS
 		w.left = 0.0
 		_stand(w)
+
+
+## Vehicles wait for people, so nobody may stay in the road: walk on along the nearer side of it. Returns false for who is not in a road.
+func _leave_the_road(w: Walker) -> bool:
+	var here := w.body.global_position
+	if not Roads.in_lane(here, 0.2):
+		return false
+	var road := Roads.nearest(here, 20.0, true)
+	var left := Vector3(road.dir.z, 0, -road.dir.x)
+	w.way = road.edge * 2
+	w.at = road.at
+	w.side = 1.0 if left.dot(here - road.point) >= 0.0 else -1.0
+	w.mood = Mood.WALKS
+	return true
 
 
 ## Come close, keep the fists up, strike now and then, and guard when a blow is on its way.

@@ -808,3 +808,18 @@ func test_one_version() -> void:
 	preset.load("res://export_presets.cfg")
 	var version: String = ProjectSettings.get_setting("application/config/version")
 	check(preset.get_value("preset.0.options", "application/short_version") == version and preset.get_value("preset.0.options", "application/version") == version, "the app has another version than %s" % version)
+
+
+## Bug caught: a driver who lost their vehicle argues, then stands in the road for good, and everybody behind waits.
+func test_nobody_stays_in_the_road() -> void:
+	await _go(KESBEWA)
+	var road := Roads.nearest(KESBEWA, 200.0, true)
+	for mood: Crowd.Mood in [Crowd.Mood.ARGUES, Crowd.Mood.FLEES]:
+		var p := Person.make(Person.MEN[0])
+		Game.crowd.add_child(p)
+		p.global_position = road.point
+		var w := Game.crowd.adopt(p)
+		w.mood = mood
+		w.left = 0.02
+		await _steps(6.0)
+		check(is_instance_valid(p) and not Roads.in_lane(p.global_position, 0.0), "still in the road 6 s after %s" % Crowd.Mood.keys()[mood])

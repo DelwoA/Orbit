@@ -18,7 +18,6 @@ var _from := Vector3.ZERO
 var _over := false                                                 # nothing to stand on behind the edge: go over it
 var _time := 0.0
 var _start := 0.0
-var _tired := 0.0
 
 
 ## Look for something to climb in this direction. Returns null when there is nothing. `square`: how directly it has to be in front, up to 1.
@@ -148,7 +147,6 @@ func _begin_pull() -> void:
 func _begin_wall(face: Vector3) -> void:
 	way = Way.WALL
 	_time = 0.0
-	_tired = 0.0
 	body.cut("climb_wall", Transform3D(_turn(), Vector3.ZERO), 0.25, 1.0, 0.0)
 	body.poser.let_go_all(6.0)
 	player.global_position = Vector3(face.x, _from.y + 0.12, face.z) - dir * 0.30
@@ -247,7 +245,8 @@ func _wall(dt: float, stick: Vector2, leap: bool) -> void:
 	player.global_position = Vector3(hold.position.x, here.y, hold.position.z) - dir * 0.30 + Vector3(0, up * dt, 0) + side * aside * dt
 	var going_pace := up if absf(up) > 0.05 else absf(aside)
 	body.play("climb_wall", 0.2, going_pace / CLIMB_PACE)
-	if up < 0.0 and player.global_position.y < Game.streamer.height_at(player.global_position) + 0.08:
+	var foot := player.global_position
+	if up < 0.0 and (foot.y < Game.streamer.height_at(foot) + 0.08 or not _ray(foot + Vector3(0, 0.5, 0), foot - Vector3(0, 0.08, 0)).is_empty()):      # the ground, or a lower roof
 		body.idle()
 		_finish(Vector3.ZERO)
 

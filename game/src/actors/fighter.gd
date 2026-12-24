@@ -47,6 +47,14 @@ func throw_blow(kind: String) -> bool:
 	return true
 
 
+## Something else begins: no blow, no guard, no reeling from a hit.
+func stop() -> void:
+	blow = ""
+	guarding = false
+	stunned = 0.0
+	push = Vector3.ZERO
+
+
 ## Seconds until the blow on its way lands.
 func lands_in() -> float:
 	return INF if blow == "" or _landed else Person.strikes[blow].time / BLOWS[blow].pace - _time
@@ -101,9 +109,7 @@ func take(kind: String, dir: Vector3, share := 1.0) -> bool:
 
 ## Drop to the ground from the last blow.
 func drop(kind: String, dir: Vector3) -> void:
-	blow = ""
-	guarding = false
-	stunned = 0.0
+	stop()
 	person.poser.fists = 0.0
 	var r := person.fall(dir * (1.0 + float(BLOWS[kind].push) * 0.35))
 	r.shove("Bip01 Head" if kind in HIGH else "Bip01 Spine1", (dir + Vector3(0, 0.35, 0)) * (13.0 if kind in HIGH else 60.0))

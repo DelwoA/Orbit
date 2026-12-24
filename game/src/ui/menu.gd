@@ -145,7 +145,7 @@ func _make_pause() -> void:
 	_slide(rows, "Mouse speed", 0.2, 3.0, func() -> float: return options.mouse, func(v: float) -> void:
 		options.mouse = v
 		apply())
-	var help := Style.label("W A S D  move or drive      Shift  run\nSpace  jump or handbrake      F  get in or out\nC  camera      M  map      H  horn\nR  turn a rolled vehicle over      P  photo", 16, false, Style.FADED)
+	var help := Style.label("W A S D  move or drive      Shift  run      Alt  stroll\nSpace  jump, climb or handbrake      F  get in or out\nLeft click  punch      Q  kick      Right click  guard\nC  camera      M  map      H  horn\nR  turn a rolled vehicle over      P  photo", 16, false, Style.FADED)
 	rows.add_child(help)
 	rows.add_child(Style.button("Quit the game", func() -> void: get_tree().quit()))
 

@@ -3,6 +3,9 @@ extends Streamer
 ## FlatWorld.build(owner) puts it in place of the real one, with a player, a crowd and traffic that stay empty.
 
 
+var water := -INF                                                 # height of the water everywhere
+
+
 class NoCrowd extends Crowd:
 	func _spot(_eye: Vector3, _first: bool) -> Dictionary:
 		return {}
@@ -103,4 +106,4 @@ func height_at(_p: Vector3) -> float:
 
 
 func water_at(_p: Vector3) -> float:
-	return -INF
+	return water
