@@ -145,6 +145,15 @@ func _second_start() -> void:
 	_new_updates()
 	updates.look()
 	await _until(State.FOUND)
+	_say("ready 0.3.0 1 1")
+	_new_updates()
+	updates.look()
+	_say("failed the disk is full.")
+	await _until(State.FAILED)
+	check(updates.note() == "That did not work: the disk is full." and updates.offer() == "Try again", "an update from before the last quit fails without a word: %s" % updates.note())
+	_script("found 0.3.0 0 26900000")
+	updates.look(true)
+	await _until(State.FOUND)
 
 
 func _menu() -> void:
@@ -160,6 +169,13 @@ func _menu() -> void:
 	_script("downloading 0.3.0 0 26900000")
 	_press(KEY_U)
 	check(updates.state == State.LOADING and not begun[0], "U does not start the update, or starts the game")
+	while not FileAccess.file_exists(folder.path_join("status")):
+		await get_tree().process_frame
+	_say("failed the disk is full.")
+	await _until(State.FAILED)
+	check(menu._offer.is_visible_in_tree() and "disk is full" in menu._offer.get_child(2).text, "the title says nothing about the failed update")
+	_say("downloading 0.3.0 0 26900000")
+	await _until(State.LOADING)
 	_press(KEY_U)
 	check(begun[0], "U is dead while the update is loading")
 	menu.free()

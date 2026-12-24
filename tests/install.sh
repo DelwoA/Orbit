@@ -25,6 +25,7 @@ pack() {
 	plutil -insert CFBundleExecutable -string Orbit "$app/Contents/Info.plist"
 	plutil -insert CFBundleIdentifier -string "${signer:-orbit.test}" "$app/Contents/Info.plist"
 	plutil -insert CFBundleShortVersionString -string "${inside:-$1}" "$app/Contents/Info.plist"
+	plutil -insert LSMinimumSystemVersion -string "${needs:-14.0}" "$app/Contents/Info.plist"
 	codesign -s - --force -r="designated => identifier \"${signer:-orbit.test}\"" "$app" 2>/dev/null
 	if [[ ${2:-} == tampered ]]; then echo changed > "$app/Contents/Resources/version"; fi
 	(cd "$box/pack" && zip -qry "$box/web/Orbit-$1-macOS-arm64.zip" Orbit)
@@ -75,18 +76,21 @@ cat > "$box/bin/curl" <<'C'
 on=
 while [[ $# -gt 0 ]]; do case $1 in -o) out=$2; shift ;; -C) on=1; shift ;; https://*) url=$1 ;; esac; shift; done
 if [[ $url != *.zip ]]; then cp "$box/release.json" "$out"; exit; fi
-[[ -e $box/full_disk ]] && exit 23
 have=0
 if [[ $on && -e $out ]]; then have=$(stat -f %z "$out"); else : > "$out"; fi
+[[ -e $box/no_ranges && $have != 0 ]] && exit 33
+[[ -e $box/full_disk ]] && { echo part >> "$out"; exit 23; }
 echo "${url##*/} from $have" >> "$box/fetched"
 if [[ -e $box/breaks_off ]]; then tail -c +$((have + 1)) "$box/web/${url##*/}" | head -c 100 >> "$out"; exit 18; fi
 tail -c +$((have + 1)) "$box/web/${url##*/}" >> "$out"
 C
 printf '#!/bin/bash\n/bin/sleep 0.05\n' > "$box/bin/sleep"
 printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
-printf '#!/bin/bash\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
+printf '#!/bin/bash\n[[ -e $box/pgrep_fails ]] && exit 3\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
 printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
-printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/no_room ]] && exit 1\n/usr/bin/head "$@"\n' > "$box/bin/head"
+printf '#!/bin/bash\n[[ -e $box/no_folder ]] && exit 1\n/usr/bin/mktemp "$@"\n' > "$box/bin/mktemp"
 chmod +x "$box/bin/"*
 
 # Runs it the way people do, through a pipe. Prints the last line it said.
@@ -242,6 +246,18 @@ check "what is there already counts" "$(status | cut -d' ' -f3)" 300
 update
 check "goes on where it stopped" "$(tail -1 "$box/fetched")" "Orbit-2.0-macOS-arm64.zip from 300"
 check "and works" "$(installed)" 2.0
+fresh
+pack 2.0
+touch "$box/breaks_off"
+update 2>/dev/null
+rm "$box/breaks_off"
+touch "$box/no_ranges"
+mkdir -p "$stage/new/Orbit/Orbit.app/Contents"
+echo old > "$stage/new/Orbit/Orbit.app/Contents/left over"
+update
+check "starts from the beginning when the network cannot do that" "$(installed)" 2.0
+check "nothing of an update that was killed gets into the app" "$(ls "$app/Contents" | grep -c left)" 0
+rm "$box/no_ranges"
 
 echo "anything wrong leaves the installed version alone"
 fails() { check "$1" "$(update 2>/dev/null; status)" "failed $2"; check "$1: still the old version" "$(installed)" 1.0; }
@@ -263,9 +279,24 @@ fresh
 pack 2.0
 touch "$box/full_disk"
 fails "no room for the download" "the disk is full."
+check "what it had downloaded makes room again" "$(ls "$stage" | grep -c zip)" 0
 rm "$box/full_disk"
+pack_small 2.0
+touch "$box/no_room"
+fails "no room to put a small update together" "the new version could not be put together. Is the disk full?"
+check "that makes room again too" "$(ls "$stage" | grep -c new)" 0
+rm "$box/no_room"
+fresh
+needs=99.0 pack 2.0
+fails "a version for a newer macOS" "Orbit 2.0 needs macOS 99.0."
+fresh
+pack 2.0
+chmod a-w "$app"
+fails "an app that belongs to somebody else" "this copy cannot be changed. Put Orbit in your Applications folder, or get the new version from github.com/DelwoA/Orbit/releases."
+check "found out before the download" "$(cat "$box/fetched" 2>/dev/null)" ""
+chmod u+w "$app"
 chmod a-w "$box/My Apps"
-fails "folder that may not be changed" "Orbit cannot be changed where it is now. Move it to the Applications folder, then open it from there."
+fails "folder that may not be changed" "this copy cannot be changed. Put Orbit in your Applications folder, or get the new version from github.com/DelwoA/Orbit/releases."
 chmod u+w "$box/My Apps"
 touch "$box/stuck" "$box/running"
 update 2>/dev/null &
@@ -276,20 +307,55 @@ wait $!
 check "the new app cannot be put in place" "$(installed)" 1.0
 check "the old one opens again after Restart" "$(cat "$box/opened")" "$app"
 rm "$box/stuck"
-fresh
-pack 2.0
-touch "$box/running"
-update 2>/dev/null &
-until_says ready
+says_again() { /bin/sleep 0.2; rm -f "$stage/status"; until_says "$1"; }    # so it is still at it now
+waiting() {                                                         # an update to 2.0 is ready and waits for the game to quit
+	fresh
+	pack 2.0
+	touch "$box/running"
+	update 2>/dev/null &
+	until_says ready
+}
+waiting
+echo changed > "$stage/new/Orbit/Orbit.app/Contents/Resources/version"
+rm "$box/running"
+wait $!
+check "changed while it waited" "$(status)" "failed the new version was changed while it waited. Try again."
+check "changed while it waited: still the old version" "$(installed)" 1.0
+waiting
+touch "$box/no_folder" "$stage/reopen"
+rm "$box/running"
+wait $!
+check "no folder for the swap" "$(status)" "failed $box/My Apps cannot be written to."
+check "the game opens again all the same" "$(cat "$box/opened")" "$app"
+rm "$box/no_folder"
+waiting
+touch "$stage/reopen"
+wait $!
+check "another Orbit stays open after Restart" "$(status)" "failed another Orbit is still open. Quit it, then try again."
+check "then the old version opens again" "$(cat "$box/opened") $(installed)" "$app 1.0"
+rm "$box/running"
+waiting
+touch "$box/started_again"
+rm "$box/running"
+until [[ -e $box/running ]]; do /bin/sleep 0.05; done
+says_again ready
+check "the game was started again during the move" "$(installed)" 1.0
+rm "$box/started_again" "$box/running"
+wait $!
+check "it waits once more" "$(installed)" 2.0
+waiting
+touch "$box/pgrep_fails"
+rm "$box/running"
+says_again ready
+check "not knowing whether the game runs counts as running" "$(installed)" 1.0
+rm "$box/pgrep_fails"
+wait $!
+waiting
 rm -rf "$app"
 rm "$box/running"
 wait $!
 check "an app that was thrown away does not come back" "$(ls -A "$box/My Apps")" ""
-fresh
-pack 2.0
-touch "$box/running"
-update 2>/dev/null &
-until_says ready
+waiting
 plutil -replace CFBundleShortVersionString -string 3.0 "$app/Contents/Info.plist"
 rm "$box/running"
 wait $!

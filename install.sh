@@ -21,7 +21,8 @@ RELEASES=${ORBIT_RELEASES:-"https://api.github.com/repos/DelwoA/Orbit/releases?p
 
 stop() {
 	if [[ -n ${stage:-} ]]; then
-		say "failed $1"
+		rm -rf "$stage/new"                                                  # first: on a full disk there is no room for the message
+		say "failed $1" || true
 		reopen
 	fi
 	echo "Orbit was not installed: $1" >&2
@@ -66,7 +67,9 @@ install() {
 
 # -a: this script can be a child of the game, and pgrep leaves out its own parents.
 running() {
-	pgrep -ax Orbit >/dev/null
+	local code=0
+	pgrep -ax Orbit >/dev/null || code=$?
+	[[ $code != 1 ]]                                                        # 1: none. Anything else is an error, and then it may be running
 }
 
 not_running() {
@@ -75,7 +78,7 @@ not_running() {
 
 # A hidden folder in $1 that goes away at the end: on the same disk, so moving the app is one step.
 work_in() {
-	work=$(mktemp -d "$1/.orbit.XXXXXX")                                    # not local: see the trap
+	work=$(mktemp -d "$1/.orbit.XXXXXX") || stop "$1 cannot be written to."    # not local: see the trap
 	trap 'rm -rf "$work"' EXIT
 }
 
@@ -147,7 +150,7 @@ update() {
 	exec >"$stage/log.txt" 2>&1
 	rm -f "$stage/reopen"
 	trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
-	[[ -w $(dirname "$app") ]] || stop "Orbit cannot be changed where it is now. Move it to the Applications folder, then open it from there."
+	[[ -w $(dirname "$app") && -w $app ]] || stop "this copy cannot be changed. Put Orbit in your Applications folder, or get the new version from github.com/DelwoA/Orbit/releases."
 	choose
 	fetch
 	rm -rf "$stage/new"
@@ -163,19 +166,37 @@ update() {
 		return
 	fi
 	[[ $(info "$new" CFBundleShortVersionString) == "$version" ]] || stop "the release holds another version than it says."
+	local least
+	least=$(info "$new" LSMinimumSystemVersion) || least=0
+	at_least "$(sw_vers -productVersion)" "$least" || stop "Orbit $version needs macOS $least."
 
 	trap '' INT HUP TERM                                                    # shutting down ends the game first, and then there is time for the swap
-	while running; do
-		say "ready $version $size $size"
-		sleep 1
-	done
-	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
+	wait_for_quit
 	work_in "$(dirname "$app")"
 	mv "$new" "$work/new.app" || stop "the new version could not be moved to $(dirname "$app"). Is the disk full?"
+	same_maker "$work/new.app" || stop "the new version was changed while it waited. Try again."    # that can be days
+	wait_for_quit                                                           # to another disk the move takes a while, and the game may have been started again
+	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
 	replace "$work/new.app" "$app"
 	tidy
 	say "newest $version"
 	reopen
+}
+
+# After Restart it should take a moment. Longer means that another Orbit is open, perhaps in the session of another user.
+wait_for_quit() {
+	local seconds=0
+	while running; do
+		say "ready $version $size $size"
+		sleep 1
+		if [[ -e $stage/reopen ]]; then seconds=$((seconds + 1)); fi
+		[[ $seconds -lt 30 ]] || stop "another Orbit is still open. Quit it, then try again."
+	done
+}
+
+# True when version $1 is $2 or later.
+at_least() {
+	[[ $(printf '%s\n' "$1" "$2" | sort -V | tail -1) == "$1" ]]
 }
 
 # Which version and which file: the small one with only the changes when there is one for the installed version, or else everything.
@@ -184,7 +205,7 @@ choose() {
 	look_up "$stage"
 	local small
 	have=$(info "$app" CFBundleShortVersionString) || stop "Orbit is no longer in $(dirname "$app")."
-	if [[ $(printf '%s\n' "$have" "$version" | sort -V | tail -1) == "$have" ]]; then
+	if at_least "$have" "$version"; then
 		tidy
 		say "newest $have"
 		exit
@@ -206,7 +227,10 @@ fetch() {
 		if [[ $try != 1 ]]; then step downloading sleep 5; fi
 		code=0
 		step downloading curl -fsSL -C - --connect-timeout 20 --speed-limit 1000 --speed-time 60 "$url" -o "$zip" || code=$?
-		[[ $code != 23 ]] || stop "the disk is full."
+		case $code in
+			23) rm -f "$zip"; stop "the disk is full." ;;
+			33) rm -f "$zip" ;;                                                # this network cannot go on in the middle of a file
+		esac
 		[[ $code != 0 ]] || break
 	done
 	[[ $code == 0 ]] || stop "the download broke off. Try again to carry on from there."

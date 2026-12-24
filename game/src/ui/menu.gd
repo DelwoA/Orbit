@@ -181,7 +181,8 @@ func _show_update() -> void:
 	_update.add_theme_color_override("font_disabled_color", Style.FADED)
 	_update_note.visible = _update.visible
 	_update_note.text = updates.note()
-	_offer.visible = _ready_to_start and updates.state in [Updates.State.FOUND, Updates.State.LOADING, Updates.State.PREPARING, Updates.State.READY]
+	_offer.visible = _ready_to_start and (updates.state in [Updates.State.FOUND, Updates.State.LOADING, Updates.State.PREPARING, Updates.State.READY]
+			or (updates.state == Updates.State.FAILED and updates.fetching()))
 	_offer.get_child(0).visible = updates.can_act()
 	_offer.get_child(1).text = updates.offer()
 	_offer.get_child(2).text = "" if updates.state == Updates.State.FOUND else updates.note()

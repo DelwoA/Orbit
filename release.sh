@@ -70,7 +70,10 @@ for i in 0 1 2; do
 	[[ $old != "$version" && $(printf '%s\n' "$FIRST" "$old" | sort -V | head -1) == "$FIRST" ]] || continue
 	echo "Making the small update from $old. Quit Orbit if it is open"
 	old_zip=Orbit-$old-macOS-arm64.zip
-	[[ -e build/$old_zip ]] || curl -fL --progress-bar "https://github.com/DelwoA/Orbit/releases/download/v$old/$old_zip" -o "build/$old_zip" || stop "version $old could not be downloaded."
+	sum=$(uv run --quiet --no-project python -c 'import json, sys; print(next(a["digest"][7:] for r in json.load(open(sys.argv[1])) for a in r["assets"] if a["name"] == sys.argv[2]))' "$work/releases.json" "$old_zip")
+	published() { echo "$sum  build/$old_zip" | shasum -a 256 -c - >/dev/null 2>&1; }    # the file here can be another build of that version
+	published || curl -fL --progress-bar "https://github.com/DelwoA/Orbit/releases/download/v$old/$old_zip" -o "build/$old_zip"
+	published || stop "version $old could not be downloaded."
 	ditto -x -k "build/$old_zip" "$work/$old"
 	app=$work/$old/Orbit/Orbit.app
 	mkdir -p "$work/small-$old/Orbit"

@@ -36,7 +36,9 @@ func look(asked := false) -> void:
 	if not FileAccess.file_exists(_script()):
 		return
 	if FileAccess.file_exists(_status()) and _age() < SILENCE and _word() in AT_WORK:
-		_read()                                                   # an update from before the last quit is still being fetched
+		_command = "--update"                                     # from before the last quit, and still at work
+		_asked = true
+		_read()
 		return
 	_run("--check", State.LOOKING, asked)
 
@@ -156,7 +158,6 @@ func _read() -> void:
 		bytes_here = parts[2].to_int() if parts.size() > 3 else 0
 		bytes_all = parts[3].to_int() if parts.size() > 3 else 0
 	if state in AT_WORK and _age() > SILENCE:
-		_command = "--update"
 		_fail("the update stopped.")
 	elif before != [state, bytes_here, reason]:
 		changed.emit()
