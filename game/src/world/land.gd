@@ -78,10 +78,11 @@ static func prepare() -> void:
 	rooms = PackedByteArray(boards.rooms)
 	_signs.clear()
 	var part := 1.0 / float(boards.page)
+	ad_page = 0
 	for r: Array in boards.rects:
+		ad_page = maxi(ad_page, int(r[0]) + 1)                    # the adverts follow the last page of boards; empty layers can come after them
 		_signs.append_array(PackedFloat32Array([r[0], r[1] * part, r[2] * part, r[3] * part, r[4] * part, r[5], r[6]]))
 	var pages: TextureLayered = load("res://assets/arrays/signs.png")
-	ad_page = pages.get_layers() - 3
 	sign_board = shader("sign", {"pages": pages})
 	wire = shader("wire")
 	lens = shader("signal")

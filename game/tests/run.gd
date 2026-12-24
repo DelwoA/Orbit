@@ -790,3 +790,21 @@ func _try_wall(middle: Vector3, run: Vector3, style: String, tried: Dictionary, 
 	else:
 		me.body.idle()
 		me.body.poser.let_go_all(6.0)
+
+
+## Bug caught: the page of the adverts is counted from the end of the picture sheet, which has empty layers unless the number of pages divides by four.
+func test_adverts_follow_the_last_page_of_boards() -> void:
+	var last := 0
+	for r: Array in JSON.parse_string(FileAccess.get_file_as_string("res://world/signs.json")).rects:
+		last = maxi(last, int(r[0]))
+	check(Land.ad_page == last + 1, "the adverts start at page %d, the boards end at %d" % [Land.ad_page, last])
+	var pages: TextureLayered = load("res://assets/arrays/signs.png")
+	check(pages.get_layers() >= Land.ad_page + 3, "only %d pages for boards and adverts" % pages.get_layers())
+
+
+## Bug caught: the app and the game name different versions, so the note about a slow first start stays away after an update.
+func test_one_version() -> void:
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	var version: String = ProjectSettings.get_setting("application/config/version")
+	check(preset.get_value("preset.0.options", "application/short_version") == version and preset.get_value("preset.0.options", "application/version") == version, "the app has another version than %s" % version)
