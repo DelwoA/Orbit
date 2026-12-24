@@ -183,7 +183,7 @@ func enter(v: Vehicle) -> void:
 	v.wake(-v.global_basis.z * v.speed * 0.3)
 	if Game.sound:
 		Game.sound.door(v.global_position)
-	if v.engine_on and not v.has_meta("driverless"):              # someone was driving: they get out and complain
+	if driver or (v.engine_on and not v.has_meta("driverless")):   # someone was driving: they get out and complain
 		var out := v.door() + v.global_basis.x * 0.7
 		if driver == null:
 			driver = Person.make(Person.MEN[randi() % Person.MEN.size()])

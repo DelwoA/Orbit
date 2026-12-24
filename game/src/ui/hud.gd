@@ -29,6 +29,7 @@ var _slow := 0.0
 var _reach := 170.0
 var _place_at := {}                                                # 64 m square -> places
 var _street_now := ""
+var _fading: Tween
 var _off_route := 0.0
 
 
@@ -146,13 +147,20 @@ func say(text: String, seconds := 4.0) -> void:
 func cover(title: String, note: String) -> void:
 	_fade_title.text = title
 	_fade_note.text = note
-	var t := create_tween()
-	t.tween_property(_fade, "modulate:a", 1.0, 0.25)
-	await t.finished
+	_fade_to(1.0, 0.25)
+	await _fading.finished
 
 
 func uncover() -> void:
-	create_tween().tween_property(_fade, "modulate:a", 0.0, 0.7)
+	_fade_to(0.0, 0.7)
+
+
+## Only one fade at a time, or an old one would take the cover away while the next place loads. It goes on while the game is paused.
+func _fade_to(alpha: float, seconds: float) -> void:
+	if _fading:
+		_fading.kill()
+	_fading = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_fading.tween_property(_fade, "modulate:a", alpha, seconds)
 
 
 func set_goal(p: Vector3) -> void:

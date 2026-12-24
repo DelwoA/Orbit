@@ -140,7 +140,7 @@ static func piece(e: int, from: float, to: float) -> PackedVector3Array:
 
 ## Points of the way by road from one place to another. Empty when there is no connection.
 static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
-	const WRONG_WAY := 100000.0                                   # added when the first or last road would be driven against its direction
+	const WRONG_WAY := 100000.0                                   # added when more than 5 m of the first or last road would be driven against its direction
 	var a := nearest(from, 400.0)
 	var b := nearest(to, 400.0)
 	if a.is_empty() or b.is_empty():
@@ -161,7 +161,7 @@ static func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 			var out_at := length[a.edge] * i
 			var in_at := length[b.edge] * k
 			var cost := absf(out_at - a.at) + absf(in_at - b.at)
-			if (i == 0 and a_one_way) or (k == 1 and b_one_way):
+			if (i == 0 and a_one_way and a.at > 5.0) or (k == 1 and b_one_way and length[b.edge] - b.at > 5.0):
 				cost += WRONG_WAY
 			for n in ids.size() - 1:
 				cost += nodes[ids[n]].distance_to(nodes[ids[n + 1]])

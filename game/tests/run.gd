@@ -228,10 +228,23 @@ func test_routes() -> void:
 		var from: Dictionary = Land.info.places[i * 31]
 		var to: Dictionary = Land.info.places[i * 17 + 900]
 		line = Roads.route(Vector3(from.x, 0, from.z), Vector3(to.x, 0, to.z))
+		check(line.size() > 1, "no route from %s to %s" % [from.name, to.name])
 		for k in line.size() - 1:
 			for part: float in [0.25, 0.5, 0.75]:
 				astray += 1 if Roads.nearest(line[k].lerp(line[k + 1], part), 3.0).is_empty() else 0
 	check(astray == 0, "%d points on 60 routes are not on a road" % astray)
+	# At the start of a one-way road that leads away from the goal: not down the whole one-way first.
+	var longer := 0
+	for e in Roads.length.size():
+		var at := Roads.nodes[Roads.edges[e * 8]]
+		if Roads.edges[e * 8 + 5] == 0 or Roads.length[e] < 150.0 or Roads.nearest(at).edge != e:
+			continue
+		var back := -Roads.along(e * 2, 0.0)[1]
+		line = Roads.route(at, at + back * 400.0)
+		if line.size() > 1 and _length(line) > Roads.length[e]:
+			var far := Roads.along(e * 2, Roads.length[e])[0]
+			longer += 1 if Array(line).any(func(q: Vector3) -> bool: return q.distance_to(far) < 0.5) and _length(Roads.route(at + back * 8.0, at + back * 400.0)) < _length(line) - 100.0 else 0
+	check(longer == 0, "%d routes run down a one-way road first" % longer)
 	Roads.route(PILIYANDALA, PILIYANDALA)
 	Roads.route(PILIYANDALA, Vector3(99999, 0, 99999))
 
@@ -506,6 +519,27 @@ func test_taking_a_knocked_three_wheeler() -> void:
 	check(_riders(car) == 1, "%d people sit in the three-wheeler" % _riders(car))
 	check(Game.crowd.walkers.size() == on_foot + 1, "%d drivers got out" % (Game.crowd.walkers.size() - on_foot))
 	Game.player.leave()
+	Game.traffic.clear()
+	car = await _car_on_road("tuktuk", KESBEWA)                   # knocked into a lake: the engine is off, the driver still sits there
+	Traffic.seat_driver(car, RandomNumberGenerator.new())
+	car.flooded = true
+	car.engine_on = false
+	Game.player.enter(car)
+	check(_riders(car) == 1, "%d people sit in the flooded three-wheeler" % _riders(car))
+	Game.player.leave()
+
+
+## Travelling again while the last cover still faded away showed the new place before it was there.
+func test_cover_while_travelling() -> void:
+	var hud := Hud.new()
+	add_child(hud)
+	await hud.cover("One", "")
+	hud.uncover()
+	await get_tree().create_timer(0.1).timeout
+	await hud.cover("Two", "")
+	await get_tree().create_timer(1.0).timeout
+	check(hud._fade.modulate.a > 0.99, "the cover is at %.2f while the map loads" % hud._fade.modulate.a)
+	hud.free()
 
 
 func _riders(car: Vehicle) -> int:
