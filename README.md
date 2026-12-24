@@ -32,7 +32,11 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 Download the zip from the [releases page](https://github.com/DelwoA/Orbit/releases), open it, and move Orbit.app to your Applications folder. Apple checks
 every version from 0.2.1 on for malware, so it opens like any other app: the first time, macOS only asks whether you want to open an app from the internet.
 
-You can also install it from Terminal. The same line updates it later:
+From 0.2.2 on, Orbit updates itself. When it starts, it asks GitHub whether there is a newer version, and sends nothing else. If there is one, press U on the
+title screen or choose Update in the pause menu (Esc). It downloads while you play, usually only what changed, and is there the next time you start.
+Check for updates in the pause menu looks again. Versions before 0.2.2 cannot do this: install the newest one over them once.
+
+You can also install it from Terminal. The same line updates any older version:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/DelwoA/Orbit/main/install.sh | bash
@@ -62,7 +66,7 @@ The first start prepares the graphics and can take a few minutes. After that it 
 | M | Map and fast travel | Map and fast travel |
 | T, Y | Change the weather, move the clock on | The same |
 | P | Save a photo | Save a photo |
-| Esc | Pause and options | Pause and options |
+| Esc | Pause, options and updates | Pause, options and updates |
 
 Gamepads are set up too, but nobody has tested them yet.
 
@@ -96,7 +100,8 @@ by Apple, see [docs/building.md](docs/building.md#release).
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn              # everything
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # tests with "water" in the name
 godot --headless --fixed-fps 60 --path game res://tests/moves.tscn            # walking, fights, climbing and taking vehicles, in a few seconds
-bash tests/install.sh                                                         # the installer, with a small stand-in for the app
+godot --headless --path game res://tests/updates.tscn                         # what the game shows of an update, in a few seconds
+bash tests/install.sh                                                         # the installer and the updater, with a small stand-in for the app
 ```
 
 ## What it does not do
