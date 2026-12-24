@@ -17,6 +17,7 @@ var _far_buildings: MeshInstance3D
 var _far_trees: Array[MultiMeshInstance3D] = []
 var _ground: MeshInstance3D
 var _near: Node3D
+var water := PackedFloat32Array()                                # empty when the chunk has none
 var _pending: Node3D
 var _full_ctrl: Texture2D
 var _small_ctrl: Texture2D
@@ -64,6 +65,7 @@ func build_far() -> bool:
 	add_child(_ground)
 
 	if data.has("water"):
+		water = data.floats("water")
 		_add_water()
 	_strips("line", Land.paint, 0.0)
 	_strips("deck", null, 0.0)
@@ -140,13 +142,11 @@ func _strips(name: String, material: Material, kind: float) -> void:
 
 
 func _add_water() -> void:
-	var w := data.floats("water")
 	var v := PackedVector3Array()
 	var step := 4.0
 	for z in 64:
 		for x in 64:
-			var i := z * 65 + x
-			var h := maxf(maxf(w[i], w[i + 1]), maxf(w[i + 65], w[i + 66]))
+			var h := _water_in(x, z)
 			if h < -900.0:
 				continue
 			var x0 := x * step
@@ -357,6 +357,20 @@ func drop_near() -> void:
 		_far_buildings.visible = true
 	for m in _far_trees:
 		m.material_override = null
+
+
+## Level of the water in one 4 m square, below -900 when it is dry.
+func _water_in(x: int, z: int) -> float:
+	var i := z * 65 + x
+	return maxf(maxf(water[i], water[i + 1]), maxf(water[i + 65], water[i + 66]))
+
+
+## Level of the lake or river at a world position, -INF where there is none.
+func water_height(x: float, z: float) -> float:
+	if water.is_empty():
+		return -INF
+	var h := _water_in(clampi(int((x - origin.x) / 4.0), 0, 63), clampi(int((z - origin.z) / 4.0), 0, 63))
+	return h if h > -900.0 else -INF
 
 
 ## Exact ground height at a world position, on the same triangles as the mesh.

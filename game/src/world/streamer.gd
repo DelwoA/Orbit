@@ -184,6 +184,12 @@ func height_at(p: Vector3) -> float:
 	return Land.rough_height(p.x, p.z)
 
 
+## Level of the water at this place, -INF where there is none.
+func water_at(p: Vector3) -> float:
+	var chunk: Chunk = chunks.get(Land.chunk_of(p))
+	return chunk.water_height(p.x, p.z) if chunk and not chunk.height.is_empty() else -INF
+
+
 # ---- grass ----
 
 func _make_grass() -> void:

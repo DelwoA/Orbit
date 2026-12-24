@@ -36,6 +36,7 @@ var gear := 1
 var lamps := false
 var lean := 0.0
 var engine_on := false
+var flooded := false                                             # stood in deep water; the engine will not run until the vehicle is moved
 var still := 0.0                                                 # seconds without moving, for traffic to recover after a knock
 
 var _model: Node3D
@@ -168,7 +169,13 @@ func _physics_process(dt: float) -> void:
 	var push := 0.0
 	var brake := 0.0
 	braking = false
-	if engine_on or driver:
+	var deep := Game.streamer.water_at(global_position) - global_position.y
+	if deep > 0.0:                                                # water slows it down and carries some of the weight
+		apply_central_force((Vector3.UP * 5.5 - linear_velocity * 1.6) * mass * minf(deep, 1.2))
+		flooded = flooded or deep > 0.9
+	if flooded:
+		engine_on = false
+	elif engine_on or driver:
 		if throttle > 0.01:
 			if speed < -0.8:
 				brake = throttle

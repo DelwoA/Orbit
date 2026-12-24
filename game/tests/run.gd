@@ -343,3 +343,43 @@ func test_goods_stand_on_the_ground() -> void:
 		for p in pen.v:
 			low = minf(low, p.y)
 		check(absf(low + 0.9) < 0.06, "thing %d starts at %.2f instead of -0.90" % [i, low])
+
+
+## Lakes are up to 3 m deep: people swim, engines flood, and it is always possible to get out again.
+func test_water() -> void:
+	await _go(Vector3(-613, 0, 199))
+	var lake := Vector3.INF
+	for i in 900:                                                 # look for the nearest deep place
+		var p := Vector3(-613, 0, 199) + Vector3(cos(i * 0.7), 0, sin(i * 0.7)) * i * 0.25
+		if Game.streamer.ready_at(p) and Game.streamer.water_at(p) - Game.streamer.height_at(p) > 2.5:
+			lake = p
+			break
+	check(lake != Vector3.INF, "no deep water at Kesbewa Lake")
+	check(Game.streamer.water_at(PILIYANDALA) == -INF, "there is water where the map has none")
+	var level := Game.streamer.water_at(lake)
+	Game.player.global_position = Vector3(lake.x, Game.streamer.height_at(lake) + 0.1, lake.z)
+	await _steps(3.0)
+	check(Game.player.swimming and absf(level - Game.player.global_position.y - Player.SWIM) < 0.15, "the swimmer floats at %.2f below the water" % (level - Game.player.global_position.y))
+	var from := Game.player.global_position
+	Input.action_press("forward")
+	Input.action_press("run")
+	await _steps(2.0)
+	Input.action_release("forward")
+	Input.action_release("run")
+	var way := from.distance_to(Game.player.global_position)
+	check(way > 1.5 and way < 4.5, "swam %.1f m in two seconds" % way)
+
+	var car := Vehicle.make("sedan", RandomNumberGenerator.new())
+	Game.traffic.add_child(car)
+	Game.traffic.parked.append(car)
+	car.global_position = Vector3(lake.x, level + 0.5, lake.z)
+	Game.player.enter(car)
+	await _steps(5.0)
+	check(car.flooded and not car.engine_on, "the engine still runs under water")
+	Game.player.leave()
+	await _steps(4.0)
+	check(Game.player.car == null and Game.player.swimming, "the driver does not come up again")
+	Game.player.enter(car)
+	Game.player.put(KESBEWA, 0.0)
+	check(not car.flooded, "the engine stays flooded after travelling to dry land")
+	Game.player.leave()

@@ -9,12 +9,14 @@ const WALK := 1.7
 const JOG := 3.6
 const SPRINT := 6.4
 const REACH := 4.2
+const SWIM := 1.3                                                 # deeper than this the feet leave the ground
 
 var car: Vehicle
 var body: Person
 var camera := Camera3D.new()
 var yaw := 0.0
 var pitch := -0.12
+var swimming := false
 var locked := false                                              # true while a menu or the map is open
 var target: Vehicle                                              # vehicle that can be entered right now
 var look_speed := 0.0025
@@ -30,6 +32,7 @@ var _shake := 0.0
 var _shape: CollisionShape3D
 var _step := 0.0
 var _smooth_y := 0.0
+var _told := false                                                # the message about the flooded engine was shown
 
 
 func _ready() -> void:
@@ -109,6 +112,15 @@ func _walk(dt: float) -> void:
 	else:
 		_air += dt
 		velocity.y -= 9.81 * dt * 1.15
+	var deep := Game.streamer.water_at(global_position) - global_position.y
+	swimming = deep > SWIM - 0.05
+	if swimming:
+		velocity.y = clampf((deep - SWIM) * 3.0, -1.5, 2.0)
+	if deep > 0.4:
+		var most := 1.9 if swimming else 2.4
+		var slow := Vector2(velocity.x, velocity.z).limit_length(most)
+		velocity = Vector3(slow.x, velocity.y, slow.y)
+	floor_snap_length = 0.0 if swimming else 0.45
 	if not Game.streamer.ready_at(global_position):
 		velocity = Vector3.ZERO                                   # the ground is not there yet
 	_climb(dt)
@@ -253,6 +265,9 @@ func _drive(dt: float) -> void:
 		car.handbrake = Input.is_action_pressed("jump")
 		car.horn = Input.is_action_pressed("horn")
 	global_position = car.global_position
+	if car.flooded and not _told and Game.hud:
+		Game.hud.say("The engine is full of water. Press F to get out.")
+	_told = car.flooded
 	_shake = move_toward(_shake, 0.0, dt * 2.5)
 
 
@@ -264,8 +279,10 @@ func _on_crash(strength: float) -> void:
 
 ## Move to another place at once (fast travel). A vehicle comes along.
 func put(p: Vector3, heading := NAN) -> void:
-	p.y = Game.streamer.height_at(p) + 0.1
+	p.y = maxf(Game.streamer.height_at(p) + 0.1, Game.streamer.water_at(p) - SWIM)
 	if car:
+		car.flooded = false
+		car.engine_on = true
 		var turn := car.global_rotation.y if is_nan(heading) else heading
 		car.global_transform = Transform3D(Basis(Vector3.UP, turn), p + Vector3(0, 0.35, 0))
 		car.linear_velocity = Vector3.ZERO
@@ -335,4 +352,5 @@ func _place_camera(space: PhysicsDirectSpaceState3D, from: Vector3, look: Basis,
 	_cam = Vector3(now, 1, 1)
 	var p := from + offset * now
 	p.y = maxf(p.y, Game.streamer.height_at(p) + 0.25) if p.y > Game.streamer.height_at(p) - 3.0 else p.y
+	p.y = maxf(p.y, Game.streamer.water_at(p) + 0.3)
 	camera.global_transform = Transform3D(look, p)
