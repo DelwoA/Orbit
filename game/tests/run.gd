@@ -705,14 +705,18 @@ func test_boards_stand_beside_the_road() -> void:
 ## Changed options were lost when the game was closed from the menu.
 func test_options_are_kept_after_quitting() -> void:
 	var before := FileAccess.get_file_as_bytes(Menu.SAVE)         # the player's own, put back below
+	var updates := Updates.new()
 	var menu := Menu.new()
+	menu.updates = updates
 	add_child(menu)
 	menu.options.volume = 0.35
 	menu.free()
 	var again := Menu.new()
+	again.updates = updates
 	add_child(again)
 	check(is_equal_approx(again.options.volume, 0.35), "the volume is %.2f after closing the game" % again.options.volume)
 	again.free()
+	updates.free()
 	if before.is_empty():
 		DirAccess.remove_absolute(Menu.SAVE)
 	else:

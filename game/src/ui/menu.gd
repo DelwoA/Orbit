@@ -12,6 +12,7 @@ const SAVE := "user://options.cfg"
 const QUALITY := [["Fast", 1728, 0.55, 2048, false, false, false, false], ["Balanced", 2048, 0.60, 4096, true, false, true, true],
 	["High", 2560, 0.60, 4096, true, false, true, true], ["Ultra", 3456, 0.70, 8192, true, true, true, true]]
 
+var updates: Updates
 var options := {"quality": 2, "volume": 0.8, "mouse": 1.0, "traffic": 1.0}
 var _title := Control.new()
 var _pause := Control.new()
@@ -19,6 +20,7 @@ var _bar: ColorRect
 var _bar_back: ColorRect
 var _note: Label
 var _go: HBoxContainer
+var _offer := HBoxContainer.new()                                 # a new version, on the title screen
 var _ready_to_start := false
 var _begun := false
 var _stage: Stage
@@ -36,6 +38,7 @@ func _ready() -> void:
 		options.quality = clampi(options.quality, 0, QUALITY.size() - 1)
 	_make_title()
 	_make_pause()
+	updates.changed.connect(_show_update)
 
 
 func _make_title() -> void:
@@ -70,6 +73,13 @@ func _make_title() -> void:
 	_go.visible = false
 	_title.add_child(_go)
 	Hud._pin(_go, Vector2(0, 1), Rect2(84, -126, 400, 36))
+	_offer.add_theme_constant_override("separation", 12)
+	_offer.add_child(Style.key("U"))
+	_offer.add_child(Style.shadow(Style.label("", 20, false, Style.PAPER, 600)))
+	_offer.add_child(Style.shadow(Style.label("", 18, false, Style.FADED)))
+	_offer.visible = false
+	_title.add_child(_offer)
+	Hud._pin(_offer, Vector2(0, 1), Rect2(84, -78, 0, 36))
 
 
 func progress(share: float, text: String) -> void:
@@ -93,11 +103,16 @@ func ready_to_start() -> void:
 	_bar_back.visible = false
 	_note.visible = false
 	_go.visible = true
+	_show_update()
 	create_tween().tween_property(_title.get_node("Back"), "color:a", 0.0, 1.2)
 
 
 func _input(event: InputEvent) -> void:
-	if _ready_to_start and not _begun and ((event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) \
+	if _offer.is_visible_in_tree() and updates.can_act() and ((event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_U) \
+			or (event is InputEventMouseButton and event.pressed and _offer.get_global_rect().has_point(event.position))):
+		get_viewport().set_input_as_handled()
+		updates.act()
+	elif _ready_to_start and not _begun and ((event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) \
 			or (event is InputEventJoypadButton and event.pressed)):
 		_begun = true
 		get_viewport().set_input_as_handled()
@@ -147,10 +162,35 @@ func _make_pause() -> void:
 		apply())
 	var help := Style.label("W A S D  move or drive      Shift  run      Alt  stroll\nSpace  jump, climb or handbrake      F  get in or out\nLeft click  punch      Q  kick      Right click  guard\nC  camera      M  map      H  horn\nR  turn a rolled vehicle over      P  photo", 16, false, Style.FADED)
 	rows.add_child(help)
+	_update = Style.button("", updates.act)
+	_update.add_theme_stylebox_override("disabled", _update.get_theme_stylebox("normal"))
+	rows.add_child(_update)
+	_update_note = Style.label("", 16, false, Style.FADED)
+	_update_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(_update_note)
 	rows.add_child(Style.button("Quit the game", func() -> void: get_tree().quit()))
+	_show_update()
+
+
+## The button in the pause menu, and the line under Start while the title is there.
+func _show_update() -> void:
+	_update.visible = updates.state != Updates.State.OFF
+	_update.text = updates.offer()
+	_update.disabled = not updates.can_act()
+	_update.add_theme_color_override("font_color", Style.PLATE if updates.state in [Updates.State.FOUND, Updates.State.READY] else Style.PAPER)
+	_update.add_theme_color_override("font_disabled_color", Style.FADED)
+	_update_note.visible = _update.visible
+	_update_note.text = updates.note()
+	_offer.visible = _ready_to_start and (updates.state in [Updates.State.FOUND, Updates.State.LOADING, Updates.State.PREPARING, Updates.State.READY]
+			or (updates.state == Updates.State.FAILED and updates.fetching()))
+	_offer.get_child(0).visible = updates.can_act()
+	_offer.get_child(1).text = updates.offer()
+	_offer.get_child(2).text = "" if updates.state == Updates.State.FOUND else updates.note()
 
 
 var _refresh: Array[Callable] = []
+var _update: Button
+var _update_note: Label
 
 
 func _choice(rows: VBoxContainer, title: String, names: Array, read: Callable, write: Callable) -> void:

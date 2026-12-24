@@ -97,8 +97,8 @@ godot --path game res://tests/acts.tscn -- /path/to/picture.png steal bus
 ## Release
 
 `./release.sh` builds the app, signs it as Arno & Co. LLC, sends it to Apple to be checked for malware (notarisation) and packs it as
-`build/Orbit-<version>-macOS-arm64.zip`. At the end it unpacks that file, marks it the way a browser does and asks macOS whether it would open. It publishes
-nothing. Without notarisation, macOS blocks the app for everyone who downloads it in a browser, as it did with 0.1.0 and 0.2.0.
+`build/Orbit-<version>-macOS-arm64.zip`. It unpacks that file, marks it the way a browser does and asks macOS whether it would open. Then it makes the
+[small updates](#updates) and tries each one out. It publishes nothing, and ends with the command that does. Without notarisation, macOS blocks the app for everyone who downloads it in a browser, as it did with 0.1.0 and 0.2.0.
 
 Before the first release on a Mac:
 
@@ -110,4 +110,23 @@ Before the first release on a Mac:
    xcrun notarytool store-credentials orbit --apple-id <email> --team-id FMS4W53T57
    ```
 
-For each release, raise the version in `game/project.godot` and `game/export_presets.cfg`. A published file is never replaced, because its SHA-256 is known.
+For each release, raise the version in `game/project.godot` and `game/export_presets.cfg`, run `./release.sh`, and publish all the files it names in one go.
+Players are offered the new version the next time they start the game. A published file is never replaced, because its SHA-256 is known.
+
+## Updates
+
+The game (`game/src/updates.gd`) only shows an update and asks for it. The work is done by `install.sh`, which `release.sh` puts inside the app:
+
+1. When the game starts, `install.sh --check` asks GitHub for the newest release and compares the versions.
+2. When the player agrees, `install.sh --update` downloads it into the player's data folder. A download that broke off goes on where it stopped.
+3. It checks the SHA-256, and that the new app is whole and signed by the same developer as the installed one.
+4. It waits until the game has quit, puts the new app in the place of the old one, and opens it if the player chose Restart. If anything goes wrong, the old one stays.
+
+A small update, `Orbit-<new>-from-<old>.zip`, holds the new app without its game file, the parts of that file that changed, and a list that says how to put it together
+(`pipeline/small_update.py`). `release.sh` makes one from each of the last three versions, and runs the updater inside that older version to see that the result is
+exactly the new app. Players of older versions, or with a changed copy, are offered the full download.
+
+An installed version keeps the updater it came with. So these must stay as they are, or older versions can only be updated by hand: the address of the repository, the names
+of the files on the releases page, what is in them, the name of the app, and the developer who signs it.
+
+To try an update without publishing it, start the app with `ORBIT_RELEASES` set to the address of a file like GitHub's answer; `release.sh` shows what has to be in it.

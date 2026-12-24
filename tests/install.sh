@@ -5,7 +5,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 box=$(mktemp -d)
-trap 'chmod -R u+w "$box"; rm -rf "$box"' EXIT
+trap 'chflags -R nouchg "$box"; chmod -R u+w "$box"; rm -rf "$box"' EXIT
 export box
 failed=0
 
@@ -13,24 +13,59 @@ check() {
 	if [[ $2 == "$3" ]]; then echo "  ok     $1"; else echo "  FAILED $1: expected '$3', got '$2'"; failed=1; fi
 }
 
-# A signed app that only holds its version, packed like a release.
+# A signed app that only holds its version and a small game file, packed like a release.
 pack() {
 	local app=$box/pack/Orbit/Orbit.app
-	rm -rf "$box/pack" "$box/orbit.zip"
-	mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+	rm -rf "$box/pack" "$box/web"
+	mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$box/web"
 	cp /usr/bin/true "$app/Contents/MacOS/Orbit"
 	echo "$1" > "$app/Contents/Resources/version"
+	game_file "$1" "$app/Contents/Resources/Orbit.pck"
 	plutil -create xml1 "$app/Contents/Info.plist"
 	plutil -insert CFBundleExecutable -string Orbit "$app/Contents/Info.plist"
-	plutil -insert CFBundleIdentifier -string orbit.test "$app/Contents/Info.plist"
-	codesign -s - --force "$app" 2>/dev/null
+	plutil -insert CFBundleIdentifier -string "${signer:-orbit.test}" "$app/Contents/Info.plist"
+	plutil -insert CFBundleShortVersionString -string "${inside:-$1}" "$app/Contents/Info.plist"
+	plutil -insert LSMinimumSystemVersion -string "${needs:-14.0}" "$app/Contents/Info.plist"
+	codesign -s - --force -r="designated => identifier \"${signer:-orbit.test}\"" "$app" 2>/dev/null
 	if [[ ${2:-} == tampered ]]; then echo changed > "$app/Contents/Resources/version"; fi
-	(cd "$box/pack" && zip -qry "$box/orbit.zip" Orbit)
-	release "$1" "sha256:$(shasum -a 256 "$box/orbit.zip" | cut -d' ' -f1)"
+	(cd "$box/pack" && zip -qry "$box/web/Orbit-$1-macOS-arm64.zip" Orbit)
+	release "$1"
 }
 
+# What GitHub would answer for the files in $box/web. The full download comes last, so nothing may count on its place.
 release() {
-	echo "[{\"tag_name\": \"v$1\", \"assets\": [{\"browser_download_url\": \"https://example.test/orbit.zip\", \"digest\": \"$2\"}]}]" > "$box/release.json"
+	local file list=
+	for file in $(ls -r "$box/web"); do
+		list+=", {\"name\": \"$file\", \"size\": $(stat -f %z "$box/web/$file"), \"browser_download_url\": \"https://example.test/$file\", \"digest\": \"${2-sha256:$(shasum -a 256 "$box/web/$file" | cut -d' ' -f1)}\"}"
+	done
+	echo "[{\"tag_name\": \"v$1\", \"assets\": [${list#, }]}]" > "$box/release.json"
+}
+
+# A file in the format of Godot's game file (version 4): three parts that never change and one that holds the version.
+game_file() {
+	python3 -I - "$1" "$2" <<'P'
+import hashlib, struct, sys
+parts = {"a.bin": b"a" * 5000, "version": sys.argv[1].encode() * 40, "b.bin": bytes(range(256)) * 90, "c.bin": b"c" * 77}
+body, index = b"", struct.pack("<I", len(parts))
+for name, data in parts.items():
+    index += struct.pack("<I", len(name)) + name.encode() + struct.pack("<2Q", len(body), len(data)) + hashlib.md5(data).digest() + bytes(4)
+    body += data + bytes(-len(data) % 32)
+open(sys.argv[2], "wb").write(b"GDPC" + struct.pack("<5I2Q", 4, 4, 8, 0, 2, 112, 112 + len(body)) + bytes(72) + body + index)
+P
+}
+
+# Adds the file with only the changes since the version that is installed, made the way release.sh makes it.
+pack_small() {
+	local from to=$box/pack/Orbit/Orbit.app name
+	from=$(installed)
+	name=Orbit-$1-from-$from
+	rm -rf "$box/small"
+	mkdir -p "$box/small/Orbit"
+	cp -R "$to" "$box/small/Orbit/"
+	rm "$box/small/Orbit/Orbit.app/Contents/Resources/Orbit.pck"
+	python3 -I "$here/pipeline/small_update.py" "$box/My Apps/Orbit.app/Contents/Resources/Orbit.pck" "$to/Contents/Resources/Orbit.pck" "$box/small/Orbit"
+	(cd "$box/small" && zip -qry "$box/web/$name.zip" Orbit)
+	release "$1"
 }
 
 # Commands that would reach outside the box.
@@ -38,13 +73,24 @@ mkdir "$box/bin"
 cat > "$box/bin/curl" <<'C'
 #!/bin/bash
 [[ -e $box/offline ]] && exit 6
-while [[ $# -gt 0 ]]; do case $1 in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done
-if [[ $url == *.zip ]]; then cp "$box/orbit.zip" "$out"; else cp "$box/release.json" "$out"; fi
+on=
+while [[ $# -gt 0 ]]; do case $1 in -o) out=$2; shift ;; -C) on=1; shift ;; https://*) url=$1 ;; esac; shift; done
+if [[ $url != *.zip ]]; then cp "$box/release.json" "$out"; exit; fi
+have=0
+if [[ $on && -e $out ]]; then have=$(stat -f %z "$out"); else : > "$out"; fi
+[[ -e $box/no_ranges && $have != 0 ]] && exit 33
+[[ -e $box/full_disk ]] && { echo part >> "$out"; exit 23; }
+echo "${url##*/} from $have" >> "$box/fetched"
+if [[ -e $box/breaks_off ]]; then tail -c +$((have + 1)) "$box/web/${url##*/}" | head -c 100 >> "$out"; exit 18; fi
+tail -c +$((have + 1)) "$box/web/${url##*/}" >> "$out"
 C
+printf '#!/bin/bash\n/bin/sleep 0.05\n' > "$box/bin/sleep"
 printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
-printf '#!/bin/bash\n[[ -e $box/running ]]\n' > "$box/bin/pgrep"
+printf '#!/bin/bash\n[[ -e $box/pgrep_fails ]] && exit 3\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
 printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
-printf '#!/bin/bash\n[[ -e $box/stuck && $1 == */new/* ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* ]] && exit 1\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n[[ -e $box/slow_disk && $2 == */new.app ]] && /bin/sleep 3\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/no_room ]] && exit 1\n/usr/bin/head "$@"\n' > "$box/bin/head"
+printf '#!/bin/bash\n[[ -e $box/no_folder ]] && exit 1\n/usr/bin/mktemp "$@"\n' > "$box/bin/mktemp"
 chmod +x "$box/bin/"*
 
 # Runs it the way people do, through a pipe. Prints the last line it said.
@@ -100,5 +146,237 @@ touch "$box/stuck_twice"
 install >/dev/null
 check "the old version is kept when it cannot be put back" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 2.0
 check "opened only after the two installs" "$(wc -l < "$box/opened" | tr -d ' ')" 2
+rm "$box/stuck_twice"
+
+# From here on the way the game does it: it starts the script inside the app, and reads what that writes into a file.
+script=$here/install.sh
+stage="$box/player data/update"
+app="$box/My Apps/Orbit.app"
+status() { cat "$stage/status" 2>/dev/null; }
+look() { PATH="$box/bin:$PATH" bash "$script" --check "$app" "$stage"; }
+update() { PATH="$box/bin:$PATH" bash "$script" --update "$app" "$stage"; }
+until_says() { local i; for i in {1..200}; do [[ $(status) == $1* ]] && return; /bin/sleep 0.05; done; echo "  (still: $(status))"; }
+fresh() {                                                           # version 1.0 is installed and nothing has been downloaded
+	rm -rf "$box/My Apps" "$stage" "$box/fetched" "$box/opened"
+	pack 1.0
+	mkdir -p "$box/My Apps"
+	cp -R "$box/pack/Orbit/Orbit.app" "$app"
+}
+
+echo "the game looks for a new version"
+fresh
+look
+check "the same version" "$(status)" "newest 1.0"
+pack 0.9
+look
+check "an older one is not offered" "$(status)" "newest 1.0"
+pack 1.0.10
+look
+check "a newer one, with its size" "$(status)" "found 1.0.10 0 $(stat -f %z "$box/web/Orbit-1.0.10-macOS-arm64.zip")"
+plutil -replace CFBundleShortVersionString -string 1.0.9 "$app/Contents/Info.plist"
+look
+check "1.0.10 is newer than 1.0.9" "$(status | cut -d' ' -f1,2)" "found 1.0.10"
+pack 2.0
+pack_small 2.0
+look
+check "the small file when there is one for this version" "$(status | cut -d' ' -f1,2)" "found 2.0"
+fresh
+pack 2.0
+pack_small 2.0
+look
+check "its size is the one that is shown" "$(status)" "found 2.0 0 $(stat -f %z "$box/web/Orbit-2.0-from-1.0.zip")"
+sed -i '' 's/v2.0/v2.0; rm -rf/' "$box/release.json"
+look
+check "a version that is not a number is no version" "$(status)" "failed the newest release has no version number."
+touch "$box/offline"
+look 2>/dev/null
+check "no internet" "$(status)" "failed GitHub did not answer. Try again in a few minutes."
+rm "$box/offline"
+
+echo "update from inside the game"
+for kind in full small; do
+	fresh
+	pack 2.0
+	[[ $kind == full ]] || pack_small 2.0
+	touch "$box/running"
+	update &
+	until_says ready
+	check "$kind: nothing changes while the game runs" "$(installed)" 1.0
+	rm "$box/running"
+	wait $!
+	check "$kind: the new version is there after quitting" "$(installed)" 2.0
+	check "$kind: exactly the published app" "$(diff -r "$app" "$box/pack/Orbit/Orbit.app" && echo same)" same
+	check "$kind: only this file was fetched" "$(cut -d' ' -f1 "$box/fetched")" "$([[ $kind == full ]] && echo Orbit-2.0-macOS-arm64.zip || echo Orbit-2.0-from-1.0.zip)"
+	check "$kind: not opened, because the player had quit" "$(cat "$box/opened" 2>/dev/null)" ""
+	check "$kind: the download is gone" "$(ls "$stage" | grep -c -e zip -e new)" 0
+	check "$kind: no hidden folder stays behind" "$(ls -A "$box/My Apps")" Orbit.app
+done
+fresh
+pack 2.0
+touch "$box/running"
+update &
+until_says ready
+touch "$stage/reopen"
+rm "$box/running"
+wait $!
+check "opened again after Restart" "$(cat "$box/opened")" "$app"
+
+echo "a small file that does not fit"
+fresh
+pack 2.0
+pack_small 2.0
+printf x | dd of="$app/Contents/Resources/Orbit.pck" bs=1 seek=200 conv=notrunc 2>/dev/null
+update
+check "the full download is offered, not fetched unasked" "$(status) $(wc -l < "$box/fetched" | tr -d ' ')" "found 2.0 0 $(stat -f %z "$box/web/Orbit-2.0-macOS-arm64.zip") 1"
+look
+check "still offered at the next start" "$(status | cut -d' ' -f4)" "$(stat -f %z "$box/web/Orbit-2.0-macOS-arm64.zip")"
+update
+check "and works" "$(installed)" 2.0
+
+echo "a download that breaks off"
+fresh
+pack 2.0
+touch "$box/breaks_off"
+update 2>/dev/null
+check "says so" "$(status)" "failed the download broke off. Try again to carry on from there."
+rm "$box/breaks_off"
+look
+check "what is there already counts" "$(status | cut -d' ' -f3)" 300
+update
+check "goes on where it stopped" "$(tail -1 "$box/fetched")" "Orbit-2.0-macOS-arm64.zip from 300"
+check "and works" "$(installed)" 2.0
+fresh
+pack 2.0
+touch "$box/breaks_off"
+update 2>/dev/null
+rm "$box/breaks_off"
+touch "$box/no_ranges"
+mkdir -p "$stage/new/Orbit/Orbit.app/Contents"
+echo old > "$stage/new/Orbit/Orbit.app/Contents/left over"
+update
+check "starts from the beginning when the network cannot do that" "$(installed)" 2.0
+check "nothing of an update that was killed gets into the app" "$(ls "$app/Contents" | grep -c left)" 0
+rm "$box/no_ranges"
+
+echo "anything wrong leaves the installed version alone"
+fails() { check "$1" "$(update 2>/dev/null; status)" "failed $2"; check "$1: still the old version" "$(installed)" 1.0; }
+fresh
+pack 2.0
+release 2.0 "sha256:$(printf '0%.0s' {1..64})"
+fails "damaged download" "the download is damaged. Try again."
+check "the damaged file is not kept" "$(ls "$stage" | grep -c zip)" 0
+fresh
+signer=someone.else pack 2.0
+fails "signed by somebody else" "the new version is not signed by the maker of this one."
+fresh
+pack 2.0 tampered
+fails "changed after it was signed" "the new version is not signed by the maker of this one."
+fresh
+inside=1.5 pack 2.0
+fails "another version inside than announced" "the release holds another version than it says."
+fresh
+pack 2.0
+touch "$box/full_disk"
+fails "no room for the download" "the disk is full."
+check "what it had downloaded makes room again" "$(ls "$stage" | grep -c zip)" 0
+rm "$box/full_disk"
+pack_small 2.0
+touch "$box/no_room"
+fails "no room to put a small update together" "the new version could not be put together. Is the disk full?"
+check "that makes room again too" "$(ls "$stage" | grep -c new)" 0
+rm "$box/no_room"
+fresh
+needs=99.0 pack 2.0
+fails "a version for a newer macOS" "Orbit 2.0 needs macOS 99.0."
+fresh
+pack 2.0
+chmod a-w "$app"
+fails "an app that belongs to somebody else" "this copy cannot be changed. Put Orbit in your Applications folder, or get the new version from github.com/DelwoA/Orbit/releases."
+check "found out before the download" "$(cat "$box/fetched" 2>/dev/null)" ""
+chmod u+w "$app"
+chmod a-w "$box/My Apps"
+fails "folder that may not be changed" "this copy cannot be changed. Put Orbit in your Applications folder, or get the new version from github.com/DelwoA/Orbit/releases."
+chmod u+w "$box/My Apps"
+touch "$box/stuck" "$box/running"
+update 2>/dev/null &
+until_says ready
+touch "$stage/reopen"
+rm "$box/running"
+wait $!
+check "the new app cannot be put in place" "$(installed)" 1.0
+check "the old one opens again after Restart" "$(cat "$box/opened")" "$app"
+rm "$box/stuck"
+says_again() { /bin/sleep 0.2; rm -f "$stage/status"; until_says "$1"; }    # so it is still at it now
+waiting() {                                                         # an update to 2.0 is ready and waits for the game to quit
+	fresh
+	pack 2.0
+	touch "$box/running"
+	update 2>/dev/null &
+	until_says ready
+}
+waiting
+echo changed > "$stage/new/Orbit/Orbit.app/Contents/Resources/version"
+chflags uchg "$stage/new/Orbit/Orbit.app/Contents/Resources/version"    # it cannot be deleted either
+touch "$stage/reopen"
+rm "$box/running"
+wait $!
+chflags nouchg "$stage/new/Orbit/Orbit.app/Contents/Resources/version"
+check "changed while it waited" "$(status)" "failed the new version was changed while it waited. Try again."
+check "changed while it waited: still the old version" "$(installed)" 1.0
+check "and that opens again" "$(cat "$box/opened")" "$app"
+check "the game can tell that it was opened again" "$(ls "$stage" | grep -c reopen)" 1
+waiting
+mkdir "$stage/status.new"                                           # the status cannot be written, as on a full disk
+/bin/sleep 0.3
+rm "$box/running"
+wait $!
+check "a status that cannot be written does not stop it" "$(installed)" 2.0
+waiting
+touch "$box/slow_disk"
+rm "$box/running"
+until ls -d "$box/My Apps/".orbit.* >/dev/null 2>&1; do /bin/sleep 0.05; done
+says_again ready
+check "it still gives signs of life during a slow move" "$(status | cut -d' ' -f1)" ready
+wait $!
+rm "$box/slow_disk"
+waiting
+touch "$box/no_folder" "$stage/reopen"
+rm "$box/running"
+wait $!
+check "no folder for the swap" "$(status)" "failed $box/My Apps cannot be written to."
+check "the game opens again all the same" "$(cat "$box/opened")" "$app"
+rm "$box/no_folder"
+waiting
+touch "$stage/reopen"
+wait $!
+check "another Orbit stays open after Restart" "$(status)" "failed another Orbit is still open. Quit it, then try again."
+check "then the old version opens again" "$(cat "$box/opened") $(installed)" "$app 1.0"
+rm "$box/running"
+waiting
+touch "$box/started_again"
+rm "$box/running"
+until [[ -e $box/running ]]; do /bin/sleep 0.05; done
+says_again ready
+check "the game was started again during the move" "$(installed)" 1.0
+rm "$box/started_again" "$box/running"
+wait $!
+check "it waits once more" "$(installed)" 2.0
+waiting
+touch "$box/pgrep_fails"
+rm "$box/running"
+says_again ready
+check "not knowing whether the game runs counts as running" "$(installed)" 1.0
+rm "$box/pgrep_fails"
+wait $!
+waiting
+rm -rf "$app"
+rm "$box/running"
+wait $!
+check "an app that was thrown away does not come back" "$(ls -A "$box/My Apps")" ""
+waiting
+plutil -replace CFBundleShortVersionString -string 3.0 "$app/Contents/Info.plist"
+rm "$box/running"
+wait $!
+check "a version installed by hand in the meantime stays" "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" 3.0
 
 exit $failed

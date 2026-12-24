@@ -4,7 +4,7 @@ extends Node
 ## Each entry: {name, x, z, yaw, pitch, up, hour, weather, frames, fov, vehicle, look, view, zoom, walk, beside, person, hud, traffic, rays, keys, measure}.
 ## Without "vehicle" or "walk" the camera is placed freely, `up` metres above the ground.
 ## "keys" is a list of [action, seconds]; "+action" holds it down, "-action" lets go, "wait" does nothing, "shot:<name>" takes a picture,
-## "travel:<name>" searches the map for a name and goes there, "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
+## "update" presses the update button, "travel:<name>" searches the map for a name and goes there, "say:<text>" prints the state of the player, "drive:<x>,<z>" steers the vehicle along the roads to that point and prints the frame times.
 
 var main: Node
 var file: String
@@ -154,13 +154,15 @@ func _press(keys: Array) -> void:
 			await get_tree().process_frame
 			while main.travelling:
 				await get_tree().process_frame
+		elif word == "update":
+			main.updates.act()
 		elif word != "wait":
 			var event := InputEventAction.new()
 			event.action = word.trim_prefix("+").trim_prefix("-")
 			event.pressed = not word.begins_with("-")
 			Input.parse_input_event(event)
 		await get_tree().create_timer(k[1]).timeout
-		if word != "wait" and not word.contains(":") and word[0] not in "+-":
+		if word not in ["wait", "update"] and not word.contains(":") and word[0] not in "+-":
 			var up := InputEventAction.new()
 			up.action = word
 			up.pressed = false

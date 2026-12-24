@@ -11,7 +11,9 @@ var player: Player
 var map := MapScreen.new()
 var menu := Menu.new()
 var hud := Hud.new()
+var updates := Updates.new()
 var travelling := false
+var _told := Updates.State.OFF                                    # the last news about an update
 var _loader := Thread.new()                                       # not load_threaded_request: see the note in streamer.gd
 var _models: Array[Resource] = []                                 # every vehicle, person and animal, kept so load() finds them at once
 
@@ -22,7 +24,11 @@ func _ready() -> void:
 		get_window().unfocusable = true
 		get_window().mouse_passthrough = true
 	add_child(stage)
+	add_child(updates)
+	menu.updates = updates
 	add_child(menu)
+	if not _arguments().has("tour") or OS.has_environment("ORBIT_RELEASES"):    # a rehearsal of an update, see release.sh
+		updates.look()
 	await _frames(2)                                              # let the title appear before the heavy work
 	_loader.start(_load_models)
 	Land.prepare()
@@ -72,6 +78,7 @@ func _ready() -> void:
 	menu.resumed.connect(_unlock)
 	menu.wants_map.connect(_open_map)
 	menu.started.connect(_begin)
+	updates.changed.connect(_tell_update)
 	player.passed_out.connect(_wake_in_hospital)
 	var args := _arguments()
 	if args.has("tour"):
@@ -140,6 +147,19 @@ func _begin() -> void:
 	hud.show_play(true)
 	_unlock()
 	hud.say("Press M for the map. Walk up to any vehicle and press F to take it.\nClick to punch, Q to kick, right click to guard, Space to jump and climb.", 11.0)
+
+
+## The title and the pause menu show an update themselves. On the street, say it once.
+func _tell_update() -> void:
+	if updates.state == _told or player.locked or travelling:
+		return
+	_told = updates.state
+	if _told == Updates.State.FOUND:
+		hud.say("Orbit %s is out. Press Esc to update." % updates.version, 8.0)
+	elif _told == Updates.State.READY:
+		hud.say("Orbit %s is ready. Press Esc to restart, or quit when you like." % updates.version, 8.0)
+	elif _told == Updates.State.FAILED and updates.fetching():
+		hud.say("The update stopped. Press Esc to try again.", 8.0)
 
 
 func _unlock() -> void:
