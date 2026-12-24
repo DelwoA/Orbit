@@ -3,6 +3,7 @@ class_name Buildings
 
 enum Kind { HOUSE, SHOP, OFFICE, WAREHOUSE, SHED, TEMPLE, SUPERMARKET, SCHOOL, FUEL }
 enum Roof { CLAY_HIP, CLAY_GABLE, ASBESTOS, METAL, FLAT, UNFINISHED }
+enum Front { ANY, SHUTTERS, GLASS, OPEN, WALL, GATE, LOUVRES }     # the same order as in pipeline/boards.py
 enum Look { PLAIN, STRIP, ARCHES, GALLERY, PANELS }               # the upper floors of a front: windows, a band of glass, arches, a deep balcony, cladding
 
 # Texture layers, in the order of WALLS in pipeline/pack_assets.py.
@@ -40,6 +41,7 @@ var solid: Pen                                                   # the cell bein
 var glass: Pen
 var signs: Pen
 var hard: PackedVector3Array                                     # triangles the player and cars bump into
+var fronts := PackedFloat32Array()                               # seven numbers for each shop front: middle of its foot, direction it looks (x, z), width, space up to the road
 var land: Callable                                               # height of the ground at a world position (x, z)
 
 var _s := Pen.new()                                              # one wall, in wall space: x along, y up, z outwards
@@ -59,6 +61,7 @@ var _dry := 1.0                                                  # less than 1 w
 var _place: Transform3D
 var _boxes: Array[Vector4] = []                                  # all rectangles of this building in its own space: x, z, half width, half depth
 var _signs: PackedInt32Array
+var _front := Front.ANY                                          # how the shop front looks on the photos
 var _tall := 0.0                                                 # height of the walls being built
 var _eaves := 0.0                                                # how far the roof sticks out over them
 
@@ -72,7 +75,7 @@ static func rained(code: Vector2, edge: float) -> Vector2:
 	return Vector2(code.x + 32.0 * roundf(clampf(edge, 0.0, 60.0) * 10.0), code.y)
 
 
-## b holds 16 numbers per building starting at `at`; origin is the corner of the chunk.
+## b holds 19 numbers per building starting at `at`; origin is the corner of the chunk.
 func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: PackedInt32Array, origin: Vector3) -> void:
 	var kind := int(b[at + 4])
 	var roof := int(b[at + 5])
@@ -90,6 +93,13 @@ func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: 
 		_boxes.append(Vector4(c.x, c.z, rects[r * 4 + 2], rects[r * 4 + 3]))
 	_boxes.sort_custom(func(p: Vector4, q: Vector4) -> bool: return p.z * p.w > q.z * q.w)
 	_style(kind, roof)
+	if b[at + 16] > 0.0:                                         # seen on a photo of this street
+		_paint = Color.hex((int(b[at + 16]) - 1) << 8 | 0xff).lerp(Color(0.8, 0.79, 0.76), 0.12)
+		if _wall.x == BLOCK and roof != Roof.UNFINISHED:
+			_wall = Vector2(PLASTER, 0.92)
+		if _side_wall.x == PLASTER:
+			_side_paint = _paint
+	_front = int(b[at + 17]) as Front
 	var sink := b[at + 14] + 0.5
 	_eaves = [0.75, 0.75, 0.6, 0.6, 0.35 if kind == Kind.HOUSE else 0.12, 0.35][roof]
 	var base := 0.0 if kind in [Kind.SHED, Kind.WAREHOUSE] else (0.15 if gap < 4.0 or kind == Kind.SHOP else 0.35)
@@ -99,7 +109,7 @@ func build(b: PackedFloat32Array, at: int, rects: PackedFloat32Array, sign_ids: 
 		var tall := _height(kind, levels)
 		_tall = tall
 		for side in 4:
-			_side(box, side, side == side_front, i, kind, levels, tall, base, sink, gap, origin)
+			_side(box, side, side == side_front or (i == 0 and int(b[at + 18]) & (1 << side) != 0), i, kind, levels, tall, base, sink, gap, origin)
 		_roof(box, roof, kind, base + tall, i, levels)
 		_block(box, base + tall, sink, _place)
 
@@ -163,6 +173,10 @@ func _side(box: Vector4, side: int, is_front: bool, index: int, kind: int, level
 	# Footing down to the lowest ground around the building.
 	_s.front(-0.04, -base - sink, wide + 0.04, 0.0, 0.05, Vector2(DIRTY, 0), Color(0.85, 0.82, 0.78, 0.8))
 	_s.quad(Vector3(-0.04, 0, 0.05), Vector3(wide + 0.04, 0, 0.05), Vector3(wide + 0.04, 0, 0), Vector3(-0.04, 0, 0), Vector3.UP, 0, 0, wide, 0.05, Vector2(DIRTY, 0), Color(0.85, 0.82, 0.78, 0.8))
+	if is_front and index == 0 and kind in [Kind.SHOP, Kind.SUPERMARKET]:
+		var foot := _place * frame * Vector3(wide * 0.5, 0, 0) + origin
+		var ahead := _place.basis * out
+		fronts.append_array(PackedFloat32Array([foot.x, foot.y, foot.z, ahead.x, ahead.z, wide, gap]))
 	if kind == Kind.WAREHOUSE:
 		_warehouse_side(wide, tall, is_front and index == 0, paint)
 	elif kind == Kind.SHED:
@@ -397,6 +411,21 @@ func _pane(x0: float, y0: float, x1: float, y1: float, z: float, shape: float, f
 			0, 0, x1 - x0, y1 - y0, Vector2(x1 - x0, y1 - y0), Color(seed_, shape, clampf((y0 - floor_y) / 4.0, 0, 1), 1))
 
 
+## The front of a shop, open or behind glass. What stands inside comes from the pictures of furnished rooms.
+func _shop_pane(x0: float, x1: float, top: float, z: float, glazed: bool, room: int) -> void:
+	_g.quad(Vector3(x0, 0, z), Vector3(x1, 0, z), Vector3(x1, top, z), Vector3(x0, top, z), Vector3(0, 0, 1),
+			0, 0, x1 - x0, top, Vector2(x1 - x0, top), Color(_rng.randf(), 1.0 if glazed else 0.5, (room + 0.5) / 16.0, 1))
+
+
+## The room behind a bay goes with the board above it.
+func _room(bay: int, bays: int, kind: int) -> int:
+	if kind == Kind.SUPERMARKET:
+		return Land.SUPERMARKET_ROOM
+	if _signs.is_empty():
+		return _rng.randi() % 16
+	return Land.rooms[_signs[int((bay + 0.5) / bays * _signs.size())]]
+
+
 func _window(x0: float, y0: float, x1: float, y1: float, floor_y: float, kind: int) -> void:
 	var z := -0.10
 	var wood := Vector2(SMOOTH, 1.0)
@@ -454,9 +483,13 @@ func _shop_floor(wide: float, storey: float, kind: int, paint: Color, index: int
 		_s.front(step * i, 0, x0, top, 0, _face, paint)
 		_s.front(x1, 0, step * (i + 1), top, 0, _face, paint)
 		var pick := _rng.randf()
+		match _front:
+			Front.SHUTTERS: pick = 0.5 + pick * 0.5
+			Front.GLASS: pick *= 0.3
+			Front.OPEN: pick = 0.2 + pick * 0.5
 		if kind == Kind.SUPERMARKET or pick < 0.22:
 			_reveal(x0, 0, x1, top, 0.10, paint)
-			_pane(x0, 0, x1, top, -0.09, 1.0, 0, _rng.randf())
+			_shop_pane(x0, x1, top, -0.09, true, _room(i, bays, kind))
 			var metal := Color(0.70, 0.71, 0.72, 0) if kind != Kind.SUPERMARKET else Color(0.16, 0.17, 0.18, 0)
 			var parts := maxi(2, roundi((x1 - x0) / 1.15))
 			for k in parts + 1:
@@ -466,12 +499,8 @@ func _shop_floor(wide: float, storey: float, kind: int, paint: Color, index: int
 			_s.front(x0, 0, x1, 0.12, -0.045, Vector2(SMOOTH, 1), metal)
 		elif pick < 0.66:
 			_reveal(x0, 0, x1, top, 0.18, paint)
-			_pane(x0, 0, x1, top, -0.17, 0.5, 0, _rng.randf())
-			_s.box(x0, top - 0.34, -0.17, x1, top, -0.02, Vector2(SHUTTER, 0.9), _shutter_paint())
-			if _rng.randf() < 0.75:                              # counter with a glass top
-				var a := x0 + _rng.randf_range(0.0, 0.5)
-				var b := minf(x1, a + _rng.randf_range(1.2, 2.0))
-				_s.box(a, 0, -0.16, b, 0.92, 0.12, Vector2(SMOOTH, 1), Color(0.55, 0.42, 0.30, 0.2))
+			_shop_pane(x0, x1, top, -0.17, false, _room(i, bays, kind))
+			_s.box(x0, top - 0.24, -0.17, x1, top, -0.02, Vector2(SHUTTER, 0.9), _shutter_paint())
 		else:
 			_reveal(x0, 0, x1, top, 0.12, paint)
 			_s.front(x0, 0, x1, top, -0.11, Vector2(SHUTTER, 0.9), _shutter_paint())
@@ -519,24 +548,18 @@ func _name_boards(wide: float, top: float, storey: float, kind: int, index: int)
 	if _signs.is_empty() or index > 0:
 		return
 	var step := wide / _signs.size()
-	var tall := 1.15 if kind == Kind.SUPERMARKET else 0.88
 	for i in _signs.size():
 		var id := _signs[i]
-		var w := minf(step - 0.12, tall * 512.0 / 112.0 * 1.25)
-		var h := minf(tall, w * 112.0 / 512.0 * 1.2)
+		var size := Land.sign_size(id) * (1.3 if kind == Kind.SUPERMARKET else 1.0)
+		var w := minf(step - 0.12, size.x * 1.2)
+		var h := minf(size.y, w * size.y / size.x * 1.2)
 		if w < 0.8:
 			continue
-		var mid := step * (i + 0.5)
-		var y := top + (storey - top) * 0.5 - h * 0.5 + 0.12
-		var x0 := mid - w * 0.5
+		var y := top + maxf(0.04, (storey - top - h) * 0.5 + 0.1)
+		var x0 := step * (i + 0.5) - w * 0.5
 		var out := 0.17 if y + h < _tall - 0.35 else _eaves + 0.16    # boards at roof height hang in front of the eaves
 		_s.box(x0 - 0.04, y - 0.04, out - 0.17, x0 + w + 0.04, y + h + 0.04, out, Vector2(SMOOTH, 1), Color(0.75, 0.75, 0.74, 0.2), true, true, out > 0.2)
-		var slot := id % 72
-		var u := (slot % 4) * 0.25
-		var t := (slot / 4) * 112.0 / 2048.0
-		var a := Vector3(x0, y, out + 0.006)
-		_n.quad(a, a + Vector3(w, 0, 0), a + Vector3(w, h, 0), a + Vector3(0, h, 0), Vector3(0, 0, 1), u + 0.001, t + 112.0 / 2048.0 - 0.0006, u + 0.249, t + 0.0006,
-				Vector2(id / 72, 1.7 if kind == Kind.SUPERMARKET or _rng.randf() < 0.6 else 0.15), Color.WHITE)
+		Land.sign_face(_n, id, Vector3(x0, y, out + 0.006), Vector3(w, 0, 0), Vector3(0, h, 0))
 
 
 ## The small things that collect on a wall here: rain pipes, sagging cables, a meter box, air conditioners, banners and boards that stick out.
@@ -566,6 +589,13 @@ func _fittings(wide: float, tall: float, storey: float, levels: int, kind: int, 
 		_s.box(x + 0.10, 1.85, 0.01, x + 0.13, storey, 0.04, plastic, Color(0.50, 0.50, 0.48, 0.4), false, false)
 	if levels < 2:
 		return
+	if kind == Kind.SHOP and _look != Look.GALLERY and _rng.randf() < 0.6:
+		var w := clampf(wide * _rng.randf_range(0.5, 0.95), 2.0, 7.0)      # large printed boards hide the windows of the first floor
+		var h := minf(w * 0.25, storey - 0.9)
+		var x0 := _rng.randf_range(0.05, maxf(0.06, wide - w - 0.05))
+		var y0 := storey + _rng.randf_range(0.55, 0.9)
+		_s.box(x0 - 0.03, y0 - 0.03, 0.0, x0 + w + 0.03, y0 + h + 0.03, 0.20, plastic, Color(0.62, 0.62, 0.60, 0.4), true, true)
+		_ad(Vector3(x0, y0, 0.206), Vector3(w, 0, 0), h, _rng.randi() % 16, false)
 	for level in range(1, levels):
 		if _rng.randf() < 0.5:
 			_aircon(_rng.randf_range(0.3, maxf(0.4, wide - 1.3)), storey * level + 0.18)

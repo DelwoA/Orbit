@@ -3,6 +3,7 @@ extends Node3D
 ## People walking beside the roads, waiting and talking, and a few street dogs and cows.
 
 const PEOPLE := 20
+const AT_SHOPS := 18                                              # besides those who walk along the road, where there are shops
 const ANIMALS := 5
 const REACH := 110.0
 
@@ -49,6 +50,8 @@ func _physics_process(dt: float) -> void:
 	var wanted := int(PEOPLE * lerpf(1.0, 0.35, Game.darkness) * lerpf(1.0, 0.5, Game.wetness))
 	if _tick % 5 == 0 and walkers.size() < wanted:
 		_add(eye, walkers.is_empty())
+	if _tick % 7 == 0 and walkers.size() < wanted + AT_SHOPS * wanted / PEOPLE:
+		_add_customers(eye, _tick < 60 or walkers.size() < wanted)
 	if _tick % 60 == 0 and animals.size() < ANIMALS:
 		_add_animal(eye)
 	for i in range(walkers.size() - 1, -1, -1):
@@ -89,16 +92,9 @@ func _add(eye: Vector3, first: bool) -> void:
 	var s := _spot(eye, first)
 	if s.is_empty():
 		return
-	var w := Walker.new()
-	w.way = s.way
-	w.at = s.at
+	var w := _new_walker(s.way, s.at)
 	w.side = 1.0 if _rng.randf() < 0.5 else -1.0
-	w.pace = _rng.randf_range(0.95, 1.55)
-	w.person = Person.any(_rng)
-	w.body = w.person
-	w.fighter = Fighter.new(w.person, _rng.randf_range(55.0, 100.0))
 	w.mood = Mood.STANDS if _rng.randf() < 0.25 else Mood.WALKS
-	add_child(w.body)
 	w.body.global_position = _beside(w)
 	if w.mood == Mood.STANDS:
 		w.body.rotation.y = _rng.randf() * TAU
@@ -106,7 +102,51 @@ func _add(eye: Vector3, first: bool) -> void:
 	else:
 		w.person.move(w.pace)
 	w.body.reset_physics_interpolation()
+
+
+func _new_walker(way: int, at: float) -> Walker:
+	var w := Walker.new()
+	w.way = way
+	w.at = at
+	w.pace = _rng.randf_range(0.95, 1.55)
+	w.person = Person.any(_rng)
+	w.body = w.person
+	w.fighter = Fighter.new(w.person, _rng.randf_range(55.0, 100.0))
+	add_child(w.body)
 	walkers.append(w)
+	return w
+
+
+## One to three people in front of a shop: they talk to each other, look at their phone or wait.
+func _add_customers(eye: Vector3, first: bool) -> void:
+	var fronts := Game.streamer.fronts_near(eye, REACH * 0.8)
+	if fronts.is_empty():
+		return
+	var f: Array = fronts[_rng.randi() % fronts.size()]
+	var camera := get_viewport().get_camera_3d()
+	var middle: Vector3 = f[0] + f[1] * 1.2
+	if middle.distance_to(eye) < 5.0 or (not first and middle.distance_to(eye) < 60.0 and camera and camera.is_position_in_frustum(middle + Vector3.UP)):
+		return
+	var road := Roads.nearest(middle, 40.0, true)
+	if road.is_empty():
+		return
+	middle += Vector3(f[1].z, 0, -f[1].x) * _rng.randf_range(-0.45, 0.45) * f[2]
+	var many := _rng.randi_range(1, 3)
+	var turn := _rng.randf() * TAU
+	for i in many:
+		var p := middle + (Vector3(0.62, 0, 0).rotated(Vector3.UP, turn + TAU * i / many) if many > 1 else Vector3.ZERO)
+		p.y = Game.streamer.height_at(p)
+		var probe := PhysicsPointQueryParameters3D.new()
+		probe.position = p + Vector3.UP
+		probe.collision_mask = 1 | 2
+		if not get_world_3d().direct_space_state.intersect_point(probe, 1).is_empty():
+			continue
+		var w := _new_walker(road.edge * 2, road.at)
+		w.body.global_position = p
+		var look: Vector3 = middle - p if many > 1 else f[1]
+		w.body.rotation.y = atan2(look.x, look.z)
+		_stand(w)
+		w.body.reset_physics_interpolation()
 
 
 func _beside(w: Walker) -> Vector3:

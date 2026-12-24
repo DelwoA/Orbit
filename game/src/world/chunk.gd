@@ -9,6 +9,7 @@ var origin: Vector3
 var data: BinFile
 var near_ready := false
 var busy := false
+var fronts := PackedFloat32Array()                               # shop fronts in world space, see Buildings.fronts
 var lamps := PackedVector3Array()                                # street lamps, in world space
 var height := PackedFloat32Array()
 var grass_material: ShaderMaterial
@@ -80,7 +81,7 @@ func build_far() -> bool:
 		var pen := Pen.new()
 		var maker := Buildings.new()
 		var rects := data.floats("rects")
-		for i in range(0, b.size(), 16):
+		for i in range(0, b.size(), 19):
 			maker.build_far(pen, b, i, rects, origin)
 		var special := Landmarks.new()
 		special.solid = pen
@@ -223,16 +224,18 @@ func build_near() -> void:
 	var maker := Buildings.new()
 	maker.signs = signs
 	maker.land = ground_height
-	for i in range(0, b.size(), 16):
+	for i in range(0, b.size(), 19):
 		var cell := _cell(b[i] - origin.x, b[i + 2] - origin.z)
 		maker.solid = solid[cell]
 		maker.glass = glass[cell]
 		maker.build(b, i, rects, ids, origin)
 	hard.append_array(maker.hard)
+	fronts = maker.fronts
 
 	var street := Street.new()
 	street.wires = Pen.new()
-	for spec: Array in [["walls", 9, street.wall], ["gates", 7, street.gate], ["poles", 7, street.pole], ["stops", 4, street.stop]]:
+	street.signs = signs
+	for spec: Array in [["walls", 9, street.wall], ["gates", 7, street.gate], ["poles", 7, street.pole], ["stops", 4, street.stop], ["boards", 10, street.board], ["lights", 7, street.light]]:
 		var rows := data.floats(spec[0])
 		for i in range(0, rows.size(), spec[1]):
 			street.solid = solid[_cell(rows[i] - origin.x, rows[i + 2] - origin.z)]
@@ -272,6 +275,8 @@ func build_near() -> void:
 			root.add_child(_instance(glass[i].to_mesh(Land.glass), false))
 	if not signs.is_empty():
 		root.add_child(_instance(signs.to_mesh(Land.sign_board), false))
+	if not street.lenses.is_empty():
+		root.add_child(_instance(street.lenses.to_mesh(Land.lens), false))
 	if not street.wires.is_empty():
 		root.add_child(_instance(street.wires.to_mesh(Land.wire), false))
 	if not street.hedges.is_empty():

@@ -227,8 +227,8 @@ func apply(stage: Stage = null) -> void:
 	_stage.scaling_3d_scale = q[2]
 	RenderingServer.directional_shadow_atlas_set_size(q[3], true)
 	var e := Game.atmosphere.environment
-	e.ssr_enabled = q[4]
-	e.ssil_enabled = q[5]
+	e.ssr_enabled = q[4] and not q[7]                             # traced light and reflections do the same work better
+	e.ssil_enabled = q[5] and not q[7]
 	e.volumetric_fog_enabled = q[6]
 	Game.rays.turn(q[7])
 	AudioServer.set_bus_volume_linear(0, options.volume)

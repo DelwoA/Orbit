@@ -71,16 +71,17 @@ func add_walls(rows: PackedFloat32Array, origin: Vector3) -> void:
 	var plaster := packed(Color(0.46, 0.43, 0.37))
 	var block := packed(Color(0.22, 0.21, 0.19))
 	var hedge := packed(Color(0.05, 0.10, 0.03))
+	var sheet := packed(Color(0.30, 0.30, 0.29))
 	for i in range(0, rows.size(), 9):
 		var style := int(rows[i + 6])
-		if style == Street.Wall.NONE:
+		if style == Street.Wall.NONE or style == Street.Wall.WIRE:           # nothing that would stop light
 			continue
 		var a := Vector3(rows[i], rows[i + 1], rows[i + 2]) - origin
 		var b := Vector3(rows[i + 3], rows[i + 4], rows[i + 5]) - origin
 		if a.distance_squared_to(b) < 0.04:
 			continue
 		var h := rows[i + 7] if style != Street.Wall.GRILLE else minf(rows[i + 7], 0.85)
-		add(a - Vector3(0, 0.4, 0), b - a, Vector3(0, h + 0.4, 0), hedge if style == Street.Wall.HEDGE else (block if style == Street.Wall.BLOCK else plaster), Kind.QUAD + BOTH_SIDES)
+		add(a - Vector3(0, 0.4, 0), b - a, Vector3(0, h + 0.4, 0), {Street.Wall.HEDGE: hedge, Street.Wall.BLOCK: block, Street.Wall.SHEET: sheet}.get(style, plaster), Kind.QUAD + BOTH_SIDES)
 
 
 func finish(height: PackedFloat32Array, colours: PackedFloat32Array) -> void:

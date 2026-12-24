@@ -13,6 +13,7 @@ static var building: ShaderMaterial
 static var glass: ShaderMaterial
 static var sign_board: ShaderMaterial
 static var wire: ShaderMaterial
+static var lens: ShaderMaterial                                  # of traffic lights
 static var paint: ShaderMaterial
 static var water: ShaderMaterial
 static var far_land: ShaderMaterial
@@ -20,6 +21,9 @@ static var far_near: ShaderMaterial                              # flat trees th
 static var far_all: ShaderMaterial                               # flat trees at any distance
 static var grid: ArrayMesh
 static var lamp_glow: QuadMesh
+const SUPERMARKET_ROOM := 1                                      # see ROOMS in pipeline/inside.py
+static var rooms: PackedByteArray                                # for each shop board, which furnished room lies behind it
+static var _signs: PackedFloat32Array                            # for each board: page, left, top, right, bottom (0 to 1), lit, height in metres
 static var ad_page := 0                                           # first of the three pages of signs with advertisements and posters
 static var noise: Texture2D
 static var _far: BinFile
@@ -34,6 +38,19 @@ static func shader(name: String, values := {}) -> ShaderMaterial:
 	for k: String in values:
 		m.set_shader_parameter(k, values[k])
 	return m
+
+
+## Width and height of a board in metres.
+static func sign_size(id: int) -> Vector2:
+	var k := id * 7
+	return Vector2((_signs[k + 3] - _signs[k + 1]) / (_signs[k + 4] - _signs[k + 2]), 1.0) * _signs[k + 6]
+
+
+## The printed face of a board. `at` is its lower left corner for someone who reads it.
+static func sign_face(pen: Pen, id: int, at: Vector3, along: Vector3, up: Vector3) -> void:
+	var k := id * 7
+	pen.quad(at, at + along, at + along + up, at + up, along.cross(up).normalized(), _signs[k + 1], _signs[k + 4], _signs[k + 3], _signs[k + 2],
+			Vector2(_signs[k], 1.5 if _signs[k + 5] > 0.5 else 0.12), Color.WHITE)
 
 
 static func prepare() -> void:
@@ -54,11 +71,18 @@ static func prepare() -> void:
 	for l: Array in JSON.parse_string(FileAccess.get_file_as_string("res://world/layers.json")):
 		layers.append(Vector4(l[0], l[1], l[2], l[3]))
 	building = shader("building", {"noise_tex": noise, "color_tex": load("res://assets/arrays/wall_color.png"), "nra_tex": load("res://assets/arrays/wall_nra.png"), "layer_info": layers})
-	glass = shader("glass", {"noise_tex": noise})
+	glass = shader("glass", {"noise_tex": noise, "rooms": load("res://assets/arrays/rooms.png")})
+	var boards: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/signs.json"))
+	rooms = PackedByteArray(boards.rooms)
+	_signs.clear()
+	var part := 1.0 / float(boards.page)
+	for r: Array in boards.rects:
+		_signs.append_array(PackedFloat32Array([r[0], r[1] * part, r[2] * part, r[3] * part, r[4] * part, r[5], r[6]]))
 	var pages: TextureLayered = load("res://assets/arrays/signs.png")
 	ad_page = pages.get_layers() - 3
 	sign_board = shader("sign", {"pages": pages})
 	wire = shader("wire")
+	lens = shader("signal")
 	paint = shader("paint", {"noise_tex": noise})
 	water = shader("water", {"noise_tex": noise})
 	var tree := {"color_tex": load("res://assets/arrays/tree_color.png"), "normal_tex": load("res://assets/arrays/tree_normal.png")}

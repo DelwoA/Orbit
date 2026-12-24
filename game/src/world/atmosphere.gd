@@ -214,7 +214,7 @@ func _apply(now: bool) -> void:
 	var length := 1.0 / maxf(up + 0.06, 0.05)
 	var red := Vector3(exp(-0.060 * length), exp(-0.125 * length), exp(-0.27 * length))
 	var clear := 1.0 - _storm * 0.93 - clampf(_cover - 0.42, 0.0, 0.2) * 1.2
-	_sun.light_color = Color(red.x, red.y, red.z) / maxf(red.x, 0.001)
+	_sun.light_color = (Color(red.x, red.y, red.z) / maxf(red.x, 0.001)).linear_to_srgb()
 	_sun.light_energy = 3.6 * red.x * clear * smoothstep(-0.03, 0.04, up)
 	_sun.visible = _sun.light_energy > 0.01
 	_sun.look_at_from_position(Vector3.ZERO, -dir, Vector3.FORWARD if absf(dir.y) > 0.99 else Vector3.UP)
@@ -238,7 +238,7 @@ func _apply(now: bool) -> void:
 		_sky.set_shader_parameter("cover", _cover)
 		_sky.set_shader_parameter("storm", _storm)
 	var day := 1.0 - darkness
-	var haze := Color(0.66, 0.74, 0.82).lerp(Color(0.95, 0.72, 0.50), smoothstep(0.35, 0.02, up) * day)
+	var haze := Color(0.66, 0.74, 0.82).lerp(Color(0.93, 0.80, 0.68), smoothstep(0.35, 0.02, up) * day)
 	environment.fog_light_color = haze.lerp(Color(0.10, 0.12, 0.17), darkness).lerp(Color(0.55, 0.58, 0.60), _storm * day * 0.8)
 	environment.fog_light_energy = lerpf(0.06, lerpf(0.55, 0.30, _storm), day)
 	environment.fog_density = lerpf(0.00042, 0.0036, _storm)

@@ -66,13 +66,14 @@ static func _hedge(f: BinFile, material: Material) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4
 	var p := Pen.new()
-	for i in 34:
-		var at := Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.12, 1.45), rng.randf_range(-0.30, 0.30))
-		var n := Vector3(rng.randfn(0, 0.5), rng.randfn(0.2, 0.5), 1.0 if i % 2 == 0 else -1.0).normalized()
+	for i in 64:
+		var at := Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(0.02, 1.45), rng.randf_range(-0.32, 0.32))
+		var n := Vector3(rng.randfn(0, 0.8), rng.randfn(0.25, 0.6), 1.0 if i % 2 == 0 else -1.0).normalized()
 		if at.y > 1.25:
 			n = Vector3(rng.randfn(0, 0.4), 1, rng.randfn(0, 0.4)).normalized()
-		var x := n.cross(Vector3(0.3, 1, 0.1)).normalized() * 0.36
-		var y := n.cross(x).normalized() * 0.36
+		var size := rng.randf_range(0.20, 0.32)
+		var x := n.cross(Vector3(rng.randfn(0, 0.8), 1, 0.1)).normalized() * size
+		var y := n.cross(x).normalized() * size
 		var u := 0.5 * (rng.randi() % 2)
 		var t := 0.5 * (rng.randi() % 2)
 		var c := Color(0.35 + 0.65 * clampf(at.y / 1.4, 0, 1), 0.25 * at.y, rng.randf())

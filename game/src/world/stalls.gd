@@ -22,14 +22,14 @@ static func before_shop(pen: Pen, rng: RandomNumberGenerator, x: float, low: flo
 
 
 static func _ball(pen: Pen, at: Vector3, r: float, tall: float, color: Color) -> void:
-	pen.lathe(at, PackedVector2Array([Vector2(0.01, 0), Vector2(r * 0.86, tall * 0.25), Vector2(r * 0.86, tall * 0.75), Vector2(0.01, tall)]), 6, PLAIN, color)
+	pen.lathe(at, PackedVector2Array([Vector2(0.01, 0), Vector2(r * 0.72, tall * 0.14), Vector2(r, tall * 0.45), Vector2(r * 0.80, tall * 0.80), Vector2(0.01, tall)]), 8, PLAIN, color)
 
 
 static func _coconuts(pen: Pen, rng: RandomNumberGenerator, x: float, low: float) -> Vector4:
 	for i in 13:
 		var under := i < 9
 		var p := Vector3(x + (i % 3 - 1) * 0.21, low, 0.75 + (i / 3) * 0.20) if under else Vector3(x + ((i - 9) % 2 - 0.5) * 0.21, low + 0.19, 0.85 + ((i - 9) / 2) * 0.20)
-		_ball(pen, p + Vector3(rng.randf_range(-0.02, 0.02), 0, rng.randf_range(-0.02, 0.02)), 0.12, 0.25, Color(0.82, 0.40, 0.05, 0.15).darkened(rng.randf() * 0.25))
+		_ball(pen, p + Vector3(rng.randf_range(-0.02, 0.02), 0, rng.randf_range(-0.02, 0.02)), 0.12, 0.25, Color(0.62, 0.30, 0.06, 0.25).darkened(rng.randf() * 0.45))
 	return Vector4(x, 0.95, 0.35, 0.32)
 
 

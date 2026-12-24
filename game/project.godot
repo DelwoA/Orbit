@@ -80,6 +80,10 @@ wind={
 "type": "float",
 "value": 0.4
 }
+light_clock={
+"type": "float",
+"value": 0.0
+}
 sky_time={
 "type": "float",
 "value": 0.0

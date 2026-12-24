@@ -595,6 +595,94 @@ func test_new_traffic_has_room() -> void:
 	Game.traffic.set_physics_process(true)
 
 
+## Vehicles in front of shops stood inside each other, because the physics space does not know the ones added in the same step.
+## In the first version one also stood across the road.
+func test_shops_have_customers_and_parked_vehicles() -> void:
+	await _go(PILIYANDALA)
+	Game.traffic_amount = 1.0
+	Game.traffic.set_physics_process(false)
+	for i in 6:
+		Game.traffic._fill_shops(PILIYANDALA)
+	var all := Game.traffic.at_shops
+	check(all.size() > 10, "only %d vehicles at the shops in the middle of the town" % all.size())
+	var inside := 0
+	var in_lane := 0
+	for i in all.size():
+		var nose := -all[i].global_basis.z
+		var own := Traffic._outline(all[i].size.size, all[i].global_position, Vector3(nose.x, 0, nose.z).normalized())
+		for k in i:
+			nose = -all[k].global_basis.z
+			var other := Traffic._outline(all[k].size.size, all[k].global_position, Vector3(nose.x, 0, nose.z).normalized())
+			for piece in Geometry2D.intersect_polygons(own, other):
+				inside += 1 if absf(_area(piece)) > 0.4 else 0      # the margins of two outlines may touch
+		var road := Roads.nearest(all[i].global_position, 40.0, true)
+		if not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 - 0.6:
+			in_lane += 1
+	check(inside == 0, "%d pairs of vehicles at shops are inside each other" % inside)
+	check(in_lane == 0, "%d vehicles at shops stand in the road" % in_lane)
+	await _steps(1.0)
+	Game.crowd._add_customers(PILIYANDALA, true)
+	check(Game.crowd.walkers.size() > 8, "only %d people in the middle of the town" % Game.crowd.walkers.size())
+	Game.traffic.clear()
+	Game.traffic_amount = 0.0
+	Game.traffic.set_physics_process(true)
+
+
+func _area(p: PackedVector2Array) -> float:
+	var sum := 0.0
+	for i in p.size():
+		sum += p[i].cross(p[(i + 1) % p.size()])
+	return sum * 0.5
+
+
+## Traffic has to wait at its stop line while the light is red and to drive on when it turns green.
+func test_traffic_stops_at_a_red_light() -> void:
+	await _go(PILIYANDALA)
+	Game.player.global_position.y += 40.0                         # out of the way
+	Game.player.set_physics_process(false)
+	var way := -1
+	for e in Roads.edges_near(PILIYANDALA, 200.0):
+		for w: int in [e * 2, e * 2 + 1]:
+			if Roads.stop_line(w) >= 0.0 and Roads.length[e] - Roads.stop_line(w) > 45.0:
+				way = w
+	check(way >= 0, "no traffic light near the junction in Piliyandala")
+	if way < 0:
+		return
+	Game.traffic.clock = 0.0
+	while not (Roads.is_red(way, Game.traffic.clock) and Roads.is_red(way, Game.traffic.clock + 16.0)):
+		Game.traffic.clock += 1.0
+	var line := Roads.length[way >> 1] - Roads.stop_line(way)
+	Game.traffic._add_ride(way, line - 38.0, 5)
+	var ride := Game.traffic.rides[-1]
+	await _steps(14.0)
+	var short := line - ride.at - ride.car.size.size.z * 0.5
+	check(ride.way == way and short > -0.5 and short < 6.0, "it stands %.1f m before the line on way %d instead of %d" % [short, ride.way, way])
+	check(ride.speed < 0.4, "it drives at %.1f m/s through a red light" % ride.speed)
+	while Roads.is_red(way, Game.traffic.clock):
+		Game.traffic.clock += 1.0
+	await _steps(5.0)
+	check(ride.way != way or ride.at > line, "it still waits after the light turned green")
+	Game.player.set_physics_process(true)
+
+
+## Boards on posts stood in the middle of the lanes where the photo was placed a little beside the street.
+func test_boards_stand_beside_the_road() -> void:
+	await _go(PILIYANDALA)
+	var seen := 0
+	var wrong := 0
+	for c: Chunk in Game.streamer.chunks.values():
+		var rows := c.data.floats("boards")
+		for i in range(0, rows.size(), 10):
+			if int(rows[i + 8]) < Street.Stands.POSTS:
+				continue
+			seen += 1
+			var road := Roads.nearest(Vector3(rows[i], 0, rows[i + 2]), 30.0, true)
+			if not road.is_empty() and road.distance < Roads.shape[road.edge * 2] * 0.5 - 0.4:
+				wrong += 1
+	check(seen > 20, "only %d boards on posts around Piliyandala" % seen)
+	check(wrong == 0, "%d boards stand in the road" % wrong)
+
+
 ## Changed options were lost when the game was closed from the menu.
 func test_options_are_kept_after_quitting() -> void:
 	var before := FileAccess.get_file_as_bytes(Menu.SAVE)         # the player's own, put back below

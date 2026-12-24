@@ -6,6 +6,7 @@ static var points: PackedVector3Array
 static var edges: PackedInt32Array                                # 8 numbers each: node a, node b, first point, point count, rank, oneway, name, elevated
 static var shape: PackedFloat32Array                              # 2 numbers each: width in metres, speed in km/h
 static var length: PackedFloat32Array
+static var lights: PackedFloat32Array                             # 4 numbers each: phase and stop line for both directions, see pipeline/roads.py
 static var leaving: Array[PackedInt32Array] = []                  # per node: edge * 2 + (1 when driven backwards)
 static var _grid: Dictionary[Vector2i, PackedInt32Array] = {}     # edges near each 64 m square
 static var _star := AStar3D.new()
@@ -19,6 +20,7 @@ static func prepare() -> void:
 	points = f.vec3s("pts")
 	edges = f.ints("edges")
 	shape = f.floats("shape")
+	lights = f.floats("lights")
 	leaving.resize(nodes.size())
 	for i in nodes.size():
 		leaving[i] = PackedInt32Array()
@@ -107,6 +109,24 @@ static func along(way: int, metres: float) -> Array[Vector3]:
 			return [p, dir if way & 1 == 0 else -dir]
 		left -= step
 	return [points[first], dir]
+
+
+## Metres before the end of a way where its stop line is, or -1 where no light stands.
+static func stop_line(way: int) -> float:
+	var i := (way >> 1) * 4 + (way & 1) * 2
+	return lights[i + 1] if lights[i] > 0.0 else -1.0
+
+
+## Whether vehicles on this way have to stop at its light. `clock` counts seconds.
+static func is_red(way: int, clock: float) -> bool:
+	var code := int(lights[(way >> 1) * 4 + (way & 1) * 2]) - 1
+	return code >= 0 and light(code % 2, (code / 2) * 17.0, clock) != 2
+
+
+## Colour of a light: 0 red, 1 amber, 2 green. The two turns of a junction take 30 seconds each. signal.gdshader does the same.
+static func light(turn: int, ahead: float, clock: float) -> int:
+	var t := fposmod(clock + ahead - 30.0 * turn, 60.0)
+	return 2 if t < 24.0 else (1 if t < 27.0 else 0)
 
 
 static func end_node(way: int) -> int:

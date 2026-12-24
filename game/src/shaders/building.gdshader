@@ -57,7 +57,7 @@ void fragment() {
 	float run = step(0.05, top) * step(-0.02, under) * (1.0 - smoothstep(0.0, reach, under));
 	float black = wall * mix(0.35, 1.0, plaster) * clamp(run * run * (0.55 + stain) + dirt * stain * smoothstep(0.40, 0.75, mid.g) * 0.40, 0.0, 1.0);
 	float old = step(0.62, fract(seed * 37.0));                       // neither does every wall
-	float peel = wall * plaster * old * step(0.4, own) * smoothstep(0.79, 0.81, mid.g * 0.55 + fine.g * 0.24 + dirt * 0.30);
+	float peel = wall * plaster * old * step(0.4, own) * smoothstep(0.86, 0.88, mid.g * 0.55 + fine.g * 0.24 + dirt * 0.30);
 	color = mix(color, vec3(0.27, 0.25, 0.22) * (0.75 + 0.5 * fine.g), peel * 0.85);
 	color = mix(color, vec3(0.020, 0.022, 0.018), black * (0.55 + 0.35 * dirt));
 	float foot = dirt * wall * smoothstep(0.70, 0.0, UV.y + (mid.g - 0.5) * 0.7 + (fine.g - 0.5) * 0.2);
