@@ -1,6 +1,6 @@
 """Blender: export Rocketbox characters, their animations and animals as GLB.
 
-Usage: blender -b -P people.py -- <rocketbox folder> <prepared textures> <output folder> avatars|animals
+Usage: blender -b -P people.py -- <rocketbox folder> <prepared textures> <output folder> avatars|anims|animals
 The textures of the people are not put into the GLB files; people_textures.py writes them next to those.
 """
 import glob
@@ -60,6 +60,16 @@ if WHAT == "avatars":
             m.node_tree.nodes.clear()                      # and so no pictures belong in the file
         keep_only_mesh_and_rig()
         export(f"{OUT}/{name.lower()}.glb", False)
+elif WHAT == "anims":
+    for fbx in sorted(glob.glob(f"{SRC}/Animations/*/*.fbx")):
+        name = os.path.basename(fbx).replace(".max.fbx", "")
+        fresh(fbx)
+        keep_only_mesh_and_rig()
+        for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
+            bpy.data.objects.remove(o)
+        s, e = bpy.data.actions[0].frame_range
+        bpy.context.scene.frame_start, bpy.context.scene.frame_end = int(s), int(e)
+        export(f"{OUT}/{name}.glb", True)
 else:
     for fbx in sorted(glob.glob(f"{SRC}/Animals/*/Export/*.fbx")):
         name = os.path.basename(fbx)[:-4]

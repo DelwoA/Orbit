@@ -16,10 +16,10 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 
 - **The real map.** 10 by 6 km, with 4,777 roads, the buildings, lakes, paddy fields, hills and trees where they really are. They come from
   Overture Maps (December 2026), OpenStreetMap and satellite elevation and tree data.
-- **Real boards.** Along the main roads, about 1,280 shop boards, banners and billboards hang where street photos from 2021 show them, in their own colours. A
-  third of them also have their real words. 472 buildings have the colour, floors and front of the real ones. Everywhere else, shops carry the names in the
+- **Real boards.** Along the main roads, about 1,110 shop boards, banners and billboards hang where street photos from 2021 show them, in their own colours. A
+  third of them also have their real words. About 400 buildings have the colour, floors and front of the real ones. Everywhere else, shops carry the names in the
   December 2026 map data. You can search almost 2,000 places on the map and go there.
-- **Traced light.** Light bounces between walls and streets, and glass, paint and wet roads reflect what is around them (High setting).
+- **Traced light.** Light bounces between walls and streets, and glass, paint and wet roads reflect what is around them (every setting except Fast).
 - **Shops you can look into**, with 16 kinds of furnished rooms behind the glass, customers, and motorbikes and three-wheelers parked in front.
 - **12 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Somebody sits at the wheel of each one: you open the
   door, pull them out and get in. Some of them come back at you. Traffic keeps left, stops at red lights and brakes for you.

@@ -268,6 +268,8 @@ def main():
 
     def settle():
         found, shops, signbook = bld.load(roads, water), bld.load_places(), SignBook()
+        if not (config.WORK / "goods").exists():
+            log("data/work/goods is missing: boards that show goods get no picture (see docs/building.md)")
         seen = boards.fix_buildings(roads, found)
         standing, over_shops = boards.place(roads, found, signbook.real)
         log(f"from photos: {seen} buildings, {over_shops} boards over shops, {len(standing)} other boards")

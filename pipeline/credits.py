@@ -11,7 +11,8 @@ rows = "\n".join(f"| {name} | [{m['title']}]({m['url']}) | {m['author']} | {m['l
 (ROOT / "CREDITS.md").write_text(f"""# Credits
 
 The code in this repository is MIT licensed. The data and artwork below keep their own licences. The app contains
-[Godot Engine](https://godotengine.org), which is MIT licensed. The full licence texts are in [LICENCES.txt](LICENCES.txt).
+[Godot Engine](https://godotengine.org), which is MIT licensed. Its licence texts and those of the people and the fonts
+are in [LICENCES.txt](LICENCES.txt). The other licences are linked below.
 
 ## Map data
 
@@ -48,7 +49,7 @@ and a canvas hood added.
 
 ## Movements
 
-`pipeline/movements.json` says which clip each movement comes from. All were cut, moved to the skeleton of the people and cleaned up.
+`pipeline/movements.json` says which clip each recorded fight, climb and fall comes from. They were cut, moved to the skeleton of the people and cleaned up.
 
 - Walking, running, sitting, talking: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence.
 - Punches, kicks, climbing, falling and pulling somebody out of a car, one or more from each of these:

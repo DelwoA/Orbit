@@ -17,6 +17,9 @@ Run every command from `pipeline/`. On a Mac, text shaping for Sinhala signs als
 | 5 | `uv run python build_world.py` | Everything in `game/world`, in about 75 seconds |
 | 6 | `uv run python pack_assets.py` | Texture sheets and trees |
 
+Some boards show pictures of goods. They come from `data/work/goods`, which is not in the repository: make it first with `goods.py` (see "Shop interiors"),
+or step 5 draws those boards without a picture and says so.
+
 To use newer map data, change `OVERTURE_RELEASE` in `config.py`, delete `data/raw` and run all six steps. The play area is set in the same file.
 
 `build_world.py` cuts the area into 960 squares of 256 m. Each square has one file with its ground, roads, buildings, walls, trees, poles and signs. The game
@@ -25,13 +28,13 @@ loads the squares around you on separate threads: ground and simple buildings up
 ## Real boards and shop fronts
 
 Along the main roads, the boards and buildings follow street photos from [KartaView](https://kartaview.org) (CC BY-SA 4.0). The photos are not in the
-repository. `pipeline/street/readings.json` holds what was read from 750 of them, all taken in 2021: where the camera stood, and for each board its place in the picture, its
+repository. `pipeline/street/readings.json` holds what was read from 625 of them, all taken in 2021: where the camera stood, and for each board its place in the picture, its
 colours, its words and how sure the reading is; for each building its floors, use and colour. AI models did the reading.
 
 `boards.py` sends a line from each camera through each board to the first building beside the road, and puts the board there. `signs.py` draws it again from
 the description. The words of 424 of the 1,326 boards could be read. The others keep their place, shape
-and colours, and get general words of their trade. Telephone numbers, political
-boards and pictures of people were left out.
+and colours, and get general words of their trade. 1,110 boards and 403 of the 1,097 buildings are in the game: some photos were taken past the edge of the
+map, and some boards had no free place. Telephone numbers, political boards and pictures of people were left out.
 
 ## Shop interiors
 
@@ -39,7 +42,7 @@ The room behind each shop window is one of 16 rendered pictures with depth. The 
 
 | Command | What it does |
 |---|---|
-| `blender -b -P blender/goods.py -- <polyhaven models> <goods>` | Pictures and light copies of the scanned objects |
+| `blender -b -P blender/goods.py -- <polyhaven models> <goods> 0 1` | Pictures and light copies of the scanned objects. The two numbers are the part and the number of parts, to share the work between processes |
 | `uv run python labels.py` | Packets, posters and advertisements with invented brands |
 | `blender -b -P blender/shops.py -- <goods> <shops> all` | The 16 rooms, a few minutes each without a graphics chip |
 | `uv run python pack_assets.py new_rooms rooms signs` | Stores the rooms and packs them for the game |
@@ -56,10 +59,10 @@ These need [Blender](https://www.blender.org) 5.3 or later.
 | `uv run python fetch_models.py` | Vehicles and small plants, with their credits |
 | `uv run python fetch_people.py` | People, animals and movements (1.5 GB) |
 | `uv run python fetch_movements.py` | Recorded fights, climbs and falls |
-| `uv run python movements.py` | Puts all movements on the skeleton of the people. `movements.json` says which clip becomes what |
+| `uv run python movements.py` | Puts the recorded movements on the skeleton of the people. `movements.json` says which clip becomes what |
 | `uv run python people_textures.py ../data/work/rocketbox` | Skin, hair and clothing colours |
 | `blender -b -P blender/vehicles.py -- <models> <output> <previews>` | Vehicles with separate wheels, driver's door and steering wheel |
-| `blender -b -P blender/people.py -- <rocketbox> <textures> <output> avatars` | People. Use `animals` for the dog and the cow |
+| `blender -b -P blender/people.py -- <rocketbox> <textures> <output> avatars` | People. Use `anims` for their everyday movements and `animals` for the dog and the cow |
 | `blender -b -P blender/trees.py -- <polyhaven> <models> <output>` | Light trees, with flat pictures for the distance |
 | `uv run python plates.py` | Number plates with invented numbers |
 | `uv run python skies.py` | Cloud pictures |
