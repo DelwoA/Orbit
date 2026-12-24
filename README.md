@@ -16,7 +16,10 @@ Walk anywhere, get into any vehicle on the road, drive it, and fast travel to an
 - **The real map.** 10 by 6 km, with 4,777 roads, the buildings, lakes, paddy fields, hills and trees where they really are. They come from
   Overture Maps (December 2026), OpenStreetMap and satellite elevation and tree data.
 - **Real shops.** Shops and other places carry the names in the December 2026 map data. You can search almost 2,000 places on the map and go there.
-- **13 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Traffic keeps left, and drivers brake for you.
+- **12 vehicles you can take**, among them three-wheelers, a Pulsar motorbike, buses, lorries and old Corollas. Somebody sits at the wheel of each one: you open the
+  door, pull them out and get in. Some of them come back at you. Traffic keeps left, and drivers brake for you.
+- **Fights.** Punches, kicks and a guard, with recorded movements. People fight back, run, or fall and get up again.
+- **Climbing.** Over garden walls, on to cars and roofs, and hand over hand up the side of a house.
 - **People, dogs and cows**, a bread van that plays its tune, day and night, rain and thunder. You can swim, and an engine that goes under water stops.
 
 ## Play
@@ -32,9 +35,13 @@ The first start prepares the graphics and can take a few minutes. After that it 
 | Key | On foot | In a vehicle |
 |---|---|---|
 | W A S D or arrows | Walk | Accelerate, brake, reverse, steer |
-| Shift | Run | |
-| Space | Jump | Handbrake |
-| F or E | Get in | Get out |
+| Shift | Sprint | |
+| Alt | Stroll | |
+| Space | Jump, or climb what is in front of you | Handbrake |
+| Left click | Punch | |
+| Q | Kick | |
+| Right click | Guard | |
+| F or E | Take the vehicle | Get out, or jump out while it moves |
 | H | | Horn |
 | R | | Put the vehicle back on its wheels |
 | C, mouse wheel | Camera | Camera |
@@ -73,6 +80,7 @@ The app is signed for local use only, not notarised by Apple.
 ```sh
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn              # everything
 godot --headless --fixed-fps 60 --path game res://tests/run.tscn -- water     # tests with "water" in the name
+godot --headless --fixed-fps 60 --path game res://tests/moves.tscn            # walking, fights, climbing and taking vehicles, in a few seconds
 ```
 
 ## What it does not do
