@@ -1,6 +1,7 @@
 """Build every file under game/world from the raw map data."""
 import io
 import json
+import math
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,6 +16,7 @@ from scipy.spatial import cKDTree
 
 import buildings as bld
 import config
+import landmarks
 import roads as rd
 import signs
 import street
@@ -143,7 +145,7 @@ def deck_mesh(roads, ground, road_gap):
                 v[0::2] = np.column_stack([pa[:, 0], ya, pa[:, 1], np.full(len(p), run), s])
                 v[1::2] = np.column_stack([pb[:, 0], yb, pb[:, 1], np.full(len(p), run + w), s])
                 k = np.arange(len(p) - 1) * 2
-                add(vs, idx, v, np.column_stack([k, k + 1, k + 2, k + 1, k + 3, k + 2]).ravel())
+                add(vs, idx, v, np.column_stack([k, k + 2, k + 1, k + 1, k + 2, k + 3]).ravel())
                 run += w
         for k in range(3, len(p) - 3, 5):
             if lift[k] < 3 or road_gap(*p[k]) < 1.5:
@@ -156,7 +158,7 @@ def deck_mesh(roads, ground, road_gap):
                 w = np.hypot(*(b - a))
                 v = np.array([[a[0], base, a[1], 0, 0], [b[0], base, b[1], w, 0], [b[0], top, b[1], w, top - base],
                               [a[0], top, a[1], 0, top - base]], np.float32)
-                add(body_v, body_i, v, np.array([0, 2, 1, 0, 3, 2]))
+                add(body_v, body_i, v, np.array([0, 1, 2, 0, 2, 3]))
     return (np.vstack(top_v), np.concatenate(top_i)), (np.vstack(body_v), np.concatenate(body_i))
 
 
@@ -259,6 +261,8 @@ def main():
         return found, shops, signbook
 
     houses, places, book = stage("buildings", base + [tr, bld, signs], settle)
+    tower = [float(v) for v in to_local(79.9229672, 6.8013784)]
+    houses = [b for b in houses if math.hypot(b["x"] - tower[0], b["z"] - tower[1]) > 6]        # the clock tower is a landmark, not a house
     kinds = np.bincount([b["kind"] for b in houses], minlength=9)
     log(f"{len(houses)} buildings, kinds {kinds.tolist()}, {len(places)} places, {len(book.entries)} signs")
     named = [p for b in houses for p in b["names"]]
@@ -285,7 +289,10 @@ def main():
     free[lv] = -1
     plots = np.array([[b["x"], b["z"], max(b["rects"][0][2:])] for b in houses if b["kind"] in (bld.HOUSE, bld.SHED, bld.TEMPLE, bld.SCHOOL)])
     trees = veg.place(chm, free, paddy, ground, plots, np.random.default_rng(7))
-    log(f"{len(trees)} trees and shrubs {np.bincount(trees[:, 5].astype(int)).tolist()}")
+    open_ground = (occupied == 0) & (sdf[::2, ::2] < -20) & ~lv
+    marks = landmarks.sites(open_ground, houses, places, tower, ground)
+    trees = landmarks.clear_trees(trees, marks)
+    log(f"{len(trees)} trees and shrubs {np.bincount(trees[:, 5].astype(int)).tolist()}, landmarks {np.bincount(marks[:, 0].astype(int)).tolist()}")
 
     if only_check:
         return
@@ -296,6 +303,7 @@ def main():
     lines = split_mesh(np.vstack([v for v, _ in paint]), np.concatenate([i + a for (_, i), a in zip(paint, at)]))
     decks, bodies = split_mesh(deck_v, deck_i), split_mesh(body_v, body_i)
     trees_c, walls_c, gates_c, poles_c, wires_c, stops_c = map(by_chunk, (trees, walls, gates, poles, wires, stops))
+    marks_c = by_chunk(marks, 1, 3)
     log("meshes split")
 
     b_rows, rect_rows, sign_rows = {}, {}, {}
@@ -339,7 +347,7 @@ def main():
             arrays["rects"] = np.array(rect_rows[key], np.float32)
             arrays["signs"] = np.array(sign_rows[key], np.int32)
         for name, table in (("trees", trees_c), ("walls", walls_c), ("gates", gates_c), ("poles", poles_c),
-                            ("wires", wires_c), ("stops", stops_c)):
+                            ("wires", wires_c), ("stops", stops_c), ("marks", marks_c)):
             if key in table:
                 arrays[name] = table[key]
         for name, table in (("line", lines), ("deck", decks), ("body", bodies)):
@@ -380,12 +388,12 @@ def main():
     shops = sorted((dict(name=p["name"], kind=p["kind"] or "", x=round(p["x"], 1), z=round(p["z"], 1)) for p in places),
                    key=lambda p: p["name"].lower())
     temples = [dict(x=round(p["x"], 1), z=round(p["z"], 1), name=p["name"]) for p in places if p["kind"] == "buddhist_place_of_worship"]
-    tower = to_local(79.9229672, 6.8013784)
     json.dump(dict(chunk=256, x0=tr.CX0, x1=tr.CX1, z0=tr.CZ0, z1=tr.CZ1, landmarks=spots, roads=names, temples=temples,
-                   clock_tower=[float(tower[0]), float(tower[1])], places=shops),
+                   clock_tower=tower, places=shops),
               open(OUT / "world.json", "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"{len(nodes)} junctions, {len(edges)} road links, {len(shops)} searchable places")
     draw_map(roads, houses, water, paddy, chm, OUT / "map.jpg")
+    landmarks.clock_face()
     log(f"{book.save()} signs drawn")
 
 

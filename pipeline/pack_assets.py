@@ -21,6 +21,8 @@ GROUND = ["asphalt_02", "asphalt_04", "concrete_floor_worn_001", "red_laterite_s
 WALLS = ["plastered_wall_04", "white_plaster_02", "worn_mossy_plasterwall", "grey_plaster_02", "concrete_block_wall",
          "dirty_concrete", "clay_roof_tiles", "clay_roof_tiles_02", "asbestos_sheet_02", "corrugated_iron_02",
          "worn_corrugated_iron", "box_profile_metal_sheet", "painted_metal_shutter", "granite_tile", "rusty_metal", "concrete_floor_worn_001"]
+# Average brightness (linear). Textures that lie next to each other need the same one, or every blend between them draws hard blotches.
+LEVEL = {"asphalt_02": 0.080, "asphalt_04": 0.105, "sparse_grass": 0.115, "leafy_grass": 0.125, "dirty_concrete": 0.19}
 METRES = [3.0, 3.0, 3.2, 2.6, 2.0, 3.0, 2.4, 2.4, 2.6, 2.2, 2.4, 2.2, 2.0, 1.2, 1.6, 3.0]     # real size of one repeat of each wall texture
 TREES = ["coconut", "coconut_b", "broad_a", "broad_b", "broad_c", "banana", "shrub_a", "shrub_b", "banyan"]
 
@@ -71,6 +73,10 @@ def surface_layers(names, size):
     def one(name):
         d = ASSETS / "textures" / name
         colour = Image.open(d / "diff.jpg").convert("RGB").resize((size, size), Image.LANCZOS)
+        if name in LEVEL:
+            light = (np.asarray(colour, np.float32) / 255.0) ** 2.2
+            light *= LEVEL[name] / float((light.reshape(-1, 3).mean(0) * (0.2126, 0.7152, 0.0722)).sum())
+            colour = Image.fromarray((np.clip(light, 0, 1) ** (1 / 2.2) * 255.0 + 0.5).astype(np.uint8))
         normal = np.asarray(Image.open(d / "nor.jpg").convert("RGB").resize((size, size), Image.LANCZOS))
         arm = np.asarray(Image.open(d / "arm.jpg").convert("RGB").resize((size, size), Image.LANCZOS))
         return colour, Image.fromarray(np.dstack([normal[..., 0], normal[..., 1], arm[..., 1], arm[..., 0]]), "RGBA")

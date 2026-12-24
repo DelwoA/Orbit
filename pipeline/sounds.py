@@ -141,6 +141,13 @@ def hit(low, high, fade, seconds, boom=0.0):
     return noise(len(t), low, high, 0.5) * np.exp(-t * fade) + boom * np.sin(2 * np.pi * 62 * t * np.exp(-t * 2)) * np.exp(-t * 9)
 
 
+def bell(f, seconds=3.4):
+    """One stroke of the tower bell: partials that do not line up, the high ones dying first."""
+    t = time(seconds)
+    return sum(g * np.sin(2 * np.pi * f * k * t) * np.exp(-t * d) for k, g, d in
+               ((0.5, 0.5, 0.9), (1.0, 1.0, 1.3), (1.19, 0.6, 1.7), (1.5, 0.35, 2.2), (2.0, 0.6, 2.6), (2.74, 0.3, 4.0), (4.07, 0.2, 6.5)))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     engine("tuk", 26, 2, 75, 0.35, [(120, 80, 1.0), (430, 160, 0.9), (1250, 500, 0.5)], 0.9)
@@ -163,4 +170,5 @@ if __name__ == "__main__":
     save("day", day(), 0.5)
     save("night", night(), 0.5)
     save("bread_tune", tune(), 0.6)
+    save("chime", bell(392.0) * np.clip(time(3.4) / 0.003, 0, 1), 0.7)
     print("sounds:", ", ".join(sorted(p.stem for p in OUT.glob("*.wav"))))

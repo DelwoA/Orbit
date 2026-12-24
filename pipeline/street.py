@@ -156,7 +156,7 @@ def strip(p, t, y, half, length_uv, v0=0.0, offset=0.0):
     v[0::2] = np.column_stack([left[:, 0], y(left[:, 0], left[:, 1]), left[:, 1], np.zeros(count), v0 + length_uv])
     v[1::2] = np.column_stack([right[:, 0], y(right[:, 0], right[:, 1]), right[:, 1], np.ones(count), v0 + length_uv])
     a = np.arange(count - 1) * 2
-    idx = np.column_stack([a, a + 2, a + 1, a + 1, a + 2, a + 3]).ravel()
+    idx = np.column_stack([a, a + 1, a + 2, a + 1, a + 3, a + 2]).ravel()     # clockwise from above, so it faces up
     return v, idx
 
 
