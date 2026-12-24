@@ -235,8 +235,39 @@ def classify(buildings, places, sign_id, generic_sign):
         if best is not None and len(best["names"]) < capacity(best):
             best["names"].append(p)
     for b in buildings:
+        known = {plain(name) for *_, name in b.get("boards", []) if name}      # read from a photo, so the same shop is not named twice
+        b["names"] = [p for p in b["names"] if not any(k and (k in plain(p["name"]) or plain(p["name"]) in k) for k in known)]
         near = len(density.query_ball_point([b["x"], b["z"]], 130))
         decide(b, near, sign_id, generic_sign)
+
+
+def plain(name):
+    return re.sub(r"[\W_]", "", name.lower())
+
+
+def other_fronts(buildings, roads):
+    """Shops have fronts on every side that looks onto a road. Sets b["fronts"]: one bit for each such side besides the main one."""
+    ways = [r for r in roads if r.drivable and not r.elevated]
+    lines = shapely.STRtree([r.line for r in ways])
+    owner = [i for i, b in enumerate(buildings) for _ in b["rects"]]
+    boxes = shapely.STRtree([shapely.Polygon(corners(r, b["angle"])) for b in buildings for r in b["rects"]])
+    for i, b in enumerate(buildings):
+        b["fronts"] = 0
+        if b["kind"] not in (SHOP, OFFICE, SUPERMARKET):
+            continue
+        x, z, hw, hd = b["rects"][0]
+        c, s = np.cos(b["angle"]), np.sin(b["angle"])
+        for side, (u, v) in enumerate(SIDES):
+            half, reach = (hw, hd) if side % 2 == 0 else (hd, hw)
+            if side == b["side"] or half < 1.5:
+                continue
+            out = np.array([c * u - s * v, s * u + c * v])
+            foot = np.array([x, z]) + out * (reach + 0.3)
+            look = shapely.LineString([foot, foot + out * 20])
+            met = [k for k in lines.query(look, predicate="intersects")
+                   if shapely.Point(foot).distance(ways[k].line.intersection(look)) < 13 + ways[k].width / 2]
+            if met and not any(owner[k] != i for k in boxes.query(shapely.LineString([foot, foot + out * 5]), predicate="intersects")):
+                b["fronts"] |= 1 << side
 
 
 def frontage(b):
@@ -248,10 +279,14 @@ def capacity(b):
     return int(np.clip(round(frontage(b) / 4.6), 1, 7))
 
 
+SEEN_ROOFS = {"flat": (FLAT, FLAT_UNFINISHED), "clay_tiles": (CLAY_HIP, CLAY_GABLE), "asbestos": (ASBESTOS, ASBESTOS), "metal": (METAL, METAL),
+              "unfinished": (FLAT_UNFINISHED, FLAT_UNFINISHED)}
+
+
 def decide(b, near, sign_id, generic_sign):
     seed, area, kinds = b["seed"], b["area"], {p["kind"] for p in b["names"]}
     roll = u01(seed, 1)
-    on_road = b["gap"] < 11 and b["rank"] >= 3
+    on_road = b["gap"] < (15 if near >= 10 else 11) and b["rank"] >= 3
     if b["cls"] in ("temple", "church", "mosque"):
         b["kind"] = TEMPLE
     elif "fuel" in kinds or "gas_station" in kinds:
@@ -272,6 +307,13 @@ def decide(b, near, sign_id, generic_sign):
         b["kind"] = OFFICE
     else:
         b["kind"] = HOUSE
+    seen, boards = b.get("seen"), b.get("boards", [])
+    if seen:                                   # someone drove past with a camera, which settles it
+        if seen["kind"] != HOUSE or not (b["names"] or boards):
+            b["kind"] = seen["kind"] if b["kind"] not in (FUEL, SUPERMARKET) else b["kind"]
+        b["floors"] = max(seen["floors"], b["floors"] if not b["floors"] or b["kind"] in (SCHOOL, OFFICE) else 0)
+    if boards and b["kind"] in (HOUSE, SHED):
+        b["kind"] = SHOP
     kind, r2, r3 = b["kind"], u01(seed, 2), u01(seed, 3)
     if not b["floors"]:
         if kind == SHOP:
@@ -299,9 +341,15 @@ def decide(b, near, sign_id, generic_sign):
         b["roof"] = FLAT
     else:
         b["roof"] = METAL if r3 < 0.6 else ASBESTOS
+    if seen and seen["roof"] in SEEN_ROOFS and kind != TEMPLE:
+        b["roof"] = FLAT_UNFINISHED if seen["unfinished"] else SEEN_ROOFS[seen["roof"]][int(r3 * 2)]
     if kind in (SHOP, SUPERMARKET, FUEL, SCHOOL, OFFICE):
         units = 1 if kind in (SUPERMARKET, FUEL, SCHOOL) else capacity(b)
-        names = sorted(b["names"], key=lambda p: -p["conf"])[:units]
-        b["signs"] = [sign_id(p) for p in names]
+        out = SIDES[b["side"]]
+        c, s = np.cos(b["angle"]), np.sin(b["angle"])
+        right = np.array([c * out[1] + s * out[0], s * out[1] - c * out[0]])       # from left to right for someone in front of it
+        boards = sorted(boards, key=lambda q: right @ (q[0], q[1]))
+        names = sorted(b["names"], key=lambda p: -p["conf"])[:max(units - len(boards), 0)]
+        b["signs"] = [q[2] for q in boards] + [sign_id(p) for p in names]
         while kind == SHOP and len(b["signs"]) < units:
             b["signs"].append(generic_sign(u01(seed, 9, len(b["signs"]))))
