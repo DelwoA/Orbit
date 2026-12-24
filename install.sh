@@ -48,7 +48,7 @@ main() {
 		mv "$folder/Orbit.app" "$work/old.app" || stop "the old version could not be replaced. Move it to the Trash, then try again."
 	fi
 	if ! mv "$app" "$folder/Orbit.app"; then
-		if [[ -e $work/old.app ]]; then mv "$work/old.app" "$folder/Orbit.app" || trap - EXIT; fi    # never delete the only copy
+		if [[ -e $work/old.app ]]; then mv "$work/old.app" "$folder/Orbit.app" || keep_old; fi
 		stop "the app could not be moved to $folder."
 	fi
 	echo "Orbit ${version#v} is in $folder. The first start prepares the graphics and can take a few minutes."
@@ -57,6 +57,12 @@ main() {
 
 not_running() {
 	if pgrep -x Orbit >/dev/null; then stop "it is running. Quit it first, then try again."; fi
+}
+
+# The only copy left is in $work, which would be deleted at the end.
+keep_old() {
+	trap - EXIT
+	echo "The old version is in $work/old.app" >&2
 }
 
 identifier() {

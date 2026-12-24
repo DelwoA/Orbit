@@ -44,7 +44,7 @@ C
 printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
 printf '#!/bin/bash\n[[ -e $box/running ]]\n' > "$box/bin/pgrep"
 printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
-printf '#!/bin/bash\n[[ -e $box/stuck && $1 == */new/* ]] && exit 1\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == */new/* ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* ]] && exit 1\n/bin/mv "$@"\n' > "$box/bin/mv"
 chmod +x "$box/bin/"*
 
 # Runs it the way people do, through a pipe. Prints the last line it said.
@@ -95,6 +95,10 @@ check "script cut off on the way" "$(head -c 2600 "$here/install.sh" | PATH="$bo
 check "no hidden folder stays behind" "$(ls -A "$box/My Apps")" Orbit.app
 plutil -replace CFBundleIdentifier -string someone.else "$box/My Apps/Orbit.app/Contents/Info.plist"
 check "another app with the same name" "$(install)" "Orbit was not installed: $box/My Apps has another app called Orbit."
+plutil -replace CFBundleIdentifier -string orbit.test "$box/My Apps/Orbit.app/Contents/Info.plist"
+touch "$box/stuck_twice"
+install >/dev/null
+check "the old version is kept when it cannot be put back" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 2.0
 check "opened only after the two installs" "$(wc -l < "$box/opened" | tr -d ' ')" 2
 
 exit $failed
