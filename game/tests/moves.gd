@@ -474,6 +474,22 @@ func test_vehicles_reach_their_speed() -> void:
 		cars[i].queue_free()
 
 
+## The van is short in front of its driver, and the shoes came out through the bumper.
+func test_the_drivers_feet_stay_inside() -> void:
+	for kind: String in Garage.TYPES:
+		if Garage.TYPES[kind].open:
+			continue
+		var car := FlatWorld.car(kind, Transform3D(Basis.IDENTITY, Vector3(0, 0, -20)), false)
+		me.sit_in(car)
+		await _steps(0.5)
+		for limb: Poser.Limb in [Poser.Limb.LEFT_FOOT, Poser.Limb.RIGHT_FOOT]:
+			var goal := me.body.poser.goals[limb]
+			check(goal.on == car, "%s: a foot has no place" % kind)
+			check(goal.point.z - 0.20 > car.size.position.z + 0.06, "%s: a shoe sticks out in front" % kind)     # 20 cm from ankle to toe
+		me.leave()
+		await _until(func() -> bool: return me.boarding == null, 6.0)
+
+
 ## People walked past a car theft as if nothing had happened.
 func test_people_notice_a_car_theft() -> void:
 	var car := FlatWorld.car("micra", Transform3D(Basis.IDENTITY, Vector3(0, 0, -4)))

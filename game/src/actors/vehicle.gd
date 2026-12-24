@@ -68,6 +68,7 @@ static func make(kind: String, rng: RandomNumberGenerator) -> Vehicle:
 	v.colour = v._lights.colour
 	v.add_child(v._model)
 	v._build()
+	Garage.add_plates(v._model, kind, rng.randi() % 32)           # after _build, which measures the model
 	return v
 
 
@@ -122,6 +123,11 @@ func _build() -> void:
 	linear_damp = 0.02
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE              # otherwise the 0.1 of the project comes on top, which halves the top speed
 	body_entered.connect(_on_hit)
+
+
+## How far in front of the hips the driver's feet are. In a van the front is close, and the shoes have to stay behind it.
+func feet_ahead() -> float:
+	return minf(0.62 if type in ["bus", "lorry"] else 0.74, hips.z - size.position.z - 0.34)
 
 
 ## The model says where its seat, door handle and steering wheel are.

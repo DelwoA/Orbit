@@ -375,7 +375,7 @@ func hold_wheel(car: Vehicle, quick := 99.0) -> void:
 		poser.fists = 0.55
 		poser.reach(Poser.Limb.LEFT_HAND, Vector3(-car.rim * 0.98, 0.0, -car.rim * 0.15), car.steering, quick)
 		poser.reach(Poser.Limb.RIGHT_HAND, Vector3(car.rim * 0.98, 0.0, -car.rim * 0.15), car.steering, quick)
-		var far: float = car.spec.get("legs", 0.62 if car.type in ["bus", "lorry"] else 0.74)
+		var far := car.feet_ahead()
 		for side: float in [-1.0, 1.0]:
 			poser.reach(Poser.Limb.LEFT_FOOT if side < 0.0 else Poser.Limb.RIGHT_FOOT, Vector3(car.hips.x + side * 0.12, car.floor_y + 0.10, car.hips.z - far), car, quick)
 	elif car.spec.has("bars"):

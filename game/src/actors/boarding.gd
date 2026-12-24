@@ -252,7 +252,7 @@ func _place(u: float, clip: String, clip_time: float, outside: Vector3) -> void:
 	body.transform = Transform3D(turn.scaled(Vector3.ONE * size), hips - Vector3(0, Person.hip_height(clip, clip_time) * size, 0))
 	if not car.spec.open:
 		body.poser.lean = Vector2(0.0, 0.62 * sin(clampf(u * 1.05, 0.0, 1.0) * PI))
-	var far: float = car.spec.get("legs", 0.62 if car.type in ["bus", "lorry"] else 0.74)
+	var far := car.feet_ahead()
 	for i in 2:
 		var left := i == 0
 		var first := left == (side > 0.0)                         # the leg nearer to the vehicle goes in first

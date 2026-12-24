@@ -22,6 +22,7 @@ RAW, OUT, SHOTS, *ONLY = sys.argv[sys.argv.index("--") + 1:]
 # mirror: the source has the steering wheel on the left; Sri Lanka drives on the left, with the wheel on the right.
 # door: outline of the driver's door seen from the side, (metres to the front, metres up). steer: middle of the steering wheel.
 # rim: radius of a new steering wheel that replaces the one in the source. grip: the handle on the door. seat: where the driver's hips are. tall: stretch upwards (source too flat). kit: (scale, right, front, up) for an interior from the Micra.
+# weld: the source is drawn in patches that do not join, see weld().
 SPEC = {
     "tuktuk": dict(length=2.70, front=(0, -1), drop="MiniGun", wheels=3, tris=60000,
                    roles={"LIGHT_GLASS": "Lights_Winshield"}),
@@ -50,11 +51,11 @@ SPEC = {
                      roles={"PAINT": "ethihad_gold|DoorFrRigh", "RUBBER": "^balck|wheel_rb", "GLASS": "window_glass",
                             "RIM": "^Wheel", "CHROME": "chrome", "LIGHT_R": "Translucent_Glass_Gray$",
                             "LIGHT_F": "Glass_lights|lamp__car", "BLACK": "Plastic_Black|motor|Interior|boot"}),
-    "chr": dict(length=4.39, front=(0, -1), mirror=True, steer=(0.38, 0.33, 1.1), seat=(0.4, -0.04, 0.68), deep=0.34, grip=(-0.16, 1.0), door=[(-0.36, 0.54), (-0.36, 0.9), (-0.37, 1.15), (-0.42, 1.46), (-0.1, 1.465), (0.1, 1.43), (0.3, 1.36), (0.55, 1.24), (0.75, 1.13), (0.8, 1.08), (0.84, 0.95), (0.8, 0.75), (0.72, 0.6), (0.66, 0.46)], wheels=4, tris=50000,
+    "chr": dict(length=4.39, weld=True, front=(0, -1), mirror=True, steer=(0.38, 0.33, 1.1), seat=(0.4, -0.04, 0.68), deep=0.34, grip=(-0.16, 1.0), door=[(-0.36, 0.54), (-0.36, 0.9), (-0.37, 1.15), (-0.42, 1.46), (-0.1, 1.465), (0.1, 1.43), (0.3, 1.36), (0.55, 1.24), (0.75, 1.13), (0.8, 1.08), (0.84, 0.95), (0.8, 0.75), (0.72, 0.6), (0.66, 0.46)], wheels=4, tris=50000,
                 roles={"PAINT": "carpaint", "RUBBER": "^tire", "GLASS": "windowglass", "LIGHT_F": "clearglass",
                        "LIGHT_R": "redglass", "LIGHT_A": "orangeglass", "RIM": "^material|brakedisk|mattemetal",
                        "CHROME": "chrome|mirror", "BLACK": "^black|rim_second|interior"}),
-    "sedan": dict(length=4.40, front=(0, -1), floor=0.3, strip=(0.8, 1.06), kit=(0.98, 0.0, -0.02, -0.08), steer=(0.32, 0.36, 0.79), seat=(0.36, -0.02, 0.47), grip=(-0.04, 0.81), door=[(-0.16, 0.3), (-0.14, 0.37), (-0.17, 0.6), (-0.2, 0.85), (-0.235, 1.0), (-0.3, 1.3), (0.0, 1.265), (0.16, 1.22), (0.4, 1.12), (0.6, 1.02), (0.79, 0.915), (0.825, 0.8), (0.835, 0.6), (0.82, 0.4), (0.8, 0.3)], wheels=4, tris=20000,
+    "sedan": dict(length=4.40, weld=True, front=(0, -1), floor=0.3, strip=(0.8, 1.06), kit=(0.98, 0.0, -0.02, -0.08), steer=(0.32, 0.36, 0.79), seat=(0.36, -0.02, 0.47), grip=(-0.04, 0.81), door=[(-0.16, 0.3), (-0.14, 0.37), (-0.17, 0.6), (-0.2, 0.85), (-0.235, 1.0), (-0.3, 1.3), (0.0, 1.265), (0.16, 1.22), (0.4, 1.12), (0.6, 1.02), (0.79, 0.915), (0.825, 0.8), (0.835, 0.6), (0.82, 0.4), (0.8, 0.3)], wheels=4, tris=20000,
                   roles={"PAINT": "Clearcoat", "RUBBER": "Tires", "RIM": "Alloy", "GLASS": "Windows", "LIGHT_R": "Chrome_Red",
                          "CHROME": "Chrome|Mirror", "BLACK": "Black"}),
 }
@@ -476,17 +477,58 @@ def cut_door(o, poly, seat, grip, deep=0.17, belt=None):
 
 
 def unflip_badges(o):
-    """After mirroring, turn small parts on the middle line back, so that badges and number plates can be read."""
+    """After mirroring, turn badges, letters and number plates back, so that they can be read: small parts on the middle line,
+    and rows of thin letters elsewhere on the front and the back."""
     co, parts = parts_of(o)
+    end = abs(co[:, 1]).max()
+    middle, letters = [], []
     for idx, lo, hi in parts:
-        if abs(lo[0] + hi[0]) < 0.12 and 0.02 < hi[0] - lo[0] < 0.95 and max(abs(lo[1]), abs(hi[1])) > abs(co[:, 1]).max() * 0.86:
-            co[idx, 0] = lo[0] + hi[0] - co[idx, 0]
-            turned = set(idx.tolist())
-            for p in o.data.polygons:
-                if p.vertices[0] in turned:
-                    p.flip()
+        size, far = hi - lo, max(abs(lo[1]), abs(hi[1]))
+        if far > end * 0.8 and size[0] < 0.25 and size[2] < 0.09 and size[1] < 0.05 and lo[2] > 0.5:
+            letters.append((idx, lo, hi))                               # also those on the middle line: they may belong to a word
+        elif far > end * 0.86 and abs(lo[0] + hi[0]) < 0.12 and 0.02 < size[0] < 0.95:
+            middle.append(idx)
+    words = []
+    for idx, lo, hi in sorted(letters, key=lambda q: q[1][0]):          # letters closer than 6 cm belong to the same word
+        near = [w for w in words if (lo - w[2]).max() < 0.06 and (w[1] - hi).max() < 0.06]
+        words = [w for w in words if not any(w is q for q in near)]
+        for w in near:
+            idx, lo, hi = np.r_[idx, w[0]], np.minimum(lo, w[1]), np.maximum(hi, w[2])
+        words.append((idx, lo, hi))
+    turned = np.zeros(len(co), bool)
+    for idx in middle + [w[0] for w in words if (w[2] - w[1])[0] < 0.6 and len(w[0]) > 3]:
+        x, y = co[idx, 0], co[idx, 1]
+        lean = np.polyfit(x, y, 1)[0] if np.ptp(x) > 0.01 else 0.0      # it lies on a slanted or round surface and has to stay on it
+        there = x.min() + x.max() - x
+        if np.ptp(x) > 0.2 and abs(x.min() + x.max()) > 0.12:           # a long word beside a lamp, which now hides its last letter
+            there -= math.copysign(0.13, x.min() + x.max())
+            co[idx, 1] += math.copysign(0.015, y.mean())                # the front bulges in the middle
+        co[idx, 1] += lean * (there - x)
+        co[idx, 0] = there
+        turned[idx] = True
+    for p in o.data.polygons:
+        if turned[p.vertices[0]]:
+            p.flip()
+    print("ZZ turned", len(middle), "parts in the middle and", [np.round((w[1] + w[2]) / 2, 2).tolist() for w in words])
     o.data.vertices.foreach_set("co", co.ravel())
     o.data.update()
+
+
+def weld(o, pattern):
+    """Join the patches a painted body was drawn in, and shade it as one smooth surface. Unjoined patches each catch the light on their own."""
+    want = {i for i, m in enumerate(o.data.materials) if m and re.search(pattern, m.name)}
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    before = len(bm.faces)
+    for i in want:
+        bmesh.ops.remove_doubles(bm, verts=list({v for f in bm.faces if f.material_index == i for v in f.verts}), dist=0.0008)
+    print("ZZ welded", before - len(bm.faces), "faces of", before, "lost")
+    bm.to_mesh(o.data)
+    bm.free()
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    o.data.shade_smooth()
+    o.data.set_sharp_from_angle(angle=math.radians(34))
 
 
 def box(at, size):
@@ -676,6 +718,8 @@ def process(name, spec):
         for m in o.data.materials:
             if m and "|" not in m.name and not m.name.startswith("ROLE_") and re.search(pattern, m.name):
                 m.name = f"ROLE_{role}"
+    if spec.get("weld"):
+        weld(o, "^ROLE_(PAINT|GLASS)")
     if name == "tuktuk":
         edit_image("Tuk_Bdy_02", clear_unit_markings)
     if name == "bus":
