@@ -1,6 +1,7 @@
 # Credits
 
-The code in this repository is MIT licensed. The data and artwork below keep their own licences.
+The code in this repository is MIT licensed. The data and artwork below keep their own licences. The app contains
+[Godot Engine](https://godotengine.org), which is MIT licensed. The full licence texts are in [LICENCES.txt](LICENCES.txt).
 
 ## Map data
 

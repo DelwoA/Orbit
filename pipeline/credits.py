@@ -10,7 +10,8 @@ models = json.loads((ROOT / "pipeline" / "model_credits.json").read_text())
 rows = "\n".join(f"| {name} | [{m['title']}]({m['url']}) | {m['author']} | {m['licence']} |" for name in USED for m in [models[name]])
 (ROOT / "CREDITS.md").write_text(f"""# Credits
 
-The code in this repository is MIT licensed. The data and artwork below keep their own licences.
+The code in this repository is MIT licensed. The data and artwork below keep their own licences. The app contains
+[Godot Engine](https://godotengine.org), which is MIT licensed. The full licence texts are in [LICENCES.txt](LICENCES.txt).
 
 ## Map data
 
