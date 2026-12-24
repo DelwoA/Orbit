@@ -163,6 +163,8 @@ def place(roads, houses, add_sign):
         if hit is not None and stands in (ON_WALL, HANGING):
             spot, look, wide, wall = against_wall(houses[hit], spot, look, wide, stands)
             tall = wide / aspect
+        elif stands in (ON_WALL, HANGING):                           # the map has no house there, so it needs feet of its own
+            stands = POSTS
         lowest = 2.1 if stands in (HANGING, POLE) else 0.4
         foot = {STANDEE: 0.12, TOTEM: 0.4}.get(stands, float(np.clip(foot, lowest, 14.0)))
         rows.append((float(spot[0]), float(spot[1]), foot, math.atan2(look[0], -look[1]), wide, tall, sign, stands, wall))

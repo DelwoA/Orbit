@@ -346,6 +346,7 @@ def main():
             x, z = spot
         rows.append((x, float(ground(x, z)), z, *rest))
     standing = rows
+    trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]     # no trunk through a board
     trees_c, walls_c, gates_c, poles_c, wires_c, stops_c, boards_c = map(by_chunk, (trees, walls, gates, poles, wires, stops, standing))
     marks_c = by_chunk(marks, 1, 3)
     nodes, edges = rd.traffic_graph(roads, ground)
