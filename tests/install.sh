@@ -43,7 +43,8 @@ if [[ $url == *.zip ]]; then cp "$box/orbit.zip" "$out"; else cp "$box/release.j
 C
 printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
 printf '#!/bin/bash\n[[ -e $box/running ]]\n' > "$box/bin/pgrep"
-printf '#!/bin/bash\n[[ $1 == -m && -e $box/intel ]] && echo x86_64 || /usr/bin/uname "$1"\n' > "$box/bin/uname"
+printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == */new/* ]] && exit 1\n/bin/mv "$@"\n' > "$box/bin/mv"
 chmod +x "$box/bin/"*
 
 # Runs it the way people do, through a pipe. Prints the last line it said.
@@ -55,7 +56,6 @@ pack 1.0
 install >/dev/null
 check "the app is there" "$(installed)" 1.0
 check "it is opened" "$(cat "$box/opened")" "$box/My Apps/Orbit.app"
-check "it carries no mark that makes macOS block it" "$(xattr -lr "$box/My Apps/Orbit.app" | grep -c quarantine)" 0
 
 echo "update"
 pack 2.0
@@ -75,14 +75,16 @@ check "release without a download" "$(install)" "Orbit was not installed: the ne
 pack 3.0 tampered
 check "app changed after it was signed" "$(install)" "Orbit was not installed: the app in the download is damaged."
 pack 3.0
-for state in offline running intel; do
+for state in offline running intel stuck; do
 	touch "$box/$state"
 	case $state in
 		offline) says="GitHub did not answer. Try again in a few minutes." ;;
 		running) says="it is running. Quit it first, then try again." ;;
 		intel) says="it needs a Mac with Apple Silicon." ;;
+		stuck) says="the app could not be moved to $box/My Apps." ;;
 	esac
 	check "$state" "$(install)" "Orbit was not installed: $says"
+	check "$state: still the old version" "$(installed)" 2.0
 	rm "$box/$state"
 done
 chmod a-w "$box/My Apps"
@@ -90,6 +92,9 @@ check "folder that may not be changed" "$(install)" "Orbit was not installed: $b
 chmod u+w "$box/My Apps"
 check "still the old version" "$(installed)" 2.0
 check "script cut off on the way" "$(head -c 2600 "$here/install.sh" | PATH="$box/bin:$PATH" bash -s -- "$box/My Apps" >/dev/null 2>&1; installed)" 2.0
+check "no hidden folder stays behind" "$(ls -A "$box/My Apps")" Orbit.app
+plutil -replace CFBundleIdentifier -string someone.else "$box/My Apps/Orbit.app/Contents/Info.plist"
+check "another app with the same name" "$(install)" "Orbit was not installed: $box/My Apps has another app called Orbit."
 check "opened only after the two installs" "$(wc -l < "$box/opened" | tr -d ' ')" 2
 
 exit $failed

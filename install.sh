@@ -18,15 +18,15 @@ stop() {
 
 # Everything runs from here, so a script that arrives only in part does nothing.
 main() {
-	[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || stop "it needs a Mac with Apple Silicon."
+	[[ $(sysctl -n hw.optional.arm64 2>/dev/null) == 1 ]] || stop "it needs a Mac with Apple Silicon."    # uname says Intel under Rosetta
 	[[ $(sw_vers -productVersion | cut -d. -f1) -ge 14 ]] || stop "it needs macOS 14 or later."
-	if pgrep -x Orbit >/dev/null; then stop "it is running. Quit it first, then try again."; fi
+	not_running
 
 	local folder=${1:-/Applications}
 	if [[ $# -eq 0 && ! -w $folder ]]; then folder=$HOME/Applications; fi    # an account that may not change Applications
 	mkdir -p "$folder" 2>/dev/null && [[ -w $folder ]] || stop "$folder cannot be written to."
 
-	work=$(mktemp -d)                                                       # not local: the trap runs after main has ended
+	work=$(mktemp -d "$folder/.orbit.XXXXXX")                               # on the same disk, so moving the app is one step. Not local: see the trap
 	trap 'rm -rf "$work"' EXIT
 
 	curl -fsSL "$RELEASES" -o "$work/release.json" || stop "GitHub did not answer. Try again in a few minutes."
@@ -41,14 +41,26 @@ main() {
 	local app=$work/new/Orbit/Orbit.app
 	codesign --verify --deep --strict "$app" 2>/dev/null || stop "the app in the download is damaged."
 
-	if [[ -e $folder/Orbit.app ]]; then mv "$folder/Orbit.app" "$work/old.app" || stop "the old version could not be replaced."; fi
+	not_running                                                             # the download takes a while
+	trap '' INT HUP TERM                                                    # from here the old version exists only in $work
+	if [[ -e $folder/Orbit.app ]]; then
+		[[ $(identifier "$folder/Orbit.app") == "$(identifier "$app")" ]] || stop "$folder has another app called Orbit."
+		mv "$folder/Orbit.app" "$work/old.app" || stop "the old version could not be replaced. Move it to the Trash, then try again."
+	fi
 	if ! mv "$app" "$folder/Orbit.app"; then
-		rm -rf "$folder/Orbit.app"
-		if [[ -e $work/old.app ]]; then mv "$work/old.app" "$folder/Orbit.app"; fi
+		if [[ -e $work/old.app ]]; then mv "$work/old.app" "$folder/Orbit.app" || trap - EXIT; fi    # never delete the only copy
 		stop "the app could not be moved to $folder."
 	fi
 	echo "Orbit ${version#v} is in $folder. The first start prepares the graphics and can take a few minutes."
 	open "$folder/Orbit.app"
+}
+
+not_running() {
+	if pgrep -x Orbit >/dev/null; then stop "it is running. Quit it first, then try again."; fi
+}
+
+identifier() {
+	plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null
 }
 
 field() {

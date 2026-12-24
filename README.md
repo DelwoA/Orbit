@@ -36,7 +36,8 @@ curl -fsSL https://raw.githubusercontent.com/DelwoA/Orbit/main/install.sh | bash
 ```
 
 It downloads the newest version (about 620 MB), checks it, puts it in Applications and opens it. Run the same line again to update.
-[install.sh](install.sh) is short, so you can read it first.
+[install.sh](install.sh) is short, so you can read it first. If you rarely use Terminal, your Mac may say "Possible malware, Paste blocked", as it does for most
+commands copied from a website. Choose Paste Anyway if you trust this project.
 
 You can also download the app from the [releases page](https://github.com/DelwoA/Orbit/releases). Apple has not notarised it, so your Mac blocks a copy that came
 through a browser ("Orbit" Not Opened). Choose Done, not Move to Trash. Then open System Settings, Privacy & Security, scroll down and choose Open Anyway.
