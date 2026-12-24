@@ -72,7 +72,7 @@ void fragment() {
 		vec3 way = mix(taken / STAND, ray * vec3(fit, 1.0) / ray.z, LEAN);
 		vec4 seen = look_in(from, normalize(way), floor(COLOR.b * 16.0), max(0.0, detail - 0.6));
 		// By day a shop is much darker than the street, and only the first metre gets light from outside.
-		inside = seen.rgb * mix(0.34 + 0.55 / (1.0 + seen.a * seen.a * 1.6), 1.25, night);
+		inside = seen.rgb * mix(0.34 + 0.55 / (1.0 + seen.a * seen.a * 1.6), 0.45, night);
 	} else {
 		vec3 lo = vec3(-0.9, -COLOR.b * 4.0, 0.0);                                // the room goes on under the sill
 		vec3 hi = vec3(UV2 + vec2(0.9, 0.5), 3.0);
