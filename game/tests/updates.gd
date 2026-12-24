@@ -151,8 +151,15 @@ func _second_start() -> void:
 	_say("failed the disk is full.")
 	await _until(State.FAILED)
 	check(updates.note() == "That did not work: the disk is full." and updates.offer() == "Try again", "an update from before the last quit fails without a word: %s" % updates.note())
+	_say("failed another Orbit is still open.")                  # install.sh gave up after Restart, and opened the game again
+	_write(folder.path_join("reopen"), "")
+	_new_updates()
+	updates.look()
+	check(updates.state == State.FAILED and "another Orbit" in updates.note(), "nobody says why the restart did not bring the new version: %s" % updates.note())
+	check(not FileAccess.file_exists(folder.path_join("reopen")), "the next start would show the same again")
 	_script("found 0.3.0 0 26900000")
-	updates.look(true)
+	_new_updates()
+	updates.look()                                                # an old failure is no news
 	await _until(State.FOUND)
 
 

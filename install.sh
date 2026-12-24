@@ -21,8 +21,8 @@ RELEASES=${ORBIT_RELEASES:-"https://api.github.com/repos/DelwoA/Orbit/releases?p
 
 stop() {
 	if [[ -n ${stage:-} ]]; then
-		rm -rf "$stage/new"                                                  # first: on a full disk there is no room for the message
-		say "failed $1" || true
+		rm -rf "$stage/new" || true                                          # first: on a full disk there is no room for the message
+		say "failed $1"
 		reopen
 	fi
 	echo "Orbit was not installed: $1" >&2
@@ -172,9 +172,9 @@ update() {
 
 	trap '' INT HUP TERM                                                    # shutting down ends the game first, and then there is time for the swap
 	wait_for_quit
+	step ready same_maker "$new" || stop "the new version was changed while it waited. Try again."    # that can be days
 	work_in "$(dirname "$app")"
-	mv "$new" "$work/new.app" || stop "the new version could not be moved to $(dirname "$app"). Is the disk full?"
-	same_maker "$work/new.app" || stop "the new version was changed while it waited. Try again."    # that can be days
+	step ready mv "$new" "$work/new.app" || stop "the new version could not be moved to $(dirname "$app"). Is the disk full?"
 	wait_for_quit                                                           # to another disk the move takes a while, and the game may have been started again
 	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
 	replace "$work/new.app" "$app"
@@ -270,16 +270,14 @@ here() {
 	stat -f %z "$stage/$file" 2>/dev/null || echo 0
 }
 
+# In one step, so the game never reads half a line. A disk that is full must not stop the update: the swap needs no room.
 say() {
-	echo "$1" > "$stage/status.new"
-	mv -f "$stage/status.new" "$stage/status"                               # in one step, so the game never reads half a line
+	{ echo "$1" > "$stage/status.new" && mv -f "$stage/status.new" "$stage/status"; } 2>/dev/null || true
 }
 
+# The game leaves the file "reopen" when the player chooses Restart, and deletes it when it starts.
 reopen() {
-	if [[ -e $stage/reopen ]]; then
-		rm -f "$stage/reopen"
-		open "$app"
-	fi
+	if [[ -e $stage/reopen ]]; then open "$app"; fi
 }
 
 tidy() {

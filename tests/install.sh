@@ -5,7 +5,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 box=$(mktemp -d)
-trap 'chmod -R u+w "$box"; rm -rf "$box"' EXIT
+trap 'chflags -R nouchg "$box"; chmod -R u+w "$box"; rm -rf "$box"' EXIT
 export box
 failed=0
 
@@ -88,7 +88,7 @@ printf '#!/bin/bash\n/bin/sleep 0.05\n' > "$box/bin/sleep"
 printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
 printf '#!/bin/bash\n[[ -e $box/pgrep_fails ]] && exit 3\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
 printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
-printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n[[ -e $box/slow_disk && $2 == */new.app ]] && /bin/sleep 3\n/bin/mv "$@"\n' > "$box/bin/mv"
 printf '#!/bin/bash\n[[ -e $box/no_room ]] && exit 1\n/usr/bin/head "$@"\n' > "$box/bin/head"
 printf '#!/bin/bash\n[[ -e $box/no_folder ]] && exit 1\n/usr/bin/mktemp "$@"\n' > "$box/bin/mktemp"
 chmod +x "$box/bin/"*
@@ -220,7 +220,6 @@ touch "$stage/reopen"
 rm "$box/running"
 wait $!
 check "opened again after Restart" "$(cat "$box/opened")" "$app"
-check "only once" "$(ls "$stage" | grep -c reopen)" 0
 
 echo "a small file that does not fit"
 fresh
@@ -317,10 +316,29 @@ waiting() {                                                         # an update 
 }
 waiting
 echo changed > "$stage/new/Orbit/Orbit.app/Contents/Resources/version"
+chflags uchg "$stage/new/Orbit/Orbit.app/Contents/Resources/version"    # it cannot be deleted either
+touch "$stage/reopen"
 rm "$box/running"
 wait $!
+chflags nouchg "$stage/new/Orbit/Orbit.app/Contents/Resources/version"
 check "changed while it waited" "$(status)" "failed the new version was changed while it waited. Try again."
 check "changed while it waited: still the old version" "$(installed)" 1.0
+check "and that opens again" "$(cat "$box/opened")" "$app"
+check "the game can tell that it was opened again" "$(ls "$stage" | grep -c reopen)" 1
+waiting
+mkdir "$stage/status.new"                                           # the status cannot be written, as on a full disk
+/bin/sleep 0.3
+rm "$box/running"
+wait $!
+check "a status that cannot be written does not stop it" "$(installed)" 2.0
+waiting
+touch "$box/slow_disk"
+rm "$box/running"
+until ls -d "$box/My Apps/".orbit.* >/dev/null 2>&1; do /bin/sleep 0.05; done
+says_again ready
+check "it still gives signs of life during a slow move" "$(status | cut -d' ' -f1)" ready
+wait $!
+rm "$box/slow_disk"
 waiting
 touch "$box/no_folder" "$stage/reopen"
 rm "$box/running"

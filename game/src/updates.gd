@@ -35,8 +35,11 @@ func _init(app := OS.get_executable_path().get_base_dir().get_base_dir().get_bas
 func look(asked := false) -> void:
 	if not FileAccess.file_exists(_script()):
 		return
-	if FileAccess.file_exists(_status()) and _age() < SILENCE and _word() in AT_WORK:
-		_command = "--update"                                     # from before the last quit, and still at work
+	var restarted := FileAccess.file_exists(_folder.path_join("reopen"))    # install.sh opened the game again, with the new version or without
+	if restarted:
+		DirAccess.remove_absolute(_folder.path_join("reopen"))
+	if FileAccess.file_exists(_status()) and ((_age() < SILENCE and _word() in AT_WORK) or (restarted and _word() == State.FAILED)):
+		_command = "--update"                                     # from before the last quit
 		_asked = true
 		_read()
 		return
