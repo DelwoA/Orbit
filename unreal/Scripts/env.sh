@@ -2,7 +2,9 @@
 UE_ROOT="${UE_ROOT:-/Volumes/T7-Shield/UnrealEngine/UE_5.9}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$HERE/.." && pwd)"
-STAGE="$PROJECT_DIR/../data/work/unreal/stage"      # where the source is compiled, see stage.sh
+# Where the source is compiled, see stage.sh. With ORBIT_COMMIT=HEAD (or any commit) the source comes from that commit and is compiled in a place
+# of its own, so what others are writing at the moment can neither stop that build nor get into its game.
+STAGE="$PROJECT_DIR/../data/work/unreal/stage${ORBIT_COMMIT:+-commit}"
 mkdir -p "$STAGE"
 STAGE="$(cd "$STAGE" && pwd)"
 PROJECT="$STAGE/Orbit.uproject"
