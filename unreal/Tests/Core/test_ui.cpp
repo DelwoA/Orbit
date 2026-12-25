@@ -52,6 +52,15 @@ TEST(a_name_that_starts_with_the_letters_comes_before_one_that_only_has_them)
 	CHECK(fits(u"", u"a") == -1);
 }
 
+TEST(the_map_does_not_leave_the_screen)
+{
+	const Box whole{{-100, -50}, {100, 50}};
+	const Vec2 inside = kept({10, 5}, {20, 20}, whole), corner = kept({99, -80}, {20, 20}, whole), small = kept({70, 30}, {150, 20}, whole);
+	CHECK(inside.x == 10 && inside.y == 5);
+	CHECK(corner.x == 80 && corner.y == -30);
+	CHECK(small.x == 0 && small.y == 30);                       // narrower than the screen: in the middle
+}
+
 TEST(names_on_the_map_do_not_cover_each_other)
 {
 	Taken t;
@@ -131,4 +140,17 @@ TEST(what_fades_never_leaves_nought_to_one)
 	CHECK(s.alpha() > 0.2f && s.alpha() < 0.8f);
 	s.step(false, 50);
 	CHECK(s.alpha() == 0);
+}
+
+TEST(each_mac_starts_with_a_preset_that_it_can_show)
+{
+	CHECK(presetFor("Apple M2", 8) == 1);                       // the MacBook Air that Medium is made for
+	CHECK(presetFor("Apple M2", 16) == 1);
+	CHECK(presetFor("Apple M3 Pro", 18) == 2);
+	CHECK(presetFor("Apple M1 Pro", 14.9f) == 1);
+	CHECK(presetFor("Apple M4 Max", 36) == 3);
+	CHECK(presetFor("Apple M2 Ultra", 64) == 3);
+	CHECK(presetFor("Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz", 32) == 0);
+	CHECK(presetFor("", 16) == 0);
+	CHECK(presetFor("Apple M1", 0) == 0);
 }

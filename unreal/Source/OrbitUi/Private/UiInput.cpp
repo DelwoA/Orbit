@@ -80,7 +80,13 @@ void FUiInput::Send(EUiAct Act)
 	Ui.Act(Act);
 }
 
-FVector2f FUiInput::Direction() const
+bool FUiInput::Silent(const FKey& K) const
+{
+	const bool bFly = K == EKeys::W || K == EKeys::A || K == EKeys::S || K == EKeys::D || K == EKeys::Q || K == EKeys::E;
+	return (Ui.Typing() && IsLetter(K)) || (Ui.Flies() && bFly);
+}
+
+FVector2f FUiInput::Direction(bool bLettersOnly) const
 {
 	FVector2f D(Axis(EKeys::Gamepad_LeftX), -Axis(EKeys::Gamepad_LeftY));
 	if (D.Size() < 0.15f) { D = FVector2f::ZeroVector; }
@@ -90,7 +96,7 @@ FVector2f FUiInput::Direction() const
 	{
 		for (const FKey& K : All[i].Keys)
 		{
-			if (Down(K) && !(Ui.Typing() && IsLetter(K))) { D += Ways[i]; break; }
+			if (Down(K) && !(Ui.Typing() && IsLetter(K)) && !(bLettersOnly && !IsLetter(K))) { D += Ways[i]; break; }
 		}
 	}
 	return D.GetClampedToMaxSize(1);
@@ -102,8 +108,8 @@ void FUiInput::Step(float DeltaSeconds)
 	const FDirection* All = Directions();
 	for (int32 i = 0; i < 4; ++i)
 	{
-		bool bNow = Axis(All[i].Stick) * All[i].Sign > 0.55f;
-		for (const FKey& K : All[i].Keys) { bNow |= Down(K) && !(Ui.Typing() && IsLetter(K)); }
+		bool bNow = !Ui.Flies() && Axis(All[i].Stick) * All[i].Sign > 0.55f;
+		for (const FKey& K : All[i].Keys) { bNow |= Down(K) && !Silent(K); }
 		if (Again[i].step(bNow, DeltaSeconds)) { Send(All[i].Act); }
 	}
 }
@@ -140,13 +146,13 @@ bool FUiInput::HandleKeyDownEvent(FSlateApplication& App, const FKeyEvent& Event
 	{
 		for (const FKey& K : All[i].Keys)
 		{
-			if (K != Key || (bTyping && IsLetter(K))) { continue; }
+			if (K != Key || Silent(K)) { continue; }
 			if (Again[i].step(true, 0.001f)) { Send(All[i].Act); }          // now, so that the shortest press counts
 			return true;
 		}
 	}
 	if (Key == EKeys::BackSpace && bTyping) { Ui.Typed(8); }
-	else if (bTyping && IsLetter(Key)) {}
+	else if (Silent(Key)) {}
 	else if (Key == EKeys::Enter || Key == EKeys::SpaceBar || Key == EKeys::Gamepad_FaceButton_Bottom) { Send(EUiAct::Accept); }
 	else if (Key == EKeys::Escape || Key == EKeys::BackSpace || Key == EKeys::Gamepad_FaceButton_Right) { Send(EUiAct::Back); }
 	else if (Key == EKeys::Q || Key == EKeys::PageUp || Key == EKeys::Gamepad_LeftShoulder) { Send(EUiAct::Before); }

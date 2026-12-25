@@ -85,6 +85,8 @@ public:
 	/** Turned by an angle (radians) round the middle of the text, which is at `At`. */
 	void TurnedText(FVector2f At, const FString& Text, const FUiType& Type, float Angle);
 	float Width(const FString& Text, const FUiType& Type) const;
+	/** The same type in a smaller size when the text would be wider than `Most`, but never below the part `Least` of its size. */
+	FUiType Fitted(const FString& Text, FUiType Type, float Most, float Least = 0.7f) const;
 	/** Several rows. Returns the height; `Draw` false only measures. */
 	float Paragraph(FVector2f At, float Wide, const FString& Text, const FUiType& Type, float RowHeight = 1.4f, bool bDraw = true, EUiAlign Align = EUiAlign::Left);
 	/** Pixels that a text of this size takes with the player's own setting. */
@@ -93,10 +95,13 @@ public:
 	FUiMesh Mesh() const { return FUiMesh(Geometry, Alpha); }
 	void Draw(const FUiMesh& Mesh, const FSlateBrush* Picture = nullptr);
 
+	/** Beside a box whose content is higher than the box: how far one has scrolled. */
+	void ScrollBar(const FUiBox& Box, float Total, float Scroll);
+
 	void Clip(const FUiBox& Box);
 	void Unclip();
 
-	/** The next things are drawn on top of the earlier ones. */
+	/** The next things are drawn on top of the earlier ones. Without it, a box with round corners and one without have no order. */
 	void Up() { ++Layer; }
 
 	FSlateWindowElementList& Out;

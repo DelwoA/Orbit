@@ -55,8 +55,8 @@ public:
 
 	bool Down(const FKey& Key) const { return Held.Contains(Key); }
 	float Axis(const FKey& Key) const { const float* V = Axes.Find(Key); return V ? *V : 0; }
-	/** Arrows, WASD and the left stick together; x right, y down. */
-	FVector2f Direction() const;
+	/** WASD, the left stick and, unless `bLettersOnly`, the arrows; x right, y down. */
+	FVector2f Direction(bool bLettersOnly = false) const;
 
 	bool UsesPad() const { return bPad; }
 	EUiPad Pad() const { return Signs; }
@@ -68,6 +68,8 @@ public:
 
 private:
 	bool Mine() const;
+	/** This key means nothing now, because letters write or fly. */
+	bool Silent(const FKey& Key) const;
 	void Send(EUiAct Act);
 	bool SendMouse(const FPointerEvent& Event, FUiMouse::EWhat What);
 	void Uses(bool bNowPad);

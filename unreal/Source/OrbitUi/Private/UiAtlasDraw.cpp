@@ -100,7 +100,7 @@ void FUiAtlas::DrawShapes(FUiPen& Pen, const View& V, const Box& Seen, FLinearCo
 void FUiAtlas::DrawRoads(FUiPen& Pen, const View& V, const Box& Seen, FLinearColor Dim) const
 {
 	// All edges of the roads first and then their surfaces, so that junctions are open.
-	const auto Edges = Net.edges();
+	const auto Edges = Net->edges();
 	TArray<int32> Wanted;
 	for (const int32 e : ByRank)
 	{
@@ -153,6 +153,13 @@ void FUiAtlas::Draw(FUiPen& Pen, const FUiBox& Frame, const View& V, const FUiMa
 		Mesh.Indexes.Append({0, 1, 2, 0, 2, 3});
 		Pen.Draw(Mesh, Picture);
 	};
+	// The big map ends like a sheet of paper; without this, roads and lakes would run on into the dark.
+	const bool bSheetEnds = V.turn == 0;
+	if (bSheetEnds)
+	{
+		const FVector2f From = ToPen(V.toScreen(Whole.from)), To = ToPen(V.toScreen(Whole.to));
+		Pen.Clip(FUiBox(From.X, From.Y, To.X - From.X, To.Y - From.Y));
+	}
 	const float Close = orbit::smooth(0.5f, 0.7f, V.scale);
 	Sheet(Look.Ground, 1);
 	Pen.Up();
@@ -161,6 +168,7 @@ void FUiAtlas::Draw(FUiPen& Pen, const FUiBox& Frame, const View& V, const FUiMa
 	if (Look.Sheet) { Sheet(Look.Sheet, 1 - Close); }
 	Pen.Up();
 	DrawRoads(Pen, V, Seen, Dim);
+	if (bSheetEnds) { Pen.Unclip(); }
 	Pen.Up();
 
 	if (Look.Way.Num() > 1)
@@ -190,6 +198,8 @@ void FUiAtlas::Draw(FUiPen& Pen, const FUiBox& Frame, const View& V, const FUiMa
 void FUiAtlas::DrawStreetNames(FUiPen& Pen, const FUiBox& Frame, const View& V, const Box& Seen, const FUiMapLook& Look, orbit::ui::Taken& Taken) const
 {
 	const FUiType Main{EUiFont::Strong, 17, Of(54, 26, 16), 2.5f, Of(255, 250, 238, 0.9f)}, Small{EUiFont::Text, 16, Of(52, 50, 44), 2.5f, Of(255, 253, 246, 0.9f)};
+	struct FWritten { int32 Street; Vec2 At; };
+	TArray<FWritten> Written;
 	const auto Point = [](const FChain& C, float S)
 	{
 		const int32 i = FMath::Clamp(int32(Algo::LowerBound(C.Along, S)), 1, C.Points.Num() - 1);
@@ -212,12 +222,15 @@ void FUiAtlas::DrawStreetNames(FUiPen& Pen, const FUiBox& Frame, const View& V, 
 			const Vec2 A = V.toScreen(Point(C, At - Half)), M = V.toScreen(Point(C, At)), B = V.toScreen(Point(C, At + Half));
 			if (!Frame.Grown(Half).Holds(ToPen(M))) { continue; }
 			if (orbit::length(M - (A + B) * 0.5f) > 7) { continue; }   // too bent for a straight name
+			// Where one stretch of a street ends and the next begins, once is enough.
+			if (Written.ContainsByPredicate([&](const FWritten& W) { return W.Street == C.Street && orbit::length(W.At - M) < Wide + 160; })) { continue; }
 			bool bFree = true;
 			Box Parts[5];
 			for (int32 k = 0; k < 5; ++k) { Parts[k].add(orbit::lerp({A.x, 0, A.y}, {B.x, 0, B.y}, k / 4.0f).flat()); Parts[k] = Parts[k].grown(Pen.T(9)); }
 			for (const Box& P : Parts) { bFree &= Taken.free(P); }
 			if (!bFree) { continue; }
 			for (const Box& P : Parts) { Taken.add(P); }
+			Written.Add({C.Street, M});
 			float Angle = std::atan2(B.y - A.y, B.x - A.x);
 			if (FMath::Abs(Angle) > UE_HALF_PI) { Angle -= UE_PI * FMath::Sign(Angle); }
 			Pen.TurnedText(ToPen(M), Name, Type, Angle);
@@ -232,7 +245,11 @@ void FUiAtlas::DrawPlaces(FUiPen& Pen, const FUiBox& Frame, const View& V, const
 	FUiMesh Marks = Pen.Mesh();
 	const auto Around = [](FVector2f At, float Wide, float Up, float Down) { return Box{{At.X - Wide / 2, At.Y - Up}, {At.X + Wide / 2, At.Y + Down}}; };
 	const bool bFilter = Look.Only != EUiGroup::None;
-	const float MarksFrom = bFilter ? 0 : 1.5f, NamesFrom = bFilter ? 0.9f : 2.2f;
+	const float MarksFrom = bFilter ? 0 : 1.5f / Look.Closer, NamesFrom = bFilter ? 0.9f : 2.2f;
+	// The small map is for finding the way: few marks, whole ones, and none on the player.
+	const bool bSmall = Look.Closer > 1;
+	const float Apart = bSmall ? Look.MarkSize : 0;
+	if (bSmall) { Taken.add(Around(ToPen(V.pin), 36, 18, 18)); }
 
 	for (int32 i = 0; i < Places.Num(); ++i)
 	{
@@ -257,7 +274,7 @@ void FUiAtlas::DrawPlaces(FUiPen& Pen, const FUiBox& Frame, const View& V, const
 		if (P.Group == EUiGroup::None && !bChosen)
 		{
 			// Offices, salons and workshops: a dot, and the name when there is much room.
-			if (V.scale < 2.8f || !Taken.take(Around(At, 10, 5, 5))) { continue; }
+			if (V.scale < 2.8f || bSmall || !Taken.take(Around(At, 10, 5, 5))) { continue; }
 			Marks.Disc(At, 4.5f, OrbitStyle::Paper);
 			Marks.Disc(At, 3.2f, Signs[0]);
 			Drawn.Add({At, 6, i});
@@ -265,7 +282,8 @@ void FUiAtlas::DrawPlaces(FUiPen& Pen, const FUiBox& Frame, const View& V, const
 		else
 		{
 			const float R = bChosen ? Look.MarkSize * 1.5f : Look.MarkSize;
-			if (!Taken.take(Around(At, R * 2, R, R)) && !bChosen) { continue; }
+			if (bSmall && !Frame.Grown(-R - 2).Holds(At)) { continue; }
+			if (!Taken.take(Around(At, (R + Apart) * 2, R + Apart, R + Apart)) && !bChosen) { continue; }
 			if (!bChosen) { Mark(Marks, At, R, P.Group); }
 			Drawn.Add({At, R, i});
 		}

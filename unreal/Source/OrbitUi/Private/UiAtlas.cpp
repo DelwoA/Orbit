@@ -28,13 +28,15 @@ FName FUiAtlas::GroupName(EUiGroup Group)
 	return Names[int32(Group)];
 }
 
-bool FUiAtlas::Load()
+bool FUiAtlas::Load(bool bOwnNet)
 {
-	orbit::Arrays Graph;
-	if (!Info.Load() || !OrbitMap::Read(TEXT("graph.bin"), Graph) || !Net.read(Graph)) { return false; }
-	if (!LoadPlaces()) { return false; }
-	MakeLines();
-	MakeChains();
+	if (bOwnNet)
+	{
+		orbit::Arrays Graph;
+		OwnNet = MakeUnique<orbit::RoadNet>();
+		if (!OrbitMap::Read(TEXT("graph.bin"), Graph) || !OwnNet->read(Graph)) { return false; }
+	}
+	if (!Info.Load() || !LoadPlaces()) { return false; }
 	if (OrbitMap::Read(TEXT("ui/map.bin"), Shapes))
 	{
 		Houses = Shapes.floats("house");
@@ -51,6 +53,13 @@ bool FUiAtlas::Load()
 		Path = Take("path");
 	}
 	return true;
+}
+
+void FUiAtlas::Finish(const orbit::RoadNet* OfTraffic)
+{
+	Net = OwnNet ? OwnNet.Get() : OfTraffic;
+	MakeLines();
+	MakeChains();
 }
 
 bool FUiAtlas::LoadPlaces()
@@ -106,6 +115,8 @@ bool FUiAtlas::LoadPlaces()
 		P.Small = Small(P.Name, P.Sinhala, P.Tamil);
 		double Sure = 1;
 		O->TryGetNumberField(TEXT("sure"), Sure);
+		P.Sure = float(Sure);
+		P.bByHand = Words(O, TEXT("source")) == TEXT("osm");
 		All.Add({MoveTemp(P), First[int32(P.Group)] - float(Sure)});
 	}
 	All.StableSort([](const FOrdered& A, const FOrdered& B) { return A.Weight < B.Weight; });
@@ -152,13 +163,13 @@ static void Thin(std::span<const orbit::Vec3> Line, float Reach, TArray<Vec2>& O
 
 void FUiAtlas::MakeLines()
 {
-	const auto Edges = Net.edges();
+	const auto Edges = Net->edges();
 	Near.SetNum(Edges.size());
 	Far.SetNum(Edges.size());
 	Boxes.SetNum(Edges.size());
 	for (int32 e = 0; e < int32(Edges.size()); ++e)
 	{
-		const auto Line = Net.line(e);
+		const auto Line = Net->line(e);
 		ByRank.Add(e);
 		if (Line.size() < 2) { continue; }
 		for (const orbit::Vec3& P : Line) { Boxes[e].add(P.flat()); }
@@ -175,7 +186,7 @@ void FUiAtlas::MakeLines()
 void FUiAtlas::MakeChains()
 {
 	// A street is many short edges between junctions. For its name they are joined to long lines.
-	const auto Edges = Net.edges();
+	const auto Edges = Net->edges();
 	TMultiMap<TPair<int32, int32>, int32> AtNode;                  // (name, node) to edges
 	for (int32 e = 0; e < int32(Edges.size()); ++e)
 	{
@@ -240,10 +251,19 @@ void FUiAtlas::MakeChains()
 	Chains.StableSort([](const FChain& A, const FChain& B) { return A.Rank > B.Rank; });
 }
 
+void FUiAtlas::PlacesNear(Vec2 At, float Reach, TArray<int32>& Out) const
+{
+	for (int32 i = 0; i < Places.Num(); ++i)
+	{
+		const Vec2 D = Places[i].At - At;
+		if (FMath::Abs(D.x) < Reach && FMath::Abs(D.y) < Reach && orbit::length(D) < Reach) { Out.Add(i); }
+	}
+}
+
 int32 FUiAtlas::StreetAt(Vec2 P) const
 {
-	const orbit::RoadNet::Near N = Net.nearest(P, 25);
-	return N.edge >= 0 && Net.edges()[N.edge].name > 0 && Net.edges()[N.edge].name < Streets.Num() ? Net.edges()[N.edge].name : -1;
+	const orbit::RoadNet::Near N = Net->nearest(P, 25);
+	return N.edge >= 0 && Net->edges()[N.edge].name > 0 && Net->edges()[N.edge].name < Streets.Num() ? Net->edges()[N.edge].name : -1;
 }
 
 const FUiPlace* FUiAtlas::AreaAt(Vec2 P) const

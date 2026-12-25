@@ -47,6 +47,13 @@ inline Box seen(const View& v, Vec2 size)
 	return b;
 }
 
+/** The middle of a view that shows as little as it can beyond the edge of the map. `half` is half of what it shows, in metres. */
+inline Vec2 kept(Vec2 middle, Vec2 half, const Box& whole)
+{
+	const auto one = [](float at, float reach, float from, float to) { return to - from <= reach * 2 ? (from + to) / 2 : std::clamp(at, from + reach, to - reach); };
+	return {one(middle.x, half.x, whole.from.x, whole.to.x), one(middle.y, half.y, whole.from.y, whole.to.y)};
+}
+
 /** Names that are already on the map. A new one is only written where none is in its way. */
 class Taken
 {
@@ -154,6 +161,21 @@ inline Said said(float metres)
 	if (metres < 95) { return {std::max(10.0f, std::round(metres / 10) * 10), false}; }
 	if (metres < 975) { return {std::round(metres / 50) * 50, false}; }
 	return {std::round(metres / 100) / 10, true};
+}
+
+// ---- The first start --------------------------------------------------------------------------------------------------------------------
+
+/**
+ * Low 0 to Ultra 3 for a processor as macOS names it ("Apple M3 Pro") and its memory. Medium is made for a MacBook Air M2, High for a MacBook Pro
+ * M3 Pro. A plain chip has 8 to 10 graphics cores, a Pro 14 to 20, a Max or Ultra 30 and more.
+ */
+inline int presetFor(std::string_view chip, float gigabytes)
+{
+	const auto has = [&](std::string_view word) { return chip.find(word) != std::string_view::npos; };
+	if (!has("Apple M") || gigabytes < 7) { return 0; }
+	if (gigabytes < 15) { return 1; }
+	if (has("Max") || has("Ultra")) { return 3; }
+	return has("Pro") ? 2 : 1;
 }
 
 // ---- Things that come and go -------------------------------------------------------------------------------------------------------------

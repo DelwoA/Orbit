@@ -188,6 +188,19 @@ float FUiPen::Width(const FString& Text, const FUiType& Type) const
 	return Text.IsEmpty() ? 0 : Shape(Text, Type)->GetMeasuredWidth() / Geometry.GetAccumulatedLayoutTransform().GetScale();
 }
 
+FUiType FUiPen::Fitted(const FString& Text, FUiType Type, float Most, float Least) const
+{
+	if (const float Wide = Width(Text, Type); Wide > Most && Wide > 0) { Type.Px *= FMath::Max(Most / Wide * 0.995f, Least); }
+	return Type;
+}
+
+void FUiPen::ScrollBar(const FUiBox& Box, float Total, float Scroll)
+{
+	if (Total <= Box.Size.Y) { return; }
+	const float Long = Box.Size.Y * Box.Size.Y / Total;
+	Fill(FUiBox(Box.Right() + T(10), Box.At.Y + (Box.Size.Y - Long) * Scroll / (Total - Box.Size.Y), 3, Long), OrbitStyle::With(OrbitStyle::Paper, 0.5f), 1.5f);
+}
+
 FString FUiPen::Shortened(const FString& Text, const FUiType& Type, float Most) const
 {
 	if (Most <= 0 || Width(Text, Type) <= Most) { return Text; }
@@ -286,8 +299,9 @@ void FUiPen::Fill(const FUiBox& Box, FLinearColor Colour, float Radius)
 
 void FUiPen::Frame(const FUiBox& Box, FLinearColor Colour, float Width, float Radius)
 {
+	// The tint fills the inside, the edge has its own colour.
 	const FSlateRoundedBoxBrush Brush(FLinearColor::Transparent, Radius, OrbitStyle::With(Colour, Alpha), Width);
-	FSlateDrawElement::MakeBox(Out, Layer, Place(Box.At, Box.Size), &Brush, ESlateDrawEffect::None, FLinearColor::White);
+	FSlateDrawElement::MakeBox(Out, Layer, Place(Box.At, Box.Size), &Brush, ESlateDrawEffect::None, FLinearColor::Transparent);
 }
 
 void FUiPen::Picture(const FUiBox& Box, const FSlateBrush& Brush, FLinearColor Tint)

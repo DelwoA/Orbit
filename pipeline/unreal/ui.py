@@ -1,11 +1,12 @@
 """What the menus and the map of the Unreal game need, from the squares that build_world.py --unreal wrote and from the raw map data.
 
-Usage: uv run --with fonttools --with contourpy python unreal/ui.py [sheet map places fonts texts]     without a word, all of them
+Usage: uv run --with fonttools --with contourpy python unreal/ui.py [sheet map places fonts texts credits]     without a word, all of them
 
 Into unreal/Content/World/ui, which is part of the game as plain files:
   map.bin       houses, water, contour lines and footpaths for the map, sorted by squares of 256 m
   places.json   all places that can be searched, with their names in each known language, kind, source and class
   texts.csv     the words of the menus in Sinhala and Tamil, from unreal/Source/OrbitUi/Texts
+  credits.txt   who made what is in the game, for the credits screen
   *.ttf         the fonts, one file for each weight, because Slate cannot use variable fonts
 Into data/work/unreal/ui, for unreal/Scripts/content/ui.py:
   sheet.png     the whole map as a picture, for when it is seen from far away
@@ -36,6 +37,7 @@ from binfile import write_arrays
 from config import RAW, ROOT, WORK, to_local
 from land import read
 from storefront_words import PLACES as TOWNS
+from vehicle_shapes import KINDS as VEHICLES
 
 WORLD = ROOT / "unreal" / "Content" / "World"
 OUT = WORLD / "ui"
@@ -318,9 +320,18 @@ def make_places():
 # ---- Fonts and words ---------------------------------------------------------------------------------------------------------------------
 
 FONTS = {"Title": ("sticknobills/StickNoBills[wght].ttf", 700), "Heavy": ("sticknobills/StickNoBills[wght].ttf", 800), "Text": ("yaldevi/Yaldevi[wght].ttf", 500),
-         "Strong": ("yaldevi/Yaldevi[wght].ttf", 650), "Sinhala": ("notosanssinhala/NotoSansSinhala[wdth,wght].ttf", 500),
-         "SinhalaStrong": ("notosanssinhala/NotoSansSinhala[wdth,wght].ttf", 700), "Tamil": ("notosanstamil/NotoSansTamil[wdth,wght].ttf", 500),
+         "Strong": ("yaldevi/Yaldevi[wght].ttf", 650), "Tamil": ("notosanstamil/NotoSansTamil[wdth,wght].ttf", 500),
          "TamilStrong": ("notosanstamil/NotoSansTamil[wdth,wght].ttf", 700)}
+
+
+def mend_sinhala(font):
+    """Both Sinhala fonts join the long o (\u0ddd) to the sign of the short one, so that a word loses its hook. The right sign is in the font."""
+    for lookup in font["GSUB"].table.LookupList.Lookup:
+        for table in lookup.SubTable:
+            table = getattr(table, "ExtSubTable", table)
+            for ligature in getattr(table, "ligatures", {}).get("sinMatraAa", []):
+                if ligature.Component == ["sinVirama"]:
+                    ligature.LigGlyph = "sinMatraAa.virama"
 
 
 def make_fonts():
@@ -335,6 +346,8 @@ def make_fonts():
                 url = "https://raw.githubusercontent.com/google/fonts/main/ofl/" + urllib.parse.quote(source)
                 to.write_bytes(urllib.request.urlopen(url, timeout=60).read())
         font = TTFont(file)
+        if "sinMatraAa.virama" in font.getGlyphOrder():
+            mend_sinhala(font)
         axes = {a.axisTag for a in font["fvar"].axes}
         instantiateVariableFont(font, {"wght": weight} | ({"wdth": 100} if "wdth" in axes else {}), inplace=True)
         font.save(OUT / f"{name}.ttf")
@@ -349,7 +362,7 @@ def make_texts():
     code = {}
     for f in sorted(SOURCE.rglob("*.cpp")) + sorted(SOURCE.rglob("*.h")):
         for key, english in CALL.findall(f.read_text()):
-            english = english.replace('\\"', '"').replace("\\n", "\n")
+            english = english.replace('\\"', '"').replace("\\n", "\n").replace("\\u00B0", "\u00b0")
             if code.setdefault(key, english) != english:
                 raise SystemExit(f"{f.name}: the key {key} has two English texts")
     rows = {}
@@ -358,8 +371,8 @@ def make_texts():
             if row["key"] in rows:
                 raise SystemExit(f"{row['key']} is twice in the tables")
             rows[row["key"]] = row
-    for word in KINDS:
-        code.setdefault("kind_" + word, rows.get("kind_" + word, {}).get("english", "?"))
+    for key in ["kind_" + word for word in KINDS] + ["vehicle_" + name for name in VEHICLES]:
+        code.setdefault(key, rows.get(key, {}).get("english", "?"))
     wrong = [f"{k}: no line in Texts" for k in code if k not in rows] + [f"{k}: the English text in Texts is another one" for k in code if k in rows and rows[k]["english"] != code[k]]
     old = [k for k in rows if k not in code]
     for line in wrong + [f"{k}: not used any more" for k in old]:
@@ -374,9 +387,61 @@ def make_texts():
         raise SystemExit(1)
 
 
+# ---- Credits -----------------------------------------------------------------------------------------------------------------------------
+
+CREDITS = """# Orbit
+Made by the Orbit project. The code is open source under the MIT licence.
+
+# The place
+Roads and places: \u00a9 OpenStreetMap contributors, Open Database License. openstreetmap.org/copyright
+Buildings, places, water and land use: Overture Maps Foundation, with data from OpenStreetMap contributors, Google Open Buildings, Microsoft, Meta and Foursquare. Open Database License and CDLA Permissive 2.0. docs.overturemaps.org/attribution
+Heights: Copernicus DEM GLO-30, \u00a9 DLR e.V. 2010\u20132014 and \u00a9 Airbus Defence and Space GmbH 2014\u20132018, provided under COPERNICUS by the European Union and ESA; all rights reserved.
+Trees: Meta and World Resources Institute, Global Canopy Height Maps, CC BY 4.0.
+The names of shops and brands belong to their owners, who have no connection with this game. What the map does not know is invented and has no real name on it.
+
+# Engine
+Orbit uses Unreal\u00ae Engine. Unreal\u00ae is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere. Unreal\u00ae Engine, Copyright 1998 \u2013 2026, Epic Games, Inc. All rights reserved.
+
+# People and movements
+People: Microsoft Rocketbox, MIT licence. Skin, hair and clothes were changed.
+Some movements come from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. BVH files by Bruce Hahne.
+Others: ACCAD Open Motion Project, The Ohio State University, CC BY 3.0, and Mesh2Motion, CC0.
+
+# Surfaces and plants
+Poly Haven, CC0. polyhaven.com
+
+# Letters
+Stick No Bills and Yaldevi by Mooniak, Noto Sans Sinhala and Noto Sans Tamil by Google. SIL Open Font License 1.1, openfontlicense.org
+
+# Licences
+CC BY 3.0: creativecommons.org/licenses/by/3.0
+CC BY 4.0: creativecommons.org/licenses/by/4.0
+CC0: creativecommons.org/publicdomain/zero/1.0
+Open Database License: opendatacommons.org/licenses/odbl/1-0
+"""
+
+
+def make_credits():
+    """The fixed part above, and every vehicle and recording with its maker, from the lists that the pipelines keep."""
+    out = [CREDITS.strip(), "", "# Vehicles"]
+    vehicles = json.loads((WORK / "unreal" / "vehicles" / "vehicles.json").read_text())["vehicles"]
+    out += [re.sub(r"\s+", " ", v["credit"].replace("https://", "")) for v in vehicles.values()]
+    sounds = WORK / "unreal" / "sound" / "credits.json"
+    if sounds.exists():
+        rows = json.loads(sounds.read_text())
+        rows = rows if isinstance(rows, list) else list(rows.values())
+        out += ["", "# Recordings", *dict.fromkeys(f"{r['title']} by {r['author']}, {r['licence']}, {r['address'].replace('https://', '')}" for r in rows if r["licence"] != "CC0 1.0")]
+        out += ["Other recordings are in the public domain (CC0)."]
+    text = "\n".join(out) + "\n"
+    if "SA " in text or "-SA" in text:
+        raise SystemExit("A share-alike licence is not allowed in the Unreal game")
+    (OUT / "credits.txt").write_text(text, encoding="utf-8")
+    print(f"credits: {len(vehicles)} vehicles, {len(text.splitlines())} lines")
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     MADE.mkdir(parents=True, exist_ok=True)
-    steps = dict(sheet=make_sheet, map=make_map, places=make_places, fonts=make_fonts, texts=make_texts)
+    steps = dict(sheet=make_sheet, map=make_map, places=make_places, fonts=make_fonts, texts=make_texts, credits=make_credits)
     for name in sys.argv[1:] or steps:
         steps[name]()

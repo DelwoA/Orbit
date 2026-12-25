@@ -19,6 +19,8 @@ struct FUiPlace
 	orbit::Vec2 At;
 	int32 Landmark = -1;                         // in FOrbitWorldInfo: one can travel to its exact spot
 	bool bWater = false;
+	bool bByHand = false;                        // entered by people into OpenStreetMap; otherwise from business listings
+	float Sure = 1;                              // 0 to 1, what the listings say about it themselves
 
 	/** In the language of the menus when it is known, otherwise as the map data has it. */
 	const FString& Shown() const;
@@ -48,18 +50,26 @@ struct FUiMapLook
 	const FSlateBrush* Sheet = nullptr;          // the whole map as a picture, for far away
 	const FSlateBrush* Ground = nullptr;         // only the ground, for near by
 	int32 Chosen = -1;
+	float Closer = 1;                            // above 1: marks appear as if one were that much nearer, for the small map
 };
 
 class FUiAtlas
 {
 public:
-	/** Slow. Call it on a worker thread. */
-	bool Load();
+	/** Reads the files. Slow: call it on a worker thread. `bOwnNet` when there is no traffic whose road network can be used. */
+	bool Load(bool bOwnNet);
+	/** On the game thread afterwards, before anything else. The traffic goes on to change its network, so only this thread may read it. */
+	void Finish(const orbit::RoadNet* OfTraffic);
 
 	FOrbitWorldInfo Info;
 	TArray<FUiPlace> Places;                     // towns first, then the more important kinds
 	TArray<FUiStreet> Streets;                   // by the number in world.json; the first has no name
-	orbit::RoadNet Net;
+	const orbit::RoadNet* Net = nullptr;
+
+	/** The same number for the same place in every version of the map, for the saves. */
+	static uint32 KeyOf(const FUiPlace& P) { return HashCombineFast(FCrc::StrCrc32(*P.Name), GetTypeHash(FIntPoint(FMath::RoundToInt32(P.At.x / 8), FMath::RoundToInt32(P.At.y / 8)))); }
+	/** Places within so many metres. */
+	void PlacesNear(orbit::Vec2 At, float Reach, TArray<int32>& Out) const;
 
 	/** The street somebody is on, or -1. */
 	int32 StreetAt(orbit::Vec2 P) const;
@@ -92,6 +102,7 @@ private:
 	void DrawStreetNames(FUiPen& Pen, const FUiBox& Frame, const orbit::ui::View& View, const orbit::ui::Box& Seen, const FUiMapLook& Look, orbit::ui::Taken& Taken) const;
 	void DrawPlaces(FUiPen& Pen, const FUiBox& Frame, const orbit::ui::View& View, const orbit::ui::Box& Seen, const FUiMapLook& Look, orbit::ui::Taken& Taken) const;
 
+	TUniquePtr<orbit::RoadNet> OwnNet;
 	orbit::Arrays Shapes;
 	std::span<const float> Houses;
 	std::span<const int32_t> HouseSquares;

@@ -2,7 +2,7 @@
 
 #include "Internationalization/Text.h"
 
-/** One text of the interface. Every key has a line in Texts/*.csv with Sinhala and Tamil; pipeline/unreal/ui.py checks that. */
+/** One text of the interface. Every key has a line in Texts with Sinhala and Tamil; pipeline/unreal/ui.py checks that. */
 #define TXT(Key, English) NSLOCTEXT("Orbit", Key, English)
 
 namespace OrbitTexts
@@ -15,6 +15,11 @@ namespace OrbitTexts
 	/** The one that is shown now. */
 	FString Language();
 
-	/** What a kind of place is called: restaurant, temple, bus and so on. */
-	FText Kind(FName Word);
+	/** A text whose key is only known while the game runs, such as "kind_temple" or "vehicle_bus". */
+	FText Of(const FString& Key, const FString& English = FString());
+
+	/** 4:12 pm */
+	FText Clock(float Hour);
+	/** 340 m, 1.2 km */
+	FText Distance(float Metres);
 }
