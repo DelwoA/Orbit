@@ -103,5 +103,5 @@ private:
 	void Economise(float DeltaSeconds);
 	orbit::Thrift Thrift;
 	float SinceMemory = 0;                                       // seconds since the last look at it
-	int32 PoolWanted = 0, PoolGiven = 0;                         // MB for textures: by the graphics preset, and now
+	int32 PoolWanted = 0, PoolGiven = 0, PoolLevel = -1;         // MB for textures: by the graphics preset, and now; and that preset
 };

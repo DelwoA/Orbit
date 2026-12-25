@@ -47,6 +47,14 @@ wait 2.4
 expect felled 1
 clear
 
+# Whoever ran away goes to the roadside, or the traffic would wait for them for good.
+place -2391.5 -574.1 61
+look 61 -6
+foe 6 0 flees
+wait 14
+expect aside
+clear
+
 # And the traffic stops for them. The player stands beside the road.
 place -2391.5 -574.1 61
 look 61 -6

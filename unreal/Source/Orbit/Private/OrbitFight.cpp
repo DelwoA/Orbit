@@ -10,8 +10,10 @@
 #include "GameFramework/PlayerController.h"
 #include "OrbitBody.h"
 #include "OrbitBodyFall.h"
+#include "OrbitMap.h"
 #include "OrbitPersonLook.h"
 #include "OrbitPlayer.h"
+#include "OrbitTraffic.h"
 
 using orbit::Blow;
 using orbit::Struck;
@@ -398,6 +400,28 @@ void AOrbitFightBody::Tick(float DeltaSeconds)
 	Think(Dt, bLands);
 }
 
+void AOrbitFightBody::Turn(const FVector& Way, float Dt)
+{
+	const float Yaw = float(GetActorRotation().Yaw);
+	SetActorRotation(FRotator(0, Yaw + FMath::FInterpTo(0.0f, FMath::FindDeltaAngleDegrees(Yaw, float(Way.Rotation().Yaw)), Dt, 8.0f), 0));
+}
+
+FVector AOrbitFightBody::ToVerge() const
+{
+	const AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld());
+	if (!Traffic) { return FVector::ZeroVector; }
+	const orbit::RoadNet& Net = Traffic->Net();
+	const orbit::Vec3 At = OrbitMap::FromUnreal(GetActorLocation());
+	const orbit::Vec2 Here{At.x, At.z};
+	if (Net.gap(Here, 2) > 0.3f) { return FVector::ZeroVector; }
+	const orbit::RoadNet::Near Road = Net.nearest(Here, 15);
+	if (Road.edge < 0) { return FVector::ZeroVector; }
+	bool bLeft = Road.off > 0;
+	if (!Net.verge(Road.edge, Road.s, bLeft).open) { bLeft = !bLeft; }
+	if (!Net.verge(Road.edge, Road.s, bLeft).open) { return FVector::ZeroVector; }
+	return (OrbitMap::ToUnreal(Net.beside(Road.edge, Road.s, bLeft)) - GetActorLocation()).GetSafeNormal2D() * 140;
+}
+
 void AOrbitFightBody::Think(float Dt, bool bLands)
 {
 	const APlayerController* C = GetWorld()->GetFirstPlayerController();
@@ -408,14 +432,21 @@ void AOrbitFightBody::Think(float Dt, bool bLands)
 	Ask.bFeet = true;
 	Ask.Fists = Temper == ETemper::Fights ? 1 : 0;
 	FVector Goes = FVector::ZeroVector;
-	if (Player && Temper != ETemper::Stands)
+	const float Cares = Temper == ETemper::Flees ? 2500 : 900;              // how near the player has to be
+	if (Temper != ETemper::Stands && (!Player || FVector::DistXY(Player->GetActorLocation(), GetActorLocation()) >= Cares))
+	{
+		// In the road the traffic would wait for them for good.
+		Goes = ToVerge();
+		if (!Goes.IsZero()) { Turn(Goes, Dt); }
+	}
+	else if (Player && Temper != ETemper::Stands)
 	{
 		const FVector To = Player->GetActorLocation() - GetActorLocation();
 		const float Far = float(To.Size2D());
 		const FVector Way = To.GetSafeNormal2D() * (Temper == ETemper::Flees ? -1 : 1);
-		if (Far < 1500) { SetActorRotation(FRotator(0, GetActorRotation().Yaw + FMath::FInterpTo(0.0f, FMath::FindDeltaAngleDegrees(float(GetActorRotation().Yaw), float(Way.Rotation().Yaw)), Dt, 8.0f), 0)); }
-		if (Temper == ETemper::Flees) { Goes = Way * (Far < 2500 ? 520 : 0); }
-		else if (Far < 900)
+		Turn(Way, Dt);
+		if (Temper == ETemper::Flees) { Goes = Way * 520; }
+		else
 		{
 			const bool bCan = Player->GetDoing() == EOrbitDoing::Foot;
 			Next -= Dt;

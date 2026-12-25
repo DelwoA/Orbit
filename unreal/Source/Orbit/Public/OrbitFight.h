@@ -107,6 +107,9 @@ public:
 
 private:
 	void Think(float DeltaSeconds, bool bLands);
+	void Turn(const FVector& Way, float DeltaSeconds);
+	/** How to walk to the roadside; zero when they are not on a road, or when it has no side with room. */
+	FVector ToVerge() const;
 	UPROPERTY() TObjectPtr<UOrbitBody> Body;
 	const UOrbitClips* Clips = nullptr;
 	FOrbitJolt Jolt;

@@ -68,12 +68,8 @@ void AOrbitPlayer::BeginPlay()
 
 void AOrbitPlayer::EndPlay(const EEndPlayReason::Type Reason)
 {
-	// Another game begins while the player is at the door or in the seat: the vehicle goes back to the traffic, without a driver who is stuck in it.
-	if (Reason == EEndPlayReason::Destroyed)
-	{
-		Boarding->Cancel(*this);
-		if (Riding) { Riding->bDriven = false; }
-	}
+	// Another game begins while the player is at the door: the vehicle goes back to the traffic, without a driver who is stuck in it.
+	if (Reason == EEndPlayReason::Destroyed) { Boarding->Cancel(*this); }
 	Super::EndPlay(Reason);
 }
 

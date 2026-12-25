@@ -17,6 +17,8 @@
 #include "OrbitSky.h"
 #include "Tasks/Task.h"
 
+#include <sys/sysctl.h>
+
 static TAutoConsoleVariable<int32> CVarNearRings(TEXT("orbit.NearRings"), 1, TEXT("Squares of 256 m round the camera with full detail"), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarFarRings(TEXT("orbit.FarRings"), 6, TEXT("Squares of 256 m round the camera with walls, roofs and trees"), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarMiddleMetres(TEXT("orbit.MiddleMetres"), 250, TEXT("How far middle sized parts are drawn"), ECVF_Scalability);
@@ -116,14 +118,18 @@ void AOrbitWorld::Economise(float DeltaSeconds)
 {
 	SinceMemory += DeltaSeconds;
 	if (SinceMemory < 1) { return; }
-	using EStatus = FGenericPlatformMemoryStats::EMemoryPressureStatus;
-	const EStatus Mac = FPlatformMemory::GetStats().GetMemoryPressureStatus();
-	const orbit::MemoryState State = Mac == EStatus::Critical ? orbit::MemoryState::Critical : Mac == EStatus::Warning ? orbit::MemoryState::Short : orbit::MemoryState::Calm;
+	// Unreal knows only what macOS has told it since the start, so a Mac that was short before would count as calm. 1 is calm, 2 a warning, 4 critical.
+	int Level = 1;
+	size_t Size = sizeof(Level);
+	sysctlbyname("kern.memorystatus_vm_pressure_level", &Level, &Size, nullptr, 0);
+	const orbit::MemoryState State = Level >= 4 ? orbit::MemoryState::Critical : Level >= 2 ? orbit::MemoryState::Short : orbit::MemoryState::Calm;
 	const bool bChanged = Thrift.step(SinceMemory, State);
 	SinceMemory = 0;
 	IConsoleVariable* Pool = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"));
-	if (!Pool || (!bChanged && Thrift.share() == 1)) { return; }
-	if (Pool->GetInt() != PoolGiven) { PoolWanted = Pool->GetInt(); }       // the player chose another preset
+	const IConsoleVariable* Preset = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.TextureQuality"));
+	if (!Pool || !Preset || (!bChanged && Thrift.share() == 1)) { return; }
+	if (Pool->GetInt() != PoolGiven || Preset->GetInt() != PoolLevel) { PoolWanted = Pool->GetInt(); }       // the player chose another preset
+	PoolLevel = Preset->GetInt();
 	PoolGiven = FMath::RoundToInt32(PoolWanted * Thrift.share());
 	// With the rank it has already, so that the next change of the preset still counts.
 	if (Pool->GetInt() != PoolGiven) { Pool->Set(PoolGiven, EConsoleVariableFlags(Pool->GetFlags() & ECVF_SetByMask)); }

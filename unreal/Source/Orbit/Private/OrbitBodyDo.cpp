@@ -86,6 +86,7 @@ void AOrbitBodyDo::Take(FString Text)
 	Text.ReplaceInline(TEXT(";"), TEXT("\n"));
 	Text.ParseIntoArray(Lines, TEXT("\n"));
 	IFileManager::Get().MakeDirectory(*Folder(), true);
+	IFileManager::Get().Delete(*FPaths::Combine(Folder(), TEXT("checks.txt")));
 }
 
 AOrbitPlayer* AOrbitBodyDo::Player()
@@ -179,6 +180,20 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 		else if (const AOrbitPeople* People = AOrbitPeople::Get(GetWorld())) { Count = People->Aboard(Parked.Get()); }
 		bRight = Count == int32(Than);
 		UE_LOG(LogOrbit, Display, TEXT("Do: there are %d"), Count);
+	}
+	else if (What == TEXT("aside"))
+	{
+		// Nobody who was pulled out of a vehicle is in the road, and there is somebody.
+		int32 Count = 0;
+		bRight = true;
+		for (TActorIterator<AOrbitFightBody> It(GetWorld()); It; ++It, ++Count)
+		{
+			const orbit::Vec3 At = OrbitMap::FromUnreal(It->GetActorLocation());
+			const float Gap = AOrbitTraffic::Get(GetWorld())->Net().gap({At.x, At.z});
+			UE_LOG(LogOrbit, Display, TEXT("Do: one is %.1f m beside the road"), Gap);
+			bRight &= Gap > 0;
+		}
+		bRight &= Count > 0;
 	}
 	else { bRight = Doing == What; }
 	Wrong += bRight ? 0 : 1;
