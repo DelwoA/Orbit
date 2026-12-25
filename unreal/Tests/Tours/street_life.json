@@ -7,6 +7,8 @@
 	{"name": "grocery_evening", "x": -2331.76, "z": -589.96, "yaw": 55.5, "hour": 19.5, "settle": 8},
 	{"name": "glass_street", "x": -2295.5, "z": -640.6, "yaw": 31, "hour": 10.5, "settle": 6},
 	{"name": "night_shops", "x": -2295.5, "z": -640.6, "yaw": 31, "settle": 6, "hour": 19.8},
+	{"name": "day_again", "x": -2229, "z": -440, "up": 1.7, "yaw": 44, "hour": 9.5, "settle": 6},
+	{"name": "night_at_once", "x": -2229, "z": -440, "up": 1.7, "yaw": 44, "hour": 19.8, "settle": 2},
 	{"name": "night_after_a_while", "x": -2229, "z": -440, "up": 1.7, "yaw": 44, "settle": 25},
 	{"name": "sun_stands", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "settle": 6},
 	{"name": "sun_moves", "x": -2291.5, "z": -649, "yaw": 121, "hour": 9.5, "clock": true, "settle": 6},

@@ -6,6 +6,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Containers/Ticker.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -139,15 +140,38 @@ void AOrbitSky::SetWeather(EOrbitWeather To, bool bNow)
 	}
 }
 
+/**
+ * Unreal works out bounced light, and what the sky gives, a little at a time. After a jump into the night the walls would glow with the light of the
+ * day for a minute. The light of the sky has to be new before the walls forget theirs, or they take the old one again.
+ */
+static void ForgetLight()
+{
+	static FTSTicker::FDelegateHandle Waiting;
+	const auto Set = [](const TCHAR* Name, int32 To)
+	{
+		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Name)) { Variable->Set(To); }
+	};
+	Set(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), 0);
+	Set(TEXT("r.LumenScene.SurfaceCache.Reset"), 1);
+	FTSTicker::RemoveTicker(Waiting);
+	// Counted in frames, also while the world stands still in a menu.
+	Waiting = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Set, Frames = 4](float) mutable
+	{
+		if (--Frames > 0) { return true; }
+		Set(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"), 1);
+		Set(TEXT("r.LumenScene.SurfaceCache.Reset"), 1);
+		return false;
+	}));
+}
+
 void AOrbitSky::SetHour(float NewHour)
 {
 	Hour = FMath::Fmod(NewHour + 24, 24.0f);
-	// Unreal works out bounced light a little at a time. After a jump into the night the walls would glow with the light of the day for a minute.
 	const float Jump = FMath::Abs(Hour - LitHour);
 	if (FMath::Min(Jump, 24 - Jump) > 0.7f)
 	{
 		LitHour = Hour;
-		if (IConsoleVariable* Forget = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LumenScene.SurfaceCache.Reset"))) { Forget->Set(1); }
+		ForgetLight();
 	}
 	Apply();
 }
