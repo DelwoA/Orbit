@@ -58,6 +58,8 @@ TSharedPtr<FJsonObject> OrbitFiles::Read(const FString& Path, TFunctionRef<bool(
 	return nullptr;
 }
 
+bool OrbitFiles::Exists(const FString& Path) { return FPaths::FileExists(Path) || FPaths::FileExists(Before(Path)); }
+
 void OrbitFiles::Remove(const FString& Path)
 {
 	IFileManager::Get().Delete(*Path, false, true, true);

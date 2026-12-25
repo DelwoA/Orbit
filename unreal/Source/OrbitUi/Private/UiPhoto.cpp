@@ -149,7 +149,7 @@ private:
 			Ui.Say(TXT("photo_failed", "The picture could not be saved in Pictures, Orbit."));
 			return;
 		}
-		FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("Orbit %s.png"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H.%M.%S"))), false, false);
+		FScreenshotRequest::RequestScreenshot(Folder / FString::Printf(TEXT("Orbit %s.png"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H.%M.%S.%s"))), false, false);
 		Flash = 1;
 		Ui.Say(TXT("photo_saved", "Saved in Pictures, Orbit"));
 	}

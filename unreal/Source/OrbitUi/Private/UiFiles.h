@@ -16,5 +16,8 @@ namespace OrbitFiles
 	/** Reads a file. When it is missing, cut short or `Good` refuses it, the one before; null when that is no better. */
 	TSharedPtr<FJsonObject> Read(const FString& Path, TFunctionRef<bool(const FJsonObject&)> Good);
 
+	/** Whether there is something at all, readable or not. */
+	bool Exists(const FString& Path);
+
 	void Remove(const FString& Path);
 }

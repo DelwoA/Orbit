@@ -45,6 +45,7 @@ bool FOrbitSavesTest::RunTest(const FString&)
 	const auto Spoil = [&](const TCHAR* Text) { FFileHelper::SaveStringToFile(Text, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); };
 
 	TestFalse(TEXT("nothing there"), OrbitSaves::Read(Path).IsSet());
+	TestTrue(TEXT("so it is free"), OrbitSaves::IsFree(Path));
 
 	// Everything comes back.
 	const FUiSave First = Example();
@@ -86,7 +87,19 @@ bool FOrbitSavesTest::RunTest(const FString&)
 		Files.Delete(*(Path + TEXT(".before")));
 		Spoil(Bad);
 		TestFalse(FString::Printf(TEXT("refuses %s"), Bad), OrbitSaves::Read(Path).IsSet());
+		// It may be from a newer version: a new game must not take its place without asking.
+		TestFalse(FString::Printf(TEXT("%s is not an empty slot"), Bad), OrbitSaves::IsFree(Path));
 	}
+
+	// Somebody who fell out of the world: such a game must not push out the good one, however often it is written.
+	Files.DeleteDirectory(*Folder, false, true);
+	OrbitSaves::Write(Path, First);
+	FUiSave Fallen = Example();
+	Fallen.At.y = -7000;
+	AddExpectedError(TEXT("makes no sense"), EAutomationExpectedErrorFlags::Contains, 3);
+	for (int32 N = 0; N < 3; ++N) { TestFalse(TEXT("does not write nonsense"), OrbitSaves::Write(Path, Fallen)); }
+	const TOptional<FUiSave> Good = OrbitSaves::Read(Path);
+	TestTrue(TEXT("the good one stays"), Good.IsSet() && FMath::IsNearlyEqual(Good->At.y, First.At.y, 0.01f));
 
 	// A vehicle that this version does not have costs the vehicle and not the game.
 	Spoil(TEXT("{\"version\": 1, \"written\": 1766600000, \"played\": [1], \"clock\": [12, 100, 0], \"at\": [1, 2, 3, 4], \"vehicle\": {\"kind\": \"spaceship\", \"at\": [0, 0, 0, 0], \"colour\": [1, 1, 1]}, \"found\": [\"x\", 5]}"));

@@ -14,6 +14,7 @@ struct FUiWay
 	orbit::RoadNet::Route Route;
 	orbit::ui::Progress Progress;                // where the player is on it
 	float Off = 0;                               // seconds beside it
+	orbit::Vec2 From;                            // where the player was when it was looked for
 
 	/** What is left of it, from the player on. */
 	TArray<orbit::Vec3> Ahead(orbit::Vec2 Here) const

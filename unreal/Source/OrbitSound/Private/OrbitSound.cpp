@@ -226,6 +226,7 @@ void UOrbitSound::Tick(float Dt)
 		TraceWalls();
 		Took(TEXT("walls"));
 	}
+	else { Fixed(0); }                                       // a radio plays on while the game is paused, and follows the sliders
 	Shots(bPaused ? 0 : Dt);
 	Took(TEXT("short sounds"));
 	Layers(Dt);

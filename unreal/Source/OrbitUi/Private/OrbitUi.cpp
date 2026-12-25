@@ -128,6 +128,7 @@ void UOrbitUi::Deinitialize()
 	// The world is going already: what is written is how the player was a second ago.
 	if (bPlaying && !bTour && Slot >= 0 && Last->Written.GetTicks() > 0) { OrbitSaves::Write(OrbitSaves::Path(Slot), *Last); }
 	bPlaying = false;
+	if (!bTour) { Set->Save(); }                             // the options may still be open
 	Stack.Reset();
 	if (Loading.IsValid()) { Loading.Wait(); }
 	if (FSlateApplication::IsInitialized()) { FSlateApplication::Get().UnregisterInputPreProcessor(Keys); }
@@ -306,16 +307,20 @@ void UOrbitUi::ClearGoal() { *Path = {}; }
 void UOrbitUi::FindRoute()
 {
 	FUiWay& W = *Path;
-	W.Progress = {};
 	W.Off = 0;
-	W.Route = {};
 	if (!bAtlas || !Map->Net) { return; }                    // WatchGoal asks again
+	W.From = HereAt;
 	// Only somebody who drives minds which way they face.
 	const AOrbitPlayer* P = Player();
 	const FVector Nose = P && P->GetRiding() ? P->GetRiding()->Nose() : FVector::ZeroVector;
 	const float Heading = float(FMath::Atan2(Nose.Y, Nose.X));
-	W.Route = Map->Net->route(HereAt, W.To, Nose.IsNearlyZero() ? nullptr : &Heading);
-	if (!W.Route.found)
+	orbit::RoadNet::Route New = Map->Net->route(HereAt, W.To, Nose.IsNearlyZero() ? nullptr : &Heading);
+	if (New.found)
+	{
+		W.Route = MoveTemp(New);
+		W.Progress = {};
+	}
+	else if (!W.Route.found)                                 // far from all roads the old way stays, to come back to
 	{
 		W.bByRoad = false;
 		Say(TXT("way_none", "No road goes there. The mark stays on the map."));
@@ -334,7 +339,7 @@ void UOrbitUi::WatchGoal(float Dt)
 		Say(W.Name.IsEmpty() ? TXT("way_there", "You are there.") : FText::Format(TXT("way_there_name", "You are there: {0}"), FText::FromString(W.Name)));
 		ClearGoal();
 	}
-	else if (W.Off > 2.5f) { FindRoute(); }
+	else if (W.Off > 2.5f && orbit::length(HereAt - W.From) > 40) { FindRoute(); }       // the same place would give the same way
 }
 
 // ---- Screens -----------------------------------------------------------------------------------------------------------------------------
@@ -611,6 +616,7 @@ void UOrbitUi::Start(int32 InSlot, const FUiSave* From, const Vec2* Place)
 	FoundPlaces.Reset();
 	Slot = InSlot;
 	SavedAt = 0;
+	bSaveFailed = bToldLost = false;
 	Played = 0;
 	SinceWritten = SinceLook = 0;
 	*Last = {};
@@ -637,13 +643,14 @@ void UOrbitUi::Start(int32 InSlot, const FUiSave* From, const Vec2* Place)
 
 void UOrbitUi::NewGame(int32 InSlot)
 {
+	if (!MayEnd()) { return; }
 	Cover(TXT("cover_start", "Piliyandala"), [this, InSlot] { Start(InSlot, nullptr, nullptr); });
 }
 
 void UOrbitUi::StartAt(Vec2 At, const FText& Name)
 {
 	int32 Free = -1;
-	for (int32 i = OrbitSaves::Slots - 1; i >= 0; --i) { if (!OrbitSaves::Read(OrbitSaves::Path(i))) { Free = i; } }
+	for (int32 i = OrbitSaves::Slots - 1; i >= 0; --i) { if (OrbitSaves::IsFree(OrbitSaves::Path(i))) { Free = i; } }
 	Cover(Name, [this, At, Free]
 	{
 		Start(Free, nullptr, &At);
@@ -655,13 +662,13 @@ void UOrbitUi::Continue(int32 InSlot)
 {
 	const TOptional<FUiSave> S = OrbitSaves::Read(OrbitSaves::Path(InSlot));
 	if (!S) { Say(TXT("save_broken", "This saved game cannot be read.")); return; }
-	SaveNow();                                               // the game that ends here
+	if (!MayEnd()) { return; }
 	Cover(FText::FromString(S->Area), [this, InSlot, Game = *S] { Start(InSlot, &Game, nullptr); });
 }
 
 void UOrbitUi::ToTitle()
 {
-	SaveNow();
+	if (!MayEnd()) { return; }
 	Cover(TXT("cover_title", "Orbit"), [this]
 	{
 		CloseAll();
@@ -673,8 +680,17 @@ void UOrbitUi::ToTitle()
 
 void UOrbitUi::Quit()
 {
-	SaveNow();
+	if (!MayEnd()) { return; }
 	UKismetSystemLibrary::QuitGame(GetWorld(), Controller(), EQuitPreference::Quit, false);
+}
+
+bool UOrbitUi::MayEnd()
+{
+	if (!Player() || bTour || SaveNow() || (Slot >= 0 && !bSaveFailed) || bToldLost) { return true; }
+	bToldLost = true;
+	Say(Slot < 0 ? TXT("leave_unsaved", "This game is not saved. Press again to leave it.")
+		: TXT("leave_failed", "The game could not be saved. Is the disk full? Press again to leave all the same."), 8);
+	return false;
 }
 
 bool UOrbitUi::SaveNow()
@@ -684,11 +700,13 @@ bool UOrbitUi::SaveNow()
 	if (!P || bTour || Slot < 0 || P->GetHealth() <= 0) { return false; }
 	SinceWritten = 0;
 	Snapshot(*Last);
-	if (!OrbitSaves::Write(OrbitSaves::Path(Slot), *Last))
+	bSaveFailed = !OrbitSaves::Write(OrbitSaves::Path(Slot), *Last);
+	if (bSaveFailed)
 	{
 		Say(TXT("save_failed", "The game could not be saved. Is the disk full?"), 8);
 		return false;
 	}
+	bToldLost = false;
 	SavedAt = FPlatformTime::Seconds();
 	return true;
 }
@@ -754,5 +772,6 @@ void UOrbitUi::Restore(const FUiSave& S)
 		}
 	}
 	NewBody(Spot);
+	WatchPlayer();                                           // the way starts here, not at the title
 	if (S.bGoal) { SetGoal(S.Goal, S.GoalName, S.bGoalByRoad); }
 }

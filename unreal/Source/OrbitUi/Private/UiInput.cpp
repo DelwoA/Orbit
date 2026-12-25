@@ -104,6 +104,8 @@ FVector2f FUiInput::Direction(bool bLettersOnly) const
 
 void FUiInput::Step(float DeltaSeconds)
 {
+	// Another window hears when these keys are let go, and this one never would.
+	if (!Mine()) { Forget(); return; }
 	if (!Ui.IsOpen()) { return; }
 	const FDirection* All = Directions();
 	for (int32 i = 0; i < 4; ++i)

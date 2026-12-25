@@ -4,6 +4,7 @@
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Misc/Paths.h"
+#include "OrbitLog.h"
 #include "OrbitMap.h"
 #include "OrbitVehicle.h"
 #include "UiFiles.h"
@@ -138,6 +139,12 @@ bool OrbitSaves::Write(const FString& Path, const FUiSave& S)
 	TArray<TSharedPtr<FJsonValue>> Found;
 	for (const uint32 K : S.Found) { Found.Add(MakeShared<FJsonValueNumber>(K)); }
 	O->SetArrayField(TEXT("found"), Found);
+	// Two of these in a row would push out the last good one.
+	if (FUiSave Check; !Parse(*O, Check))
+	{
+		UE_LOG(LogOrbit, Error, TEXT("This game makes no sense and is not written: at %.0f %.0f %.0f"), S.At.x, S.At.y, S.At.z);
+		return false;
+	}
 	return OrbitFiles::Write(Path, O);
 }
 
@@ -147,6 +154,8 @@ TOptional<FUiSave> OrbitSaves::Read(const FString& Path)
 	const TSharedPtr<FJsonObject> Data = OrbitFiles::Read(Path, [&S](const FJsonObject& O) { S = {}; return Parse(O, S); });
 	return Data ? TOptional<FUiSave>(MoveTemp(S)) : TOptional<FUiSave>();
 }
+
+bool OrbitSaves::IsFree(const FString& Path) { return !OrbitFiles::Exists(Path); }
 
 void OrbitSaves::Delete(int32 Slot)
 {

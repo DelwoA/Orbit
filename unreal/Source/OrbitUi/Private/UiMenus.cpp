@@ -101,11 +101,7 @@ FText Describe(const FUiSave& S)
 class FTitle : public FBigMenu
 {
 public:
-	explicit FTitle(UOrbitUi& InUi) : FBigMenu(InUi)
-	{
-		Newest = OrbitSaves::Newest();
-		if (Newest >= 0) { Last = OrbitSaves::Read(OrbitSaves::Path(Newest)); }
-	}
+	explicit FTitle(UOrbitUi& InUi) : FBigMenu(InUi) { Look(); }
 	virtual FName Name() const override { return TEXT("Title"); }
 	virtual bool Pauses() const override { return false; }
 	virtual void Leave() override {}
@@ -113,6 +109,9 @@ public:
 	virtual void Mouse(const FUiMouse& M) override { if (Ui.IsReady()) { FBigMenu::Mouse(M); } }
 	virtual void Step(float Seconds) override
 	{
+		// Another screen was on top of this one, where the player may have deleted a game.
+		if (GFrameCounter > Stepped + 1) { Look(); }
+		Stepped = GFrameCounter;
 		// The place appears when all of it is there.
 		if (Ui.IsReady() || Ui.IsTour()) { Clear = FMath::Min(Clear + Seconds / 1.2f, 1.0f); }
 	}
@@ -135,7 +134,7 @@ private:
 		if (Last) { Row(TXT("title_continue", "Continue"), [this] { Ui.Continue(Newest); }, Describe(*Last)); }
 		Row(TXT("title_new", "New game"), [this]
 		{
-			for (int32 i = 0; i < OrbitSaves::Slots; ++i) { if (!OrbitSaves::Read(OrbitSaves::Path(i))) { Ui.NewGame(i); return; } }
+			for (int32 i = 0; i < OrbitSaves::Slots; ++i) { if (OrbitSaves::IsFree(OrbitSaves::Path(i))) { Ui.NewGame(i); return; } }
 			Ui.Show(TEXT("Slots"), TEXT("new"));
 		}, TXT("title_new_hint", "Start on foot at the clock tower of Piliyandala."));
 		if (Last) { Row(TXT("title_load", "Saved games"), [this] { Ui.Show(TEXT("Slots")); }); }
@@ -147,8 +146,15 @@ private:
 	}
 	virtual void More(TArray<UiKeys::FHelp>&) override {}
 
+	void Look()
+	{
+		Newest = OrbitSaves::Newest();
+		Last = Newest >= 0 ? OrbitSaves::Read(OrbitSaves::Path(Newest)) : TOptional<FUiSave>();
+	}
+
 	int32 Newest = -1;
 	TOptional<FUiSave> Last;
+	uint64 Stepped = 0;
 	float Clear = 0;
 };
 
@@ -169,8 +175,9 @@ private:
 		Row(TXT("pause_photo", "Take a photo"), [this] { Ui.Show(TEXT("Photo")); });
 		Row(TXT("title_options", "Options"), [this] { Ui.Show(TEXT("Options")); });
 		Row(TXT("title_load", "Saved games"), [this] { Ui.Show(TEXT("Slots")); });
-		Row(TXT("pause_to_title", "Back to the title"), [this] { Ui.ToTitle(); }, TXT("pause_to_title_hint", "Your game is saved first."));
-		Row(TXT("title_quit", "Quit"), [this] { Ui.Quit(); }, TXT("pause_to_title_hint", "Your game is saved first."));
+		const FText Kept = Ui.CurrentSlot() >= 0 ? TXT("pause_to_title_hint", "Your game is saved first.") : TXT("pause_unsaved_hint", "This game is not saved.");
+		Row(TXT("pause_to_title", "Back to the title"), [this] { Ui.ToTitle(); }, Kept);
+		Row(TXT("title_quit", "Quit"), [this] { Ui.Quit(); }, Kept);
 		if (TOptional<FUiRow> U = UpdateRow(Ui)) { Rows.Rows.Add(MoveTemp(*U)); }
 	}
 	FText Saved() const
@@ -190,9 +197,11 @@ public:
 	virtual void Paint(FUiPen& Pen) override { PaintRows(Pen, PaintSide(Pen, bNew ? TXT("slots_new", "Which game to replace?") : TXT("title_load", "Saved games"), Opening(), 760)); }
 	virtual void Act(EUiAct What) override
 	{
-		if (What == EUiAct::Second && Games[FMath::Clamp(Rows.At, 0, OrbitSaves::Slots - 1)] && Rows.At < OrbitSaves::Slots)
+		if (What == EUiAct::Second && IsTaken(Rows.At))
 		{
-			if (Remove == Rows.At)
+			// It would be written again at the next save.
+			if (Rows.At == Ui.CurrentSlot()) { Ui.Say(TXT("slots_running", "This is the game you are playing.")); }
+			else if (Remove == Rows.At)
 			{
 				OrbitSaves::Delete(Rows.At);
 				Read();
@@ -206,21 +215,30 @@ public:
 	}
 
 private:
-	void Read() { for (int32 i = 0; i < OrbitSaves::Slots; ++i) { Games[i] = OrbitSaves::Read(OrbitSaves::Path(i)); } }
+	void Read()
+	{
+		for (int32 i = 0; i < OrbitSaves::Slots; ++i)
+		{
+			Games[i] = OrbitSaves::Read(OrbitSaves::Path(i));
+			bFree[i] = OrbitSaves::IsFree(OrbitSaves::Path(i));
+		}
+	}
+	bool IsTaken(int32 i) const { return i >= 0 && i < OrbitSaves::Slots && !bFree[i]; }
 	virtual void Fill() override
 	{
 		for (int32 i = 0; i < OrbitSaves::Slots; ++i)
 		{
 			const TOptional<FUiSave>& G = Games[i];
-			const FText Area = G ? FText::FromString(G->Area) : TXT("slots_empty", "Empty");
+			const FText Area = G ? FText::FromString(G->Area) : bFree[i] ? TXT("slots_empty", "Empty") : TXT("slots_unread", "Cannot be read");
 			FUiRow R;
 			R.Label = Remove == i ? TXT("slots_sure_delete", "Press again to delete it") : Replace == i ? TXT("slots_sure_replace", "Press again to replace it")
 				: FText::Format(TXT("slots_row", "{0}  {1}"), i + 1, Area);
-			R.Hint = G ? Describe(*G) : TXT("slots_empty_hint", "A new game starts here.");
+			R.Hint = G ? Describe(*G) : bFree[i] ? TXT("slots_empty_hint", "A new game starts here.")
+				: TXT("slots_unread_hint", "This game may be from a newer version of Orbit. A new game would replace it.");
 			R.Press = [this, i]
 			{
-				if (!Games[i]) { Ui.NewGame(i); }
-				else if (!bNew) { Ui.Continue(i); }
+				if (bFree[i]) { Ui.NewGame(i); }
+				else if (!bNew && Games[i]) { Ui.Continue(i); }
 				else if (Replace == i) { Ui.NewGame(i); }
 				else { Replace = i; Remove = -1; }
 			};
@@ -229,11 +247,12 @@ private:
 	}
 	virtual void More(TArray<UiKeys::FHelp>& Help) override
 	{
-		if (Rows.At < OrbitSaves::Slots && Games[Rows.At]) { Help.Add({UiKeys::For(EUiAct::Second, Ui.Input().UsesPad()), TXT("do_delete", "Delete")}); }
+		if (IsTaken(Rows.At) && Rows.At != Ui.CurrentSlot()) { Help.Add({UiKeys::For(EUiAct::Second, Ui.Input().UsesPad()), TXT("do_delete", "Delete")}); }
 		FBigMenu::More(Help);
 	}
 
 	TOptional<FUiSave> Games[OrbitSaves::Slots];
+	bool bFree[OrbitSaves::Slots] = {};
 	bool bNew = false;
 	int32 Remove = -1, Replace = -1;
 };

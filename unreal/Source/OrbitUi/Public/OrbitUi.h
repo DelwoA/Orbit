@@ -142,6 +142,8 @@ private:
 	void Restore(const FUiSave& From);
 	void Snapshot(FUiSave& Into) const;
 	void FindRoute();
+	/** Before the game that runs now ends: saves it. False when it would be lost: the player hears of it, and may do the same again to end it all the same. */
+	bool MayEnd();
 	class APlayerController* Controller() const;
 
 	TSharedPtr<SOrbitUi> Host;
@@ -163,6 +165,8 @@ private:
 	bool bInPicture = false;                     // the next picture of the tour shows the interface
 	int32 Slot = -1;
 	double SavedAt = 0;
+	bool bSaveFailed = false;                    // the last time
+	bool bToldLost = false;                      // the player knows that the game would be lost
 	double Played = 0;                           // seconds of this game
 	float SinceWritten = 0, SinceLook = 0;
 	TSharedPtr<FUiSave> Last;                    // as the player was a moment ago, to write when the program ends

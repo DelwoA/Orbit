@@ -38,6 +38,8 @@ namespace OrbitSaves
 	bool Write(const FString& Path, const FUiSave& From);
 	/** Empty when there is none, or when it and the one before it are both damaged. */
 	TOptional<FUiSave> Read(const FString& Path);
+	/** Nothing is written there. A game that cannot be read is not nothing: it may be from a newer version of Orbit. */
+	bool IsFree(const FString& Path);
 	/** The game in this slot, and the one kept from before it. */
 	void Delete(int32 Slot);
 	/** The slot that was written last, or -1. */

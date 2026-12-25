@@ -109,7 +109,7 @@ public:
 			SetFilter(New == 0 ? EUiGroup::None : Filters[New - 1]);
 			return;
 		}
-		if (What == EUiAct::Second && Ui.Way().bOn && !(Focus == EFocus::Map && Ui.Input().UsesPad())) { Ui.ClearGoal(); return; }
+		if (What == EUiAct::Second && Focus != EFocus::Search && Ui.Way().bOn && !(Focus == EFocus::Map && Ui.Input().UsesPad())) { Ui.ClearGoal(); return; }
 
 		switch (Focus)
 		{
