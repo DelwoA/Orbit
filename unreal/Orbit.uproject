@@ -2,8 +2,10 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "",
-	"Description": "Orbit: the real streets south of Colombo.",
+	"Description": "An open world game on the real streets of Piliyandala, Kesbewa, Mavittara and Polgasowita.",
 	"Modules": [
+		{ "Name": "OrbitShaders", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "OrbitCore", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "Orbit", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "OrbitEditor", "Type": "Editor", "LoadingPhase": "Default" }
 	],
@@ -11,7 +13,8 @@
 		{ "Name": "EnhancedInput", "Enabled": true },
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
-		{ "Name": "ModelingToolsEditorMode", "Enabled": false }
+		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
+		{ "Name": "AndroidFileServer", "Enabled": false }
 	],
-	"TargetPlatforms": [ "Mac", "Windows" ]
+	"TargetPlatforms": [ "Mac" ]
 }

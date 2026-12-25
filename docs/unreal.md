@@ -30,12 +30,24 @@ The Godot game in `game/` stays the public version until the Unreal one does eve
 ## Rules for everyone who works on it
 
 1. **Units.** The map, `OrbitCore` and the models use metres, x to the east, y up, z to the south (the axes of glTF). Unreal is `(x, z, y) * 100`. Only the `Orbit` module converts.
-2. **Heavy commands go through `unreal/Scripts/gate.sh`**, one at a time: Unreal builds, the editor, Blender. Small clang builds and Python scripts do not need it.
+2. **Heavy commands go through `unreal/Scripts/gate.sh`**, one at a time in each of two queues: Unreal (builds, the editor, the game) and Blender. Small clang builds and Python scripts do not need it. The queue also waits until a quarter of the Mac's memory is free.
 3. **Same building, same look.** Everything random comes from `orbit::Rng` with a seed from the map, so a house looks the same in every session.
 4. **Say what is real.** Each fact about the world has a class: A surveyed or official, B open map data, C worked out from B, D invented. Never show D as if it were A or B.
 5. **Licences.** Allowed: CC0, CC BY (with credit), MIT, ODbL map data, Epic content for Unreal (kept out of this public repository). Not allowed: share-alike art or data (CC BY-SA), non-commercial, anything traced or copied from Google. Nothing from `pipeline/street/readings.json` or `game/world/signs`.
 6. **No fixed real people.** No faces, number plates or telephone numbers of real people.
 7. **Tests.** Each rule in `OrbitCore` has a test that names the mistake it catches. `unreal/Scripts/test_core.sh [part of a name]` runs them in seconds.
+
+8. **Builds use a copy.** `unreal/Scripts/build.sh` copies `unreal/Source` to `data/work/unreal/stage` and compiles it there, without the parts named in `unreal/Scripts/unfinished.txt`. So a half written file of one person does not stop the others. Take a part out of that list when it compiles. `Config`, `Shaders` and `Content` are links: a change to them needs no build.
+
+## Commands
+
+| Command, from `unreal/` | What it does |
+|---|---|
+| `Scripts/build.sh` | compiles the editor version; `Scripts/build.sh Orbit Shipping` the finished game |
+| `Scripts/test_core.sh [part of a name]` | tests of the rules, without Unreal |
+| `Scripts/content.sh [step]` | makes everything in `Content` from the map and the models |
+| `Scripts/python.sh parts.py kit Window` | makes some of the content again, here the windows of the houses |
+| `Scripts/tour.sh Tests/Tours/first.json <folder>` | starts the game, goes to each stop, saves pictures and frame times |
 
 ## The map in Unreal
 

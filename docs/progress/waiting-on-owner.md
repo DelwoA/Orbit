@@ -8,7 +8,7 @@ None.
 
 ## Owner actions
 
-None.
+- [ ] later: sign in to your Epic account in the Unreal editor when asked, for the MetaHuman people (phase 3). Until then the game uses Epic's mannequin for the player and the Rocketbox people on the street.
 
 ## Release approvals
 

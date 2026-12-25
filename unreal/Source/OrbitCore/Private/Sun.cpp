@@ -1,0 +1,44 @@
+#include "OrbitCore/Sun.h"
+
+namespace orbit
+{
+namespace
+{
+constexpr float Latitude = 6.7965f, Longitude = 79.944f;      // the origin of the map, pipeline/config.py
+constexpr float ZoneMeridian = 82.5f;                         // Sri Lanka's clock is 5 h 30 min ahead of Greenwich
+constexpr float Rad = Pi / 180;
+
+/** Direction from the angle past noon and the declination, both in radians. */
+Vec3 direction(float past, float declination)
+{
+	const float lat = Latitude * Rad;
+	const float up = std::sin(lat) * std::sin(declination) + std::cos(lat) * std::cos(declination) * std::cos(past);
+	const float north = std::cos(lat) * std::sin(declination) - std::sin(lat) * std::cos(declination) * std::cos(past);
+	const float east = -std::cos(declination) * std::sin(past);
+	return normal(Vec3{east, up, -north});
+}
+
+float declinationOf(float day) { return -23.44f * Rad * std::cos(2 * Pi / 365.0f * (day + 10)); }
+
+/** Hours that the sun is ahead of an even clock at this place: the equation of time and the distance from the middle of the zone. */
+float ahead(float day)
+{
+	const float b = 2 * Pi / 364.0f * (day - 81);
+	const float minutes = 9.87f * std::sin(2 * b) - 7.53f * std::cos(b) - 1.5f * std::sin(b);
+	return (minutes + 4 * (Longitude - ZoneMeridian)) / 60;
+}
+}
+
+Vec3 sunDirection(int day, float hour)
+{
+	const float d = static_cast<float>(day);
+	return direction((hour + ahead(d) - 12) * 15 * Rad, declinationOf(d));
+}
+
+Vec3 moonDirection(int day, float hour, float age)
+{
+	const float d = static_cast<float>(day);
+	const float turn = age / 29.53f;                           // how far it lags behind the sun, in whole turns
+	return direction((hour + ahead(d) - 12) * 15 * Rad - turn * 2 * Pi, declinationOf(d + turn * 365.0f));
+}
+}

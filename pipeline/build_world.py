@@ -404,12 +404,16 @@ def main():
         ys = np.clip((inside - outside) * FINE * SDF_SCALE, -127, 127)[pz - z0:pz - z0 + 512, px - x0:px - x0 + 512]
         ctrl = np.dstack([sdf[pz:pz + 512, px:px + 512].astype(np.int16) + 128, kind[pz:pz + 512, px:px + 512] * 100,
                           ys + 128]).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(ctrl).save(buf, "WEBP", lossless=True, quality=60, method=3)
+        if UNREAL:                                          # Unreal has no WebP; the file is deflated anyway
+            packed = ctrl
+        else:
+            buf = io.BytesIO()
+            Image.fromarray(ctrl).save(buf, "WEBP", lossless=True, quality=60, method=3)
+            packed = np.frombuffer(buf.getvalue(), np.uint8)
         soil = np.dstack([cover[j:j + 64, i:i + 64] * 255, paddy[j:j + 64, i:i + 64] * 255,
                           np.minimum(dirt[j:j + 64, i:i + 64] * 2, 1) * 255]).astype(np.uint8)
         key = (cx, cz)
-        arrays = dict(height=height[j:j + 65, i:i + 65], ctrl=np.frombuffer(buf.getvalue(), np.uint8), soil=soil)
+        arrays = dict(height=height[j:j + 65, i:i + 65], ctrl=packed, soil=soil)
         lv = level[j:j + 65, i:i + 65]
         if (np.isfinite(lv) & (height[j:j + 65, i:i + 65] < lv + 0.5)).any():
             arrays["water"] = np.where(np.isfinite(lv), lv, -999).astype(np.float32)

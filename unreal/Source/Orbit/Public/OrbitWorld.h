@@ -1,0 +1,85 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "OrbitCore/VehicleTyre.h"
+#include "OrbitMap.h"
+#include "OrbitSquare.h"
+#include "Tasks/Task.h"
+
+#include "OrbitWorld.generated.h"
+
+class ALandscape;
+class ULandscapeComponent;
+class UMaterialInterface;
+
+/** What the ground is like at one place, for tyres and feet. */
+struct FOrbitGroundFacts
+{
+	orbit::vehicle::Surface Surface = orbit::vehicle::Surface::Grass;
+	float Wet = 0;                               // 0 dry, 1 wet all over
+	float WaterLevel = -1000;                    // height of the water above the sea in metres, far below everything where there is none
+};
+
+/** The world round the player: decides which squares are loaded, makes them on worker threads and shows them bit by bit. */
+UCLASS(NotPlaceable, Transient)
+class ORBIT_API AOrbitWorld : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AOrbitWorld();
+	static AOrbitWorld* Get(const UWorld* World);
+
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Loads everything round a place before it returns. For the start of the game and for travelling. */
+	void LoadNow(const FVector& Around);
+
+	/** True when every square round the camera is shown. */
+	bool IsSettled() const;
+
+	/** The model for a part, or null when there is none (a warning is written once). */
+	UStaticMesh* MeshOf(orbit::PartSet Set, uint16 Id);
+	float DrawDistance(orbit::Range Range) const;                // centimetres; 0 is no limit
+
+	/** Unreal height (cm) of the ground at a place, or of the coarse map where no square is loaded. */
+	double GroundHeight(double X, double Y) const;
+
+	/** What lies on the land there. Only what is loaded in full detail is known; elsewhere it is dry grass. */
+	FOrbitGroundFacts GroundFacts(double X, double Y) const;
+
+	/** All squares that are shown now. */
+	void ForEachSquare(TFunctionRef<void(const FOrbitSquareData&)> Do) const;
+
+	const FOrbitWorldInfo& Info() const { return WorldInfo; }
+
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> WaterMaterial;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> PaintMaterial;
+
+private:
+	enum class EStage : uint8 { Making, Showing, Shown };
+	struct FSlot
+	{
+		EStage Stage = EStage::Making;
+		bool bNear = false;
+		UE::Tasks::TTask<TSharedRef<FOrbitSquareData, ESPMode::ThreadSafe>> Task;
+		TWeakObjectPtr<AOrbitSquare> Coming, Shown;
+	};
+
+	FVector Eye() const;
+	int32 Rings(FIntPoint Square, const FVector& From) const;    // squares between the camera and this one
+	void Choose(const FVector& From);
+	void Advance(double Budget);
+	void Drop(FIntPoint Square, FSlot& Slot);
+	void DressLand(FIntPoint Square, const AOrbitSquare* Actor);
+
+	FOrbitWorldInfo WorldInfo;
+	orbit::Arrays Far;
+	TMap<FIntPoint, FSlot> Slots;
+	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UStaticMesh>> PartMeshes;
+	TMap<FIntPoint, TWeakObjectPtr<ULandscapeComponent>> Land;
+	FIntPoint LastSquare{MAX_int32, 0};
+};

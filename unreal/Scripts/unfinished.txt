@@ -1,0 +1,11 @@
+# Files of Source that somebody is still writing: builds leave them out. One pattern of rsync for each line. Remove a line when its part is done.
+RoadNet*
+Traffic*
+Crowd*
+Trees*
+OrbitTraffic*
+OrbitUi
+OrbitSound
+OrbitUpdate
+Sound*
+Update*

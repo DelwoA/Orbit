@@ -6,8 +6,9 @@
 
 namespace orbit
 {
-/** Each set has its own list of names, in the order of its enum, for example KitNames in Kit.h. The model is data/work/unreal/<set>/<name>.glb. */
-enum class PartSet : uint8_t { Kit, Street, Trees };
+/** Each set has its own list of names, in the order of its enum, for example KitNames in Kit.h. The model is data/work/unreal/<set>/<name>.glb.
+ *  Signs has no names: the number is a page of pictures. */
+enum class PartSet : uint8_t { Kit, Street, Trees, Signs };
 
 /** How far away a part is still drawn. */
 enum class Range : uint8_t { Far, Middle, Near };             // always, about 250 m, about 70 m

@@ -1,0 +1,48 @@
+// Leaves, bark and fruit. The models come from pipeline/unreal/trees.py; data/work/unreal/trees/trees.json says what their numbers mean.
+#pragma once
+
+/** How far the wind moves a point, in centimetres. Bend: x 0 at the foot to 1 at the outermost tip, y a phase for each branch. High: centimetres above the foot. */
+float3 OrbitWind(float3 At, float2 Bend, float High, float Seed, float Time, float Wind)
+{
+	const float2 Way = float2(0.83, -0.56);                     // the south west monsoon
+	const float Along = dot(At.xy, Way) * 0.01;
+	// Gusts travel over the land, so that the trees of a street bend one after the other.
+	const float Gust = 0.35 + 0.35 * sin(Time * 0.71 - Along * 0.09) + 0.2 * sin(Time * 1.63 - Along * 0.21 + Seed * 6.28) + 0.1 * sin(Time * 3.1 + Seed * 17);
+	const float Sway = Bend.x * Bend.x * max(High, 60) * 0.10 * Wind * Gust;
+	const float Turn = 6.2832 * (Bend.y + Seed);
+	const float Quick = Bend.x * 2.0 * (0.25 + Wind) * sin(Time * (5.0 + 3.0 * Bend.y) + Turn);
+	return float3(Way * Sway + float2(-Way.y, Way.x) * Quick * 0.6, -Sway * Sway / max(High, 60) * 0.5 + Quick);
+}
+
+struct FOrbitPlantLook
+{
+	float3 Color, Normal, Through;
+	float Rough, Occlusion;
+};
+
+/** Skin: colour, and whether the instance colours it. Map: metres for one repeat, roughness, light through a leaf, whether the texture is an atlas. */
+FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, float2 Bend, float3 Vertex, float3 Tint, float Wear, float Seed, float3 N, float3 At,
+	float Wet, float Back, Texture2D Diffuse, SamplerState DiffuseSampler, Texture2D Bumps, SamplerState BumpsSampler, Texture2D Arm, SamplerState ArmSampler)
+{
+	FOrbitPlantLook L;
+	const float2 T = Uv / Map.x;
+	const float3 D = Diffuse.Sample(DiffuseSampler, T).rgb, M = Arm.Sample(ArmSampler, T).rgb;
+	const float2 B = Bumps.Sample(BumpsSampler, T).rg * 2 - 1;
+	L.Color = D / max(Mean, 0.01) * Skin.rgb * lerp(1, Tint * 2, Skin.a) * Vertex * 2;
+	if (Map.z > 0) { L.Color = lerp(L.Color, float3(0.30, 0.22, 0.06), saturate(0.6 * Wear * (0.4 + Bend.x * 0.8))); }
+	L.Rough = Map.y + (M.g - 0.5) * 0.3;
+	L.Occlusion = M.r;
+
+	const float3 Dx = ddx(At), Dy = ddy(At), R1 = cross(Dy, N), R2 = cross(N, Dx);
+	const float Det = dot(Dx, R1);
+	const float2 UvDx = ddx(Uv), UvDy = ddy(Uv);
+	const float3 GradU = normalize((R1 * UvDx.x + R2 * UvDy.x) * sign(Det) + 1e-6), GradV = normalize((R1 * UvDx.y + R2 * UvDy.y) * sign(Det) + 1e-6);
+	L.Normal = normalize(N + (GradU * B.x - GradV * B.y) * 0.8) * Back;
+
+	L.Color *= lerp(1, 0.72, Wet * (Map.z > 0 ? 0.35 : 1));
+	L.Rough = lerp(L.Rough, 0.18, Wet * 0.6);
+	L.Color = saturate(L.Color);
+	L.Rough = clamp(L.Rough, 0.05, 1);
+	L.Through = L.Color * float3(1.35, 1.25, 0.45) * Map.z * 2;
+	return L;
+}

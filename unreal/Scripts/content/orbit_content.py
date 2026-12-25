@@ -1,0 +1,116 @@
+"""Helpers for the scripts that make Orbit's content inside the Unreal editor. Every asset can be made again, so none is in git."""
+from pathlib import Path
+
+import unreal
+
+REPO = Path(__file__).resolve().parents[3]            # the project that runs is a copy in data/work/unreal/stage
+
+WORK = REPO / "data" / "work" / "unreal"
+
+tools = unreal.AssetToolsHelpers.get_asset_tools()
+assets = unreal.EditorAssetLibrary
+mel = unreal.MaterialEditingLibrary
+
+
+def import_texture(path, folder, name, srgb, compression=None, group=unreal.TextureGroup.TEXTUREGROUP_WORLD, tile=True):
+    """Imports a picture as /Game/<folder>/<name> and returns the texture."""
+    task = unreal.AssetImportTask()
+    task.filename, task.destination_path, task.destination_name = str(path), f"/Game/{folder}", name
+    task.automated, task.replace_existing, task.save = True, True, False
+    tools.import_asset_tasks([task])
+    texture = assets.load_asset(f"/Game/{folder}/{name}")
+    if not texture:
+        raise RuntimeError(f"{path} was not imported")
+    texture.set_editor_property("srgb", srgb)
+    if compression is not None:
+        texture.set_editor_property("compression_settings", compression)
+    if group is not None:
+        texture.set_editor_property("lod_group", group)
+    if not tile:
+        texture.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+        texture.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    return texture
+
+
+def fresh(folder, name, kind, factory):
+    """A new, empty asset; an older one with that name is replaced."""
+    path = f"/Game/{folder}/{name}"
+    if assets.does_asset_exist(path):
+        assets.delete_asset(path)
+    made = tools.create_asset(name, f"/Game/{folder}", kind, factory)
+    if not made:
+        raise RuntimeError(f"{path} was not made")
+    return made
+
+
+class Graph:
+    """Builds a material. Nodes are placed in rows only so that a person who opens it can read it."""
+
+    def __init__(self, folder, name, **settings):
+        self.material = fresh(folder, name, unreal.Material, unreal.MaterialFactoryNew())
+        for key, value in settings.items():
+            self.material.set_editor_property(key, value)
+        self.row = 0
+
+    def node(self, kind, **settings):
+        self.row += 1
+        n = mel.create_material_expression(self.material, getattr(unreal, "MaterialExpression" + kind), -1400 + 300 * (self.row % 4), 90 * self.row)
+        for key, value in settings.items():
+            n.set_editor_property(key, value)
+        return n
+
+    def scalar(self, name, value):
+        return self.node("ScalarParameter", parameter_name=name, default_value=value)
+
+    def vector(self, name, value):
+        return self.node("VectorParameter", parameter_name=name, default_value=unreal.LinearColor(*value))
+
+    def texture(self, name, texture, sampler=None):
+        n = self.node("TextureObjectParameter", parameter_name=name, texture=texture)
+        if sampler is not None:
+            n.set_editor_property("sampler_type", sampler)
+        return n
+
+    def shared(self, collection, name):
+        return self.node("CollectionParameter", collection=collection, parameter_name=name)
+
+    def custom(self, code, inputs, output, outputs=(), include=(), name="Orbit"):
+        """HLSL. `inputs` maps a name to a node or to (node, output name); `outputs` maps more names to their types."""
+        c = self.node("Custom", code=code, output_type=output, description=name, include_file_paths=list(include))
+        slots = []
+        for key in inputs:
+            slot = unreal.CustomInput()
+            slot.set_editor_property("input_name", key)
+            slots.append(slot)
+        c.set_editor_property("inputs", slots)
+        more = []
+        for key, kind in dict(outputs).items():
+            slot = unreal.CustomOutput()
+            slot.set_editor_property("output_name", key)
+            slot.set_editor_property("output_type", kind)
+            more.append(slot)
+        c.set_editor_property("additional_outputs", more)
+        for key, source in inputs.items():
+            node, pin = source if isinstance(source, tuple) else (source, "")
+            if not mel.connect_material_expressions(node, pin, c, key):
+                raise RuntimeError(f"cannot connect {key}")
+        return c
+
+    def into(self, node, other, pin):
+        """Connects a node to the first input of another one whose name starts with `pin`."""
+        names = [str(n) for n in mel.get_material_expression_input_names(other)]
+        name = next((n for n in names if n.lower().startswith(pin.lower())), None)
+        if name is None or not mel.connect_material_expressions(node, "", other, name):
+            raise RuntimeError(f"cannot connect {pin}, there are {names}")
+
+    def to(self, node, pin, prop):
+        if not mel.connect_material_property(node, pin, getattr(unreal.MaterialProperty, prop)):
+            raise RuntimeError(f"cannot connect {pin} to {prop}")
+
+    def finish(self):
+        mel.recompile_material(self.material)
+        assets.save_loaded_asset(self.material)
+        return self.material
+
+
+F1, F2, F3, F4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{n}") for n in (1, 2, 3, 4))

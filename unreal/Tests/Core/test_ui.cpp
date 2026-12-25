@@ -1,0 +1,134 @@
+#include "../../Source/OrbitUi/Private/UiRules.h"
+#include "check.h"
+
+using namespace orbit;
+using namespace orbit::ui;
+
+TEST(a_place_under_the_pointer_stays_there_while_one_zooms)
+{
+	for (const float turn : {0.0f, 1.1f, -2.6f})
+	{
+		View v{{-2321, -540}, 0.4f, turn, {960, 540}};
+		const Vec2 at{310, 820}, before = v.toMap(at);
+		v.zoom(3.7f, at, 0.1f, 8);
+		CHECK_NEAR(v.toMap(at).x, before.x, 0.02);
+		CHECK_NEAR(v.toMap(at).y, before.y, 0.02);
+		CHECK_NEAR(v.scale, 1.48, 1e-3);
+		v.zoom(100, at, 0.1f, 8);
+		CHECK_NEAR(v.scale, 8, 1e-6);
+		CHECK_NEAR(v.toMap(at).x, before.x, 0.02);
+	}
+}
+
+TEST(the_small_map_has_the_way_ahead_at_the_top)
+{
+	// Unreal's yaw 0 looks east, and 90 south. The map is turned by -90 degrees minus the yaw.
+	View v{{0, 0}, 1, -Pi / 2 - 0, {100, 100}};
+	CHECK_NEAR(v.toScreen({50, 0}).y, 50, 1e-3);                // east is ahead
+	v.turn = -Pi / 2 - Pi / 2;
+	CHECK_NEAR(v.toScreen({0, 50}).y, 50, 1e-3);                // south is ahead
+	CHECK_NEAR(v.toScreen({-50, 0}).x, 150, 1e-3);              // and west is on the right hand
+}
+
+TEST(there_and_back_between_screen_and_map)
+{
+	const View v{{12, -7}, 2.5f, 0.7f, {400, 300}};
+	const Vec2 p = v.toMap(v.toScreen({-133, 88}));
+	CHECK_NEAR(p.x, -133, 1e-3);
+	CHECK_NEAR(p.y, 88, 1e-3);
+}
+
+TEST(a_name_that_starts_with_the_letters_comes_before_one_that_only_has_them)
+{
+	CHECK(fits(u"kesbewa junction", u"kes") == 0);
+	CHECK(fits(u"near kesbewa", u"kes") == 1);
+	CHECK(fits(u"new sampath bank kesbewa", u"bank samp") == 2);
+	CHECK(fits(u"makeshift", u"kes") == 3);
+	CHECK(fits(u"people's bank", u"kes") == -1);
+	CHECK(fits(u"people's bank", u"bank zz") == -1);
+	CHECK(fits(u"anything", u"  ") == 0);
+	CHECK(fits(u"moratuwa-piliyandala road", u"pil") == 1);
+	CHECK(fits(u"රෑ කඩේ", u"කඩේ") == 1);
+	CHECK(fits(u"", u"a") == -1);
+}
+
+TEST(names_on_the_map_do_not_cover_each_other)
+{
+	Taken t;
+	CHECK(t.take({{0, 0}, {100, 20}}));
+	CHECK(!t.take({{90, 10}, {150, 30}}));
+	CHECK(t.take({{100, 0}, {150, 20}}));                       // touching is fine
+}
+
+TEST(a_mark_outside_the_small_map_sits_on_its_edge_in_the_right_direction)
+{
+	const Box frame{{0, 0}, {300, 200}};
+	bool inside = false;
+	Vec2 p = onEdge({150, 2000}, frame, {150, 130}, inside);
+	CHECK(!inside);
+	CHECK_NEAR(p.x, 150, 1e-3);
+	CHECK_NEAR(p.y, 200, 1e-3);
+	p = onEdge({-450, 130}, frame, {150, 130}, inside);
+	CHECK_NEAR(p.x, 0, 1e-3);
+	p = onEdge({40, 40}, frame, {150, 130}, inside);
+	CHECK(inside && p.x == 40);
+}
+
+TEST(a_way_that_crosses_itself_is_followed_in_order)
+{
+	// A loop that comes back over its start after 400 m.
+	const std::vector<Vec3> line{{0, 0, 0}, {100, 0, 0}, {100, 0, 100}, {0, 0, 100}, {0, 0, -100}};
+	Progress p = follow(line, {}, {2, 1});
+	CHECK(p.at == 0);
+	p = follow(line, p, {60, 3});
+	CHECK_NEAR(p.along, 60, 0.1);
+	CHECK_NEAR(p.off, 3, 0.1);
+	p = follow(line, p, {99, 60});
+	p = follow(line, p, {40, 100});
+	p = follow(line, p, {0, 60});
+	CHECK(p.at == 3);
+	p = follow(line, p, {1, 0});
+	CHECK(p.at == 3);
+	CHECK_NEAR(p.along, 400, 0.5);
+}
+
+TEST(somebody_who_leaves_the_way_is_seen_to_be_off_it)
+{
+	const std::vector<Vec3> line{{0, 0, 0}, {100, 0, 0}, {300, 0, 0}};
+	CHECK(follow(line, {}, {50, 80}).off > 79);
+	CHECK(follow({}, {}, {50, 80}).off > 1e6f);                 // no way at all
+}
+
+TEST(distances_are_said_in_round_numbers)
+{
+	CHECK(said(3).number == 10);
+	CHECK(said(62).number == 60);
+	CHECK(said(340).number == 350);
+	CHECK(!said(960).kilometres);
+	CHECK(said(980).kilometres);
+	CHECK_NEAR(said(1240).number, 1.2, 1e-4);
+	CHECK(said(999).number == 1);
+}
+
+TEST(a_held_arrow_repeats_but_a_short_press_counts_once)
+{
+	Held h;
+	int n = 0;
+	for (int i = 0; i < 20; ++i) { n += h.step(true, 1 / 60.0f); }      // a third of a second
+	CHECK(n == 1);
+	for (int i = 0; i < 60; ++i) { n += h.step(true, 1 / 60.0f); }
+	CHECK(n > 5 && n < 14);
+	CHECK(h.step(false, 1 / 60.0f) == 0);
+	CHECK(h.step(true, 1 / 60.0f) == 1);
+}
+
+TEST(what_fades_never_leaves_nought_to_one)
+{
+	Shown s;
+	s.step(true, 5);
+	CHECK(s.alpha() == 1);
+	s.step(false, 0.3f);
+	CHECK(s.alpha() > 0.2f && s.alpha() < 0.8f);
+	s.step(false, 50);
+	CHECK(s.alpha() == 0);
+}

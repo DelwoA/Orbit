@@ -1,0 +1,293 @@
+// What every modelled part of Orbit is made of: houses, walls, poles, stalls. One material, one instance of it for each slot of the models.
+//
+// Everything is in metres and in the axes of the world: x east, y south, z up. Slots marked "world" are mapped by the direction of the face, so
+// that a wall of any length keeps bricks of the same size; the others bring UVs in metres. The numbers of each instance are its colour,
+// how worn it is (0 new, 1 very worn), a random seed and one number whose meaning depends on the part (Kit.h, Street.h).
+#pragma once
+
+// The land of the whole map, 4 m for a pixel. Has to agree with LAND_* in pipeline/unreal/land.py.
+static const float2 LandCorner = float2(-5120, -3072), LandSize = float2(10240, 6144);
+static const float LandLow = -10, LandHigh = 54;
+
+float OrbitHash(float N) { return frac(sin(N * 91.345 + 7.13) * 47453.5453); }
+float OrbitHash2(float2 P) { return frac(sin(dot(P, float2(127.1, 311.7))) * 43758.5453); }
+
+struct FOrbitFrame
+{
+	float3 X, Y, Z, Origin;                     // the axes of the part in the world, and its place
+	float Foot, Top;                            // how far the point is above the foot and below the top of the part
+};
+
+/** Where the part stands. An instance has its own place; a mesh alone has that of its component. */
+FOrbitFrame OrbitFrame(FMaterialPixelParameters Parameters, float3 At)
+{
+#if HAS_INSTANCE_LOCAL_TO_WORLD_PS
+	const FDFMatrix M = Parameters.InstanceLocalToWorld;
+#else
+	const FDFMatrix M = GetPrimitiveData(Parameters).LocalToWorld;
+#endif
+	const float3x3 R = DFToFloat3x3(M);
+	const float3 Scale = float3(length(R[0]), length(R[1]), length(R[2]));
+	FOrbitFrame F;
+	F.X = R[0] / max(Scale.x, 1e-5);
+	F.Y = R[1] / max(Scale.y, 1e-5);
+	F.Z = R[2] / max(Scale.z, 1e-5);
+	F.Origin = WSDemote(WSGetOrigin(DFToWS(M))) * 0.01;
+	const float Middle = GetPrimitiveData(Parameters).InstanceLocalBoundsCenter.z * Scale.z * 0.01;
+	const float Half = GetPrimitiveData(Parameters).InstanceLocalBoundsExtent.z * Scale.z * 0.01;
+	const float Up = dot(At - F.Origin, F.Z);
+	F.Foot = max(Up - (Middle - Half), 0);
+	F.Top = max(Middle + Half - Up, 0);
+	return F;
+}
+
+struct FOrbitLook
+{
+	float3 Color, Normal, Emit;
+	float Rough, Metal, Occlusion, Mask;
+};
+
+struct FOrbitSkin
+{
+	float4 Map;                                 // metres for one repeat, mapping (0 UVs in metres, 1 by the face, 2 its own UVs), tinted, uses the vertex colour
+	float4 Shine;                               // roughness, metalness, relief, mean roughness of the texture
+	float4 Colour;                              // own colour, and whether there is a texture
+	float4 Mean;                                // mean of the texture, and what the slot is: 0 plain, 1 window, 2 lamp, 3 clear glass, 4 lit sign, 5 traffic light
+	float4 Worn;                                // metres of the surface below, is there one, rain and moss, soiled from the ground
+	float4 Light;                               // the colour of a lamp, and whether it burns every night or only when the last number of the part says so
+};
+
+/** A room behind a window, drawn on the glass by following the line of sight. `At` is metres from the lower left corner of the opening.
+ *  Gives the light that comes out, in nits. Kind: 0 home, 1 shop, 2 office, 3 class room, 4 stairs. */
+float3 OrbitRoom(float2 At, float3 Ray, float Kind, float Seed, float Night, float SkyLux)
+{
+	const float Shop = step(0.5, Kind) * step(Kind, 1.5), Class = step(2.5, Kind) * step(Kind, 3.5), Office = step(1.5, Kind) * step(Kind, 2.5);
+	const float Home = step(Kind, 0.5);
+	const float R1 = OrbitHash(Seed), R2 = OrbitHash(Seed + 1.7), R3 = OrbitHash(Seed + 3.1), R4 = OrbitHash(Seed + 5.9);
+	const float High = 2.9, Deep = Home * lerp(2.8, 3.8, R1) + Shop * lerp(4.0, 7.0, R1) + Office * 4.5 + Class * 6.0 + step(3.5, Kind) * 2.2;
+	const float Wide = lerp(3.0, 4.6, R2) * (1 + Class * 0.9);
+	const float Sill = Shop > 0 ? 0.05 : 0.95;
+
+	Ray.z = max(Ray.z, 0.02);
+	float2 P = At + float2(Wide * lerp(0.1, 0.45, R3), Sill);
+	P.x = P.x - floor(P.x / Wide) * Wide;
+	const float ToSide = (Ray.x > 0 ? Wide - P.x : -P.x) / (abs(Ray.x) < 1e-4 ? 1e-4 * sign(Ray.x + 1e-6) : Ray.x);
+	const float ToFlat = (Ray.y > 0 ? High - P.y : -P.y) / (abs(Ray.y) < 1e-4 ? 1e-4 * sign(Ray.y + 1e-6) : Ray.y);
+	const float ToBack = Deep / Ray.z;
+	const float T = min(min(ToSide, ToFlat), ToBack);
+	const float3 Hit = float3(P + Ray.xy * T, Ray.z * T);
+
+	// Painted plaster in the colours people choose here: cream, pale green, pale blue, pink.
+	const float3 Paint = R4 < 0.4 ? float3(0.62, 0.56, 0.42) : R4 < 0.6 ? float3(0.42, 0.56, 0.44) : R4 < 0.8 ? float3(0.42, 0.52, 0.60) : float3(0.62, 0.48, 0.44);
+	float3 Colour = Paint;
+	if (ToFlat <= min(ToSide, ToBack))
+	{
+		const float2 Tile = step(0.03, frac(Hit.xz / 0.4));
+		Colour = Ray.y > 0 ? float3(0.60, 0.59, 0.56) : lerp(float3(0.22, 0.10, 0.07), float3(0.45, 0.42, 0.36), step(0.5, R1)) * lerp(0.7, 1, Tile.x * Tile.y);
+	}
+	else
+	{
+		const float Along = ToBack <= ToSide ? Hit.x : Hit.z;
+		Colour *= lerp(0.55, 1, smoothstep(0.0, 0.12, Hit.y));
+		if (Shop > 0)
+		{
+			// Shelves full of packets: a colour for each group of goods.
+			const float Row = floor(Hit.y / 0.34), In = frac(Hit.y / 0.34);
+			const float Group = floor(Along / 0.55 + OrbitHash(Row + Seed) * 3), Item = floor(Along / 0.11);
+			const float A = OrbitHash(Group * 3.1 + Row * 17.3 + Seed), B = OrbitHash(Item + Row * 31.7);
+			const float3 Goods = saturate(0.5 + 0.5 * cos(6.283 * (A + float3(0, 0.33, 0.67)))) * lerp(0.35, 0.75, B);
+			const float Full = step(In, lerp(0.55, 0.85, B)) * step(0.06, frac(Along / 0.11)) * step(Hit.y, 2.3) * step(0.1, A);
+			Colour = lerp(lerp(Colour * 0.35, 0.30, step(0.94, In)), Goods, Full);
+		}
+		else if (Class > 0)
+		{
+			const float Board = step(0.8, Hit.y) * step(Hit.y, 2.0) * step(0.8, Along) * step(Along, Wide - 0.8);
+			Colour = lerp(Colour, float3(0.02, 0.06, 0.045), Board);
+		}
+		else
+		{
+			// A cupboard against the wall, a calendar or a picture above it.
+			const float From = R2 * 1.4, Tall = lerp(0.9, 2.0, R3);
+			const float Wood = step(From, Along) * step(Along, From + lerp(0.9, 1.6, R1)) * step(Hit.y, Tall);
+			Colour = lerp(Colour, float3(0.10, 0.045, 0.02) * lerp(0.6, 1.3, step(0.03, abs(frac((Along - From) / 0.45) - 0.5) * 2)), Wood);
+			const float Frame = step(1.55, Hit.y) * step(Hit.y, 2.0) * step(abs(Along - From - 1.9), 0.22);
+			Colour = lerp(Colour, lerp(float3(0.5, 0.42, 0.2), float3(0.25, 0.3, 0.4), R4), Frame);
+		}
+	}
+
+	// Daylight reaches a little way in. At night a tube or a bulb below the ceiling, if somebody is there.
+	const float Awake = step(OrbitHash(Seed + 9.3), Home * 0.55 + Shop * 0.85 + Office * 0.15 + Class * 0.03 + 0.05);
+	const float3 Bulb = float3(Wide * 0.5, 2.5, Deep * 0.5);
+	const float3 To = Bulb - Hit;
+	const float3 Tube = R3 < 0.65 ? float3(0.86, 0.97, 1.0) : float3(1.0, 0.76, 0.46);
+	const float LampLux = (Shop > 0 ? 420.0 : 150.0) * Awake * max(Night, Shop * 0.6);
+	const float3 Light = SkyLux * 0.045 / (1 + Hit.z * Hit.z * 0.6) + LampLux * Tube * 2.6 / (0.8 + dot(To, To)) ;
+	float3 Out = Colour * Light / PI;
+
+	// Curtains just behind the glass: drawn, half drawn or none.
+	const float Drawn = Home * step(0.30, R4) + Office * step(0.6, R4);
+	const float2 C = At + Ray.xy * (0.07 / Ray.z);
+	const float Fold = 0.5 + 0.5 * sin(C.x * 58 + sin(C.x * 13 + Seed * 40) * 2.2);
+	const float Middle = abs(frac(C.x / 1.2 + R1) - 0.5) * 2;                // 0 between two curtains, 1 where they hang
+	const float Hangs = Drawn * step(R2 * 0.9 - 0.25, Middle);
+	const float3 Cloth = lerp(lerp(float3(0.62, 0.58, 0.48), float3(0.50, 0.24, 0.16), step(0.55, R3)), float3(0.30, 0.42, 0.52), step(0.8, R3));
+	const float3 ClothLight = SkyLux * 0.10 + LampLux * Tube * 0.35;
+	Out = lerp(Out, Cloth * lerp(0.55, 1.0, Fold) * ClothLight / PI, Hangs);
+	return Out;
+}
+
+FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float3 At, float3 Eye, float3 Dx, float3 Dy, float3 N, float2 Uv, float2 UvDx, float2 UvDy,
+	float3 Vertex, float3 Tint, float Wear, float Seed, float Extra, float Wet, float Rain, float Night, float SkyLux, float Clock, float Back,
+	Texture2D Diffuse, SamplerState DiffuseSampler, Texture2D Bumps, SamplerState BumpsSampler, Texture2D Arm, SamplerState ArmSampler,
+	Texture2D WornDiffuse, SamplerState WornDiffuseSampler, Texture2D WornArm, SamplerState WornArmSampler,
+	Texture2D Noise, SamplerState NoiseSampler, Texture2D Land, SamplerState LandSampler)
+{
+	FOrbitLook L;
+	const FOrbitFrame F = OrbitFrame(Parameters, At);
+	const int Kind = int(S.Mean.a + 0.5);
+
+	// The face decides which two axes of the part carry the picture. V runs down, so that streaks and courses of bricks stand upright.
+	const float3 Own = float3(dot(N, F.X), dot(N, F.Y), dot(N, F.Z)), Size = abs(Own);
+	float3 AxisU, AxisV;
+	if (Size.z >= max(Size.x, Size.y)) { AxisU = F.X; AxisV = F.Y; }
+	else if (Size.x > Size.y) { AxisU = Own.x > 0 ? F.Y : -F.Y; AxisV = -F.Z; }
+	else { AxisU = Own.y > 0 ? -F.X : F.X; AxisV = -F.Z; }
+	const float3 Rel = At - F.Origin;
+	// Pieces of one wall share the pattern: it starts at the corner of the map, not at the piece.
+	const float2 Start = float2(dot(F.Origin, AxisU), dot(F.Origin, AxisV));
+	const float2 Flat = float2(dot(Rel, AxisU), dot(Rel, AxisV)) + Start;
+	const float2 FlatDx = float2(dot(Dx, AxisU), dot(Dx, AxisV)), FlatDy = float2(dot(Dy, AxisU), dot(Dy, AxisV));
+
+	float2 T = Uv + (S.Map.y > 1.5 ? 0 : floor(Seed * 37) * 0.617), Tdx = UvDx, Tdy = UvDy;
+	float3 GradU, GradV;
+	const float3 R1 = cross(Dy, N), R2 = cross(N, Dx);
+	const float Det = dot(Dx, R1);
+	const float Inv = sign(Det) / max(abs(Det), 1e-12);
+	GradU = (R1 * UvDx.x + R2 * UvDy.x) * Inv;
+	GradV = (R1 * UvDx.y + R2 * UvDy.y) * Inv;
+	const float3 WindowU = GradU, WindowV = GradV;
+	if (S.Map.y > 0.5 && S.Map.y < 1.5)
+	{
+		T = Flat;
+		Tdx = FlatDx;
+		Tdy = FlatDy;
+		GradU = AxisU;
+		GradV = AxisV;
+	}
+	GradU = normalize(GradU + 1e-6);
+	GradV = normalize(GradV + 1e-6);
+
+	const float4 Slow = Noise.SampleGrad(NoiseSampler, Flat / 5.3 + Seed * 0.37, FlatDx / 5.3, FlatDy / 5.3);
+	const float4 Fine = Noise.SampleGrad(NoiseSampler, Flat / 0.83, FlatDx / 0.83, FlatDy / 0.83);
+
+	// ---- The surface itself ----
+	const float3 Base = lerp(S.Colour.rgb, S.Colour.rgb * Tint, S.Map.z) * lerp(1, Vertex * 2, S.Map.w);
+	L.Color = Base;
+	L.Rough = S.Shine.x;
+	L.Metal = S.Shine.y;
+	L.Occlusion = 1;
+	L.Emit = 0;
+	float2 Slope = 0;
+	BRANCH
+	if (S.Colour.a > 0.5)
+	{
+		const float K = 1 / S.Map.x;
+		const float3 D = Diffuse.SampleGrad(DiffuseSampler, T * K, Tdx * K, Tdy * K).rgb;
+		const float3 M = Arm.SampleGrad(ArmSampler, T * K, Tdx * K, Tdy * K).rgb;
+		const float2 B = Bumps.SampleGrad(BumpsSampler, T * K, Tdx * K, Tdy * K).rg * 2 - 1;
+		L.Color = D / max(S.Mean.rgb, 0.01) * Base;
+		L.Rough = S.Shine.x + (M.g - S.Shine.w) * 0.8;
+		L.Occlusion = lerp(1, M.r, 0.8);
+		Slope = float2(-B.x, B.y) * S.Shine.z;                    // the pictures have y up, V runs down
+	}
+
+	// ---- What lies below shows where the skin has come off: first at edges low down and where water stands ----
+	const float FromLand = At.z - (Land.SampleLevel(LandSampler, (At.xy - LandCorner) / LandSize, 0).r * (LandHigh - LandLow) + LandLow);
+	const float Low = exp(-max(FromLand, 0) / 0.45) * step(-0.5, FromLand);
+	BRANCH
+	if (S.Worn.y > 0.5)
+	{
+		const float Gone = smoothstep(0.0, 0.035, Slow.g * 0.55 + Fine.r * 0.45 + Low * 0.10 - lerp(1.02, 0.56, Wear));
+		const float K = 1 / S.Worn.x;
+		const float3 D = WornDiffuse.SampleGrad(WornDiffuseSampler, T * K + 0.31, Tdx * K, Tdy * K).rgb;
+		const float3 M = WornArm.SampleGrad(WornArmSampler, T * K + 0.31, Tdx * K, Tdy * K).rgb;
+		L.Color = lerp(L.Color, D, Gone);
+		L.Rough = lerp(L.Rough, M.g, Gone);
+		L.Metal = lerp(L.Metal, M.b, Gone);
+	}
+
+	// ---- Weather of the wet zone: black algae below edges, red splashes and moss at the foot, lichen on top ----
+	BRANCH
+	if (S.Worn.z > 0.01 || S.Worn.w > 0.01)
+	{
+		const float Side = 1 - smoothstep(0.35, 0.75, abs(N.z)), Upward = smoothstep(0.45, 0.8, N.z);
+		const float4 Run = Noise.SampleGrad(NoiseSampler, Flat * float2(1 / 0.62, 1 / 7.0) + 0.21, FlatDx * float2(1 / 0.62, 1 / 7.0), FlatDy * float2(1 / 0.62, 1 / 7.0));
+		const float Open = saturate(1 - Extra);
+		const float Streak = Side * Open * S.Worn.z * smoothstep(0.38, 0.72, Run.r * 0.75 + Run.g * 0.25 + Slow.r * 0.25 - 0.12) * exp(-F.Top / lerp(0.5, 2.6, Slow.b));
+		const float Lichen = Upward * S.Worn.z * smoothstep(0.42, 0.66, Slow.a * 0.6 + Fine.g * 0.4);
+		const float Black = saturate((Streak * 1.5 + Lichen * 0.8) * (0.15 + Wear * 0.95));
+		L.Color = lerp(L.Color, L.Color * 0.16 + float3(0.012, 0.014, 0.010), Black * 0.85);
+		L.Rough = lerp(L.Rough, 0.92, Black);
+
+		const float Splash = S.Worn.w * Low * smoothstep(0.25, 0.75, Fine.b * 0.6 + Slow.r * 0.5 + Low * 0.25) * (0.35 + Wear * 0.65);
+		L.Color = lerp(L.Color, L.Color * 0.35 + float3(0.105, 0.045, 0.022), saturate(Splash) * 0.8);
+		const float Moss = S.Worn.z * exp(-max(FromLand, 0) / 0.22) * step(-0.5, FromLand) * smoothstep(0.45, 0.7, Slow.b * 0.6 + Fine.a * 0.45) * saturate(Wear * 1.4);
+		L.Color = lerp(L.Color, float3(0.022, 0.036, 0.010) * lerp(0.6, 1.6, Fine.r), Moss * 0.85);
+		L.Rough = lerp(L.Rough, 0.95, max(Moss, Splash));
+		L.Metal *= 1 - saturate(max(max(Moss, Splash), Black));
+	}
+	// Sun and years: colours fade a little and not evenly.
+	L.Color *= lerp(1, lerp(0.86, 1.10, Slow.r), saturate(0.4 + Wear)) * lerp(0.96, 1.04, OrbitHash(Seed * 13));
+
+	// ---- Rain ----
+	const float Reached = Wet * saturate(0.15 + N.z * 0.95 + (1 - abs(N.z)) * smoothstep(0.35, 0.7, Slow.a + Low * 0.4) * 0.8) * step(-0.4, N.z);
+	L.Color *= lerp(1, 0.58, Reached * saturate(L.Rough * 1.2) * (1 - L.Metal));
+	L.Rough = lerp(L.Rough, 0.16, Reached * 0.7);
+
+	const float3 Bent = N - GradU * Slope.x - GradV * Slope.y;
+	L.Normal = normalize(Bent) * Back;             // the engine turns it round again on the back of a face
+	L.Mask = 1;
+
+	// ---- Slots that are more than a surface ----
+	if (Kind == 1)
+	{
+		const float3 Right = normalize(WindowU + 1e-6), Above = normalize(WindowV + 1e-6), See = normalize(At - Eye);
+		const float3 Ray = float3(dot(See, Right), dot(See, Above), -dot(See, N));
+		const float Dust = saturate(Wear * 0.8 * (0.3 + Fine.r) + 0.04);
+		L.Color = lerp(0.012, float3(0.16, 0.14, 0.11), Dust * 0.30);
+		L.Rough = lerp(0.03, 0.28, Dust * 0.5);
+		L.Metal = 0;
+		L.Occlusion = 1;
+		L.Emit = OrbitRoom(Uv, Ray, Extra, Seed, Night, SkyLux) * (1 - Dust * 0.3);
+		// Float glass is never quite flat.
+		L.Normal = normalize(N + (AxisU * (Slow.r - 0.5) + AxisV * (Slow.g - 0.5)) * 0.010);
+	}
+	else if (Kind == 2)
+	{
+		L.Emit = S.Light.rgb * max(Extra, S.Light.a) * Night * 5200;
+	}
+	else if (Kind == 3)
+	{
+		// Nanite draws no glass that lets light through, so a third of its dots are drawn and the next frames fill the gaps.
+		L.Color = 0.03;
+		L.Rough = 0.04;
+		L.Mask = step(InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.30 + pow(1 - abs(dot(normalize(At - Eye), N)), 4) * 0.6);
+	}
+	else if (Kind == 4)
+	{
+		L.Emit = L.Color * Extra * (Night * 420);
+	}
+	else if (Kind == 5)
+	{
+		// Extra is 1000 * lens + 100 * group + seconds ahead, see OrbitSquare.cpp. The rhythm is that of Signal in Street.h.
+		const float Lens = floor(Extra / 1000), Group = floor(fmod(Extra, 1000) / 100), Ahead = fmod(Extra, 100);
+		const float Now = fmod(Clock + Ahead - 30 * Group + 120, 60);
+		const float Shows = Now < 24 ? 2 : Now < 27 ? 1 : 0;
+		const float On = abs(Lens - Shows) < 0.5 ? 1 : 0;
+		L.Color *= lerp(0.15, 1, On);
+		L.Emit = Tint * On * lerp(9000, 1400, Night);
+	}
+	L.Color = saturate(L.Color);
+	L.Rough = clamp(L.Rough, 0.03, 1);
+	return L;
+}

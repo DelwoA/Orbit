@@ -1,5 +1,22 @@
 #!/bin/sh
-# Runs one heavy command at a time, whoever asks: compiling Unreal, the editor, Blender. Everyone who works on Orbit goes through
-# it, so this Mac stays usable. Usage: Scripts/gate.sh <command> [arguments]
-LOCK="${TMPDIR:-/tmp}/orbit-heavy.lock"
-exec /usr/bin/lockf -k "$LOCK" nice -n 10 "$@"
+# Runs one heavy command at a time, whoever asks, so this Mac stays usable. Everyone who works on Orbit goes through it.
+# There are two queues: one for Unreal (compiling, the editor, the game) and one for Blender, which gets 4 threads.
+# A command starts only when a quarter of the memory is free, or after ten minutes: with 18 GB, memory runs out before the processor does.
+# Usage: Scripts/gate.sh <command> [arguments]
+if [ "${1:-}" = --run ]; then
+	shift
+	tries=0
+	while [ "$(memory_pressure | awk '/free percentage/ { print int($5) }')" -lt 25 ] && [ "$tries" -lt 60 ]; do
+		tries=$((tries + 1))
+		sleep 10
+	done
+	exec nice -n 10 "$@"
+fi
+case "$1" in
+*[Bb]lender)
+	COMMAND="$1"
+	shift
+	exec /usr/bin/lockf -k "${TMPDIR:-/tmp}/orbit-blender.lock" "$0" --run "$COMMAND" -t 4 "$@" ;;
+*)
+	exec /usr/bin/lockf -k "${TMPDIR:-/tmp}/orbit-heavy.lock" "$0" --run "$@" ;;
+esac
