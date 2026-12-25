@@ -75,7 +75,7 @@ FOrbitSigns::FOrbitSigns()
 		Shops.Add({int32(S[I]), S[I + 1], S[I + 2], S[I + 3], orbit::ShopHours{S[I + 4], S[I + 5], S[I + 6] > 0, S[I + 7] > 0}, S[I + 8], FLinearColor(S[I + 9], S[I + 10], S[I + 11]),
 			KindOf(S[I + 12]), EFront(uint8(S[I + 13])), int32(S[I + 14]), int32(S[I + 15])});
 	}
-	for (size_t I = 0; I + ExtraColumns <= E.size(); I += ExtraColumns) { Extras.Add({int32(E[I]), E[I + 1], E[I + 2], E[I + 3], E[I + 4], E[I + 5] > 0}); }
+	for (size_t I = 0; I + ExtraColumns <= E.size(); I += ExtraColumns) { Extras.Add({int32(E[I]), E[I + 1], E[I + 2], E[I + 3], E[I + 4], EHangs(uint8(E[I + 5]))}); }
 	for (size_t I = 0; I + 4 <= Q.size(); I += 4) { Squares.Add(FIntPoint(Q[I], Q[I + 1]), {Q[I + 2], Q[I + 3]}); }
 	for (size_t I = 0; I + StreetColumns <= R.size(); I += StreetColumns)
 	{
@@ -127,17 +127,33 @@ void FOrbitSigns::AddShops(FOrbitSquareData& To, const orbit::BuildingInfo& Info
 	{
 		if (!Here.IsValidIndex(Front.sign)) { continue; }
 		const FShop& Shop = Here[Front.sign];
+		TArray<FBox2f, TInlineAllocator<16>> Covered;
 		for (int32 N = 0; N < Shop.Extras && Extras.IsValidIndex(Shop.FirstExtra + N); ++N)
 		{
 			const FExtra& E = Extras[Shop.FirstExtra + N];
 			const FBoard* Picture = Board(E.Board);
+			const bool bStands = E.Hangs == EHangs::StandsBefore;
 			// What stands in front of a shop needs room before the road. What hangs inside needs a shop one can look into.
-			if (!Picture || FMath::Abs(E.Along) > Front.width * 0.5f || (E.bStands && Front.room < E.Out + 0.5f) || (E.Out < 0 && Front.inside < 0)) { continue; }
-			const bool bFrame = E.bStands && E.Up <= 0;
-			const float Thick = E.bStands ? 0.04f : FMath::Abs(E.Turn) > 1 ? 0.08f : E.Out > 0.02f ? 0.02f : 0.002f;
-			Put(To, *Picture, Beside(Front.foot, Front.yaw, E.Along, E.Up, E.Out), Front.yaw + E.Turn, bFrame ? 0.22f : 0, FVector2f(Picture->Width, Picture->Height), Thick,
+			if (!Picture || FMath::Abs(E.Along) > Front.width * 0.5f || (bStands && Front.room < E.Out + 0.5f) || (E.Out < 0 && Front.inside < 0)) { continue; }
+			FVector2f Size(Picture->Width, Picture->Height);
+			float Along = E.Along, Out = E.Out;
+			if (E.Hangs == EHangs::OnGlass || E.Hangs == EHangs::Glued)
+			{
+				const std::optional<orbit::Glued> Place = orbit::glue(Front, E.Along, Size.X, E.Hangs == EHangs::OnGlass);
+				if (!Place) { continue; }
+				Size *= Place->scale;
+				Along = Place->along;
+				Out += Place->out;
+				// Nobody glues one thing over another.
+				const FBox2f Spot(FVector2f(Along - Size.X / 2, E.Up), FVector2f(Along + Size.X / 2, E.Up + Size.Y));
+				if (Covered.ContainsByPredicate([&Spot](const FBox2f& Other) { return Other.Intersect(Spot); })) { continue; }
+				Covered.Add(Spot);
+			}
+			const bool bFrame = bStands && E.Up <= 0;
+			const float Thick = bStands ? 0.04f : FMath::Abs(E.Turn) > 1 ? 0.08f : E.Out > 0.02f ? 0.02f : 0.002f;
+			Put(To, *Picture, Beside(Front.foot, Front.yaw, Along, E.Up, Out), Front.yaw + E.Turn, bFrame ? 0.22f : 0, Size, Thick,
 				Thick > 0.03f ? orbit::Range::Middle : orbit::Range::Near, Shop.LightUntil, FMath::Frac((Front.sign + N) * 0.618f));
-			if (E.bStands && !bFrame) { AddPost(To, Beside(Front.foot, Front.yaw, E.Along, 0, E.Out), E.Up + Picture->Height); }
+			if (bStands && !bFrame) { AddPost(To, Beside(Front.foot, Front.yaw, E.Along, 0, E.Out), E.Up + Picture->Height); }
 		}
 	}
 }

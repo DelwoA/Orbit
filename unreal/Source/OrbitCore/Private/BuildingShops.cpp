@@ -11,11 +11,11 @@ const Color Stripes[] = {paint(0.70f, 0.15f, 0.13f), paint(0.13f, 0.42f, 0.28f),
 const Color Inside[] = {paint(0.90f, 0.89f, 0.85f), paint(0.78f, 0.86f, 0.80f), paint(0.78f, 0.84f, 0.89f), paint(0.90f, 0.85f, 0.72f), paint(0.90f, 0.80f, 0.76f)};
 const Color Tiles[] = {paint(0.80f, 0.77f, 0.70f), paint(0.86f, 0.85f, 0.82f), paint(0.60f, 0.58f, 0.55f), paint(0.70f, 0.60f, 0.48f)};
 
-enum class Front : uint8_t { Open, GlassOpen, FoldingOpen, Glass, Shut, Half, Folding };
+enum class Front : uint8_t { Open, GlassOpen, FoldingOpen, Glass, Shut, Folding };
 bool opens(Front f) { return f <= Front::FoldingOpen; }
 Kit partOf(Front f)
 {
-	constexpr Kit Parts[] = {Kit::ShutterOpen, Kit::ShopGlassOpen, Kit::FoldingOpen, Kit::ShopGlass, Kit::ShutterClosed, Kit::ShutterHalf, Kit::FoldingClosed};
+	constexpr Kit Parts[] = {Kit::ShutterOpen, Kit::ShopGlassOpen, Kit::FoldingOpen, Kit::ShopGlass, Kit::ShutterClosed, Kit::FoldingClosed};
 	return Parts[static_cast<size_t>(f)];
 }
 }
@@ -88,8 +88,8 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 	for (int i = 0; i < units; ++i)
 	{
 		const float p = walls.unit();
-		Front k = busy ? (p < 0.40f ? Front::Open : p < 0.62f ? Front::GlassOpen : p < 0.74f ? Front::Glass : p < 0.92f ? Front::Shut : Front::Half)
-			: (p < 0.38f ? Front::Open : p < 0.50f ? Front::FoldingOpen : p < 0.58f ? Front::GlassOpen : p < 0.64f ? Front::Glass : p < 0.86f ? Front::Shut : p < 0.92f ? Front::Half : Front::Folding);
+		Front k = busy ? (p < 0.48f ? Front::Open : p < 0.70f ? Front::GlassOpen : p < 0.82f ? Front::Glass : Front::Shut)
+			: (p < 0.38f ? Front::Open : p < 0.50f ? Front::FoldingOpen : p < 0.58f ? Front::GlassOpen : p < 0.64f ? Front::Glass : p < 0.90f ? Front::Shut : Front::Folding);
 		if (!enter && opens(k)) { k = k == Front::GlassOpen ? Front::Glass : k == Front::FoldingOpen ? Front::Folding : Front::Shut; }
 		kinds.push_back(k);
 	}
@@ -123,6 +123,7 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 		const int bays = std::max(1, static_cast<int>(std::lround((unit - pier) / (market ? 4.2f : 3.3f))));
 		const float each = (unit - pier) / static_cast<float>(bays);
 		const Color shutter = walls.pick(Shutters);
+		BuildingInfo::Shop shop{f.point((a + z) / 2, 0, 0), f.yaw, unit, b.gap, sign, -1, {}};
 		for (int k = 0; k < bays; ++k)
 		{
 			Opening o;
@@ -146,6 +147,7 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 				o.colour = wood ? s.door : kind == Front::Glass || kind == Front::GlassOpen ? paint(0.55f, 0.56f, 0.56f) : shutter;
 			}
 			holes.push_back(o);
+			sheets(shop, o, (a + z) / 2);
 			if (o.open)
 			{
 				// A glass front lets one through its door only, and the narrowest one still lets a person through.
@@ -156,7 +158,6 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 			}
 		}
 		if (any && !open) { box(Kit::Dark, f, {in0, 0, -deep}, {in1, high, -BodyGap}, {0.02f, 0.02f, 0.02f}, Range::Far); solid(f, {a, 0, -deep}, {z, high, -0.1f}); }
-		BuildingInfo::Shop shop{f.point((a + z) / 2, 0, 0), f.yaw, unit, b.gap, sign, -1};
 		if (open)
 		{
 			const Color colour = walls.pick(Inside);
@@ -462,7 +463,9 @@ void Maker::office()
 		{
 			const float wide = std::min(f.wide * 0.8f, 8.0f);
 			board(f, mid - wide / 2, mid + wide / 2, 2.84f, std::min(s.first + 0.1f, 3.9f), 0.05f, signs[0], BuildingInfo::Board::Kind::Front, true);
-			info.shops.push_back({f.point(mid, 0, 0), f.yaw, f.wide, b.gap, signs[0], -1});
+			BuildingInfo::Shop shop{f.point(mid, 0, 0), f.yaw, f.wide, b.gap, signs[0], -1, {}};
+			for (const Opening& o : holes) { sheets(shop, o, mid); }
+			info.shops.push_back(shop);
 		}
 	}
 	upperFloors();

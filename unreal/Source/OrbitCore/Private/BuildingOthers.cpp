@@ -247,7 +247,9 @@ void Maker::fuel()
 		for (const Opening& o : holes) { window(w, o, true, BuildingInfo::Light::Kind::Shop); }
 		box(Kit::RoofDeck, f, {-0.1f, 3.4f, -f.deep - 0.1f}, {f.wide + 0.1f, 3.6f, -deep + 0.4f}, s.trim, Range::Far);
 		solid(f, {0, 0, -f.deep}, {f.wide, 3.6f, -deep});
-		info.shops.push_back({w.point(mid, 0, 0), w.yaw, f.wide, b.gap, signs.empty() ? -1 : signs[0], -1});
+		BuildingInfo::Shop shop{w.point(mid, 0, 0), w.yaw, f.wide, b.gap, signs.empty() ? -1 : signs[0], -1, {}};
+		for (const Opening& o : holes) { sheets(shop, o, mid); }
+		info.shops.push_back(shop);
 		boxes[0] = all;
 	}
 	if (far) { return; }

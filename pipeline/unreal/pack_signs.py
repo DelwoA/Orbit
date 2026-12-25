@@ -7,7 +7,7 @@ The tables (docs/storefronts.md says what the fields mean; the reader is unreal/
   squares  x, z of a square, its first shop and how many there are; shops lie in the order of the signs of that square
   shops    a row for each shop: board, lower edge, wear, hour when its light goes out, opens, closes, closed on Sunday, closed on poya,
            light of the room, red, green, blue of that light, kind (ShopKind in Inside.h), front, first extra, how many
-  extras   a row for each small board: board, along the front, height, out of the wall, turn in radians, stands on the ground
+  extras   a row for each small board: board, along the front, height, out of the wall, turn in radians, how it hangs (EHangs in OrbitSigns.h)
   streets  a row for each board beside a road: board, x, z, yaw, lower edge
 """
 import json
@@ -27,6 +27,8 @@ OUT = HERE.parents[2] / "unreal" / "Content" / "World" / "signs.bin"
 LIGHTS = ("none", "off", "lamps", "inside", "letters", "halo")
 FRONTS = ("open", "glass", "wall", "shutter")
 KINDS = HERE.parents[2] / "unreal" / "Source" / "OrbitCore" / "Private" / "Inside.cpp"
+# How the small boards hang; all others hang on the wall.
+HANGS = {"a_frame": 1, "pole_board": 1, "window_lettering": 2, "poster": 3, "sticker": 3, "hours_card": 3}
 # These have no picture of their own, or need a place that only the game knows: a running text, a pole.
 LEFT_OUT = {"led_text"}
 
@@ -58,7 +60,7 @@ def pack(signs, fronts, chunks, rooms):
                 if e["kind"] in LEFT_OUT:
                     continue
                 pool = signs["pools"][e["pool"]]
-                extras.append((number[pool[e["pick"] % len(pool)]], e["u"], e["y"], e["out"], math.radians(e["turn"]), e["kind"] in ("a_frame", "pole_board")))
+                extras.append((number[pool[e["pick"] % len(pool)]], e["u"], e["y"], e["out"], math.radians(e["turn"]), HANGS.get(e["kind"], 0)))
             light, hours = s["light"], s["hours"] or (0, 0)
             shops.append((number[name], s["board"]["bottom"], s["board"]["wear"], light.get("board_until") or 0, *hours, "sunday" in s["closed"], "poya" in s["closed"],
                           light.get("room") or 0, *linear(light.get("room_colour") or "#ffffff"), rooms.index(s["room"]), FRONTS.index(s["front"]), first, len(extras) - first))

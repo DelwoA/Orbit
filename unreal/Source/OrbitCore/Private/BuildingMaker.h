@@ -112,6 +112,8 @@ struct Maker
 	void skin(const Face& f, float y0, float y1, const std::vector<Opening>& holes, Kit wall, Color colour, float dry, float u0 = 0, float u1 = -1);
 	/** What stands in a hole, or on a solid wall when `set` is false. */
 	void window(const Face& f, const Opening& o, bool set, BuildingInfo::Light::Kind room);
+	/** Notes where something can be glued on this part of a shop front; `foot` is the middle of the shop. */
+	static void sheets(BuildingInfo::Shop& shop, const Opening& o, float foot);
 	void shade(const Face& f, const Opening& o);
 	std::vector<Opening> layout(const Face& f, int level, float y0, bool set, bool door, float doorNear);
 	void wallWithWindows(const Face& f, int level, float y0, float y1, bool set, bool door, float doorNear);

@@ -33,6 +33,24 @@ bool isShop(Kit k) { return k >= Kit::ShutterClosed && k <= Kit::SuperDoor; }
 bool isGlass(Kit k) { return (k >= Kit::WindowTimber1 && k <= Kit::WindowTall) || k == Kit::ShopGlass || k == Kit::ShopGlassOpen || k == Kit::SuperGlass || k == Kit::DoorGlazed; }
 }
 
+void Maker::sheets(BuildingInfo::Shop& shop, const Opening& o, float foot)
+{
+	// As the parts are made in pipeline/unreal/kit.py: panes 14 cm behind the wall with a door between them, or slats and boards from side to side.
+	const auto add = [&](float from, float to, float out, bool glass)
+	{
+		const float mid = (o.u0 + o.u1) / 2 - foot, scale = (o.u1 - o.u0) / madeFor(o.part).x;
+		shop.sheets.push_back({mid + from * scale, mid + to * scale, out, glass});
+	};
+	switch (o.part)
+	{
+	case Kit::ShopGlass: case Kit::ShopGlassOpen: add(-1.45f, -0.53f, -0.137f, true); add(0.53f, 1.45f, -0.137f, true); break;
+	case Kit::SuperGlass: for (const float a : {-1.94f, -0.63f, 0.68f}) { add(a, a + 1.26f, -0.137f, true); } break;
+	case Kit::ShutterClosed: add(-1.42f, 1.42f, -0.132f, false); break;
+	case Kit::FoldingClosed: add(-1.40f, 1.40f, -0.109f, false); break;
+	default: break;                                            // one walks through it, or it is no shop front
+	}
+}
+
 void Maker::skin(const Face& f, float y0, float y1, const std::vector<Opening>& holes, Kit wall, Color colour, float dry, float from, float to)
 {
 	if (to < 0) { to = f.wide; }

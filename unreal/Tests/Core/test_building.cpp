@@ -493,6 +493,43 @@ TEST(building_shops_can_be_shut)
 	CHECK(gates > 100);
 }
 
+TEST(building_letters_stick_on_glass_and_not_on_doors)
+{
+	Report air{"a sheet in front of a way in"}, outside{"a sheet beside its shop"}, none{"a glass front without glass to write on"};
+	int glass = 0, shutters = 0;
+	every(flat, [&](const Built& h)
+	{
+		for (const BuildingInfo::Shop& shop : h.info.shops)
+		{
+			const Vec2 along = turned(shop.yaw);
+			for (const BuildingInfo::Sheet& s : shop.sheets)
+			{
+				++(s.glass ? glass : shutters);
+				if (s.from < -shop.width / 2 || s.to > shop.width / 2 || s.from >= s.to) { outside.add(h, std::to_string(s.from) + " " + std::to_string(s.to)); }
+				for (const BuildingInfo::Door& d : h.info.doors)
+				{
+					const Vec2 to = d.at.flat() - shop.foot.flat();
+					const float at = dot(to, along);
+					if (d.main && std::abs(-to.x * along.y + to.y * along.x) < 0.05f && at > s.from && at < s.to) { air.add(h, std::to_string(at)); }
+				}
+			}
+			const auto open = std::find_if(h.info.gates.begin(), h.info.gates.end(), [&](const BuildingInfo::Gate& g) { return static_cast<Kit>(g.open.id) == Kit::ShopGlassOpen && &h.info.shops.at(static_cast<size_t>(g.shop)) == &shop; });
+			if (open != h.info.gates.end() && !glue(shop, 0, 0.6f, true)) { none.add(h, ""); }
+		}
+	});
+	std::printf("  %d panes, %d shutters\n", glass, shutters);
+	CHECK(glass > 100 && shutters > 100);
+
+	BuildingInfo::Shop shop;
+	CHECK(!glue(shop, 0, 0.3f, false));                        // an open front: nothing sticks on air
+	shop.sheets = {{-3.0f, -0.2f, -0.13f, false}, {0.5f, 1.5f, -0.14f, true}};
+	const std::optional<Glued> letters = glue(shop, -1, 1.2f, true), paper = glue(shop, -1, 0.4f, false), edge = glue(shop, 1.45f, 0.4f, false);
+	CHECK(letters && letters->out == -0.14f && std::abs(letters->scale - 0.94f / 1.2f) < 1e-4f && std::abs(letters->along - 1.0f) < 1e-4f);      // smaller, so that it fits the pane
+	CHECK(paper && paper->along == -1 && paper->scale == 1 && paper->out == -0.13f);
+	CHECK(edge && std::abs(edge->along - 1.27f) < 1e-4f);
+	CHECK(!glue(shop, 1, 1.8f, true));                         // it would be too small to read
+}
+
 TEST(building_boards_hang_free_on_the_street_side)
 {
 	Report inner{"a board is behind the wall"}, sunk{"a board touches the ground"};

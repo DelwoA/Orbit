@@ -12,6 +12,7 @@ class ORBIT_API FOrbitSigns
 public:
 	enum class ELight : uint8 { None, Off, Lamps, Inside, Letters, Halo };
 	enum class EFront : uint8 { Open, Glass, Wall, Shutter };
+	enum class EHangs : uint8 { OnTheWall, StandsBefore, OnGlass, Glued };
 
 	struct FBoard
 	{
@@ -36,7 +37,7 @@ public:
 	{
 		int32 Board;
 		float Along, Up, Out, Turn;
-		bool bStands;
+		EHangs Hangs;
 	};
 	struct FStreetBoard { int32 Board; FVector2f At; float Yaw, Up; };                 // metres in the world
 

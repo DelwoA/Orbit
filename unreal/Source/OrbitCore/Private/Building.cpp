@@ -407,6 +407,22 @@ void Maker::distant()
 }
 }
 
+std::optional<orbit::Glued> orbit::glue(const BuildingInfo::Shop& shop, float along, float width, bool needsGlass)
+{
+	constexpr float Edge = 0.03f, Smallest = 0.6f;
+	std::optional<Glued> best;
+	float nearest = 0;
+	for (const BuildingInfo::Sheet& s : shop.sheets)
+	{
+		const float scale = std::min(1.0f, (s.to - s.from - 2 * Edge) / width);
+		if ((needsGlass && !s.glass) || scale < Smallest) { continue; }
+		const float half = width * scale / 2 + Edge;
+		const float at = std::clamp(along, s.from + half, std::max(s.from + half, s.to - half)), away = std::abs(at - along);
+		if (!best || away < nearest) { best = Glued{at, scale, s.out}, nearest = away; }
+	}
+	return best;
+}
+
 void orbit::build(const Building& b, std::span<const float> rects, std::span<const int32_t> signs, Vec3 corner, const HeightFn& ground, BuildingDetail detail, Placed& out, BuildingInfo& info)
 {
 	building::Maker m(b, ground, out, info);

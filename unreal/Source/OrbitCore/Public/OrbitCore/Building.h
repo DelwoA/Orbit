@@ -8,6 +8,7 @@
 #include "OrbitCore/Parts.h"
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -45,6 +46,8 @@ struct ORBITCORE_API Building
 /** What others need to know about a building. All places are metres from the corner of the chunk, y above the sea. */
 struct BuildingInfo
 {
+	/** A stretch of a shop front where something flat can be glued on: a fixed sheet of glass, or a closed shutter. Metres to the right of `foot`, and out of the wall. */
+	struct Sheet { float from = 0, to = 0, out = 0; bool glass = false; };
 	/** One shop: a stretch of a front with its own board. */
 	struct Shop
 	{
@@ -54,6 +57,7 @@ struct BuildingInfo
 		float room = 0;                                       // free ground before it, up to the edge of the road
 		int32_t sign = -1;                                    // a row of signs.json, or -1
 		int inside = -1;                                      // index in `rooms` when one can walk in
+		std::vector<Sheet> sheets;
 	};
 	/** A flat place for a picture: `at` is the middle of its lower edge, just in front of the frame. */
 	struct Board
@@ -102,6 +106,11 @@ struct BuildingInfo
 	std::vector<Gate> gates;
 	std::vector<Vec3> service;                                // where the electricity wire from the pole arrives
 };
+
+/** Something flat on a shop front, such as letters on a window: where it hangs, and how much smaller it is than wished. */
+struct Glued { float along, scale, out; };
+/** The nearest place to `along` where a picture of this width sticks, or nothing. Letters need glass; paper also sticks on a shutter. */
+ORBITCORE_API std::optional<Glued> glue(const BuildingInfo::Shop& shop, float along, float width, bool needsGlass);
 
 /** Far: walls, roofs and rows of windows only, at most 12 parts, no solids and no info. */
 enum class BuildingDetail : uint8_t { Full, Far };
