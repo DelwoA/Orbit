@@ -1,0 +1,8 @@
+[
+	{"name": "glass_front", "x": -2295.5, "z": -640.6, "yaw": 31, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "glass_side", "x": -2297, "z": -645, "yaw": 75},
+	{"name": "glass_night", "x": -2295.5, "z": -640.6, "yaw": 31, "hour": 19.8},
+	{"name": "street_evening", "x": -2229, "z": -440, "yaw": 224, "hour": 17.9},
+	{"name": "rain_street", "x": -2229, "z": -440, "yaw": 44, "hour": 14, "weather": "rain", "settle": 6},
+	{"name": "far_sea", "x": -4300, "z": -300, "up": 90, "yaw": 180, "pitch": -6, "hour": 9.5, "weather": "clear"}
+]

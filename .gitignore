@@ -18,3 +18,13 @@ build/
 
 # Built by pipeline/pack_assets.py
 game/assets/arrays/
+
+# Unreal: built files, and content that unreal/Scripts makes again
+unreal/Binaries/
+unreal/Intermediate/
+unreal/Saved/
+unreal/DerivedDataCache/
+unreal/Content/
+unreal/Plugins/*/Binaries/
+unreal/Plugins/*/Intermediate/
+data/photos/

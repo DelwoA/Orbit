@@ -69,13 +69,16 @@ def load():
         if cls not in CLASSES or t.get("area") == "yes":
             continue
         width, speed, rank = CLASSES[cls]
-        oneway = t.get("oneway") in ("yes", "1", "true") or t.get("junction") == "roundabout"
+        against = t.get("oneway") in ("-1", "reverse")                 # one way, against the order of its points
+        oneway = against or t.get("oneway") in ("yes", "1", "true") or t.get("junction") == "roundabout"
         if oneway and cls in ("primary", "secondary", "trunk"):
             width = 7.4
-        x, z = to_local([p["lon"] for p in w["geometry"]], [p["lat"] for p in w["geometry"]])
+        order = slice(None, None, -1 if against else 1)
+        line, ids = w["geometry"][order], w["nodes"][order]
+        x, z = to_local([p["lon"] for p in line], [p["lat"] for p in line])
         pts = np.column_stack([x, z])
         keep = np.r_[True, np.hypot(*np.diff(pts, axis=0).T) > 0.05]
-        nodes = [n for n, k in zip(w["nodes"], keep) if k]
+        nodes = [n for n, k in zip(ids, keep) if k]
         if keep.sum() < 2:
             continue
         roads.append(Road(w["id"], cls, pts[keep], nodes, width, speed, rank, surface_of(t, cls, w["id"]), oneway,
@@ -129,31 +132,52 @@ def resample(pts, step, extra=None):
     return p, t, s, np.interp(s, d, extra)
 
 
-def smooth_line(pts, step=3.0):
-    """Round off corners of a surveyed centreline without moving its ends (Chaikin, twice)."""
-    for _ in range(2):
+def smooth_line(pts):
+    """Round off corners of a surveyed centreline without moving its ends (Chaikin, twice). More columns than x and z are carried along.
+
+    The new line passes a corner at most 2.5 m away, or a lane that ends there would no longer reach the road.
+    """
+    for most in (2.5, 0.8):
         if len(pts) < 3:
             break
-        q = pts[:-1] * 0.75 + pts[1:] * 0.25
-        r = pts[:-1] * 0.25 + pts[1:] * 0.75
-        mid = np.empty((2 * len(q), 2))
+        d = np.diff(pts[:, :2], axis=0)
+        length = np.maximum(np.hypot(*d.T), 1e-6)
+        along = d / length[:, None]
+        half_turn = np.sqrt(np.clip((1 - (along[:-1] * along[1:]).sum(1)) / 2, 0, 1))        # the sine of half the angle at each corner
+        cut = np.r_[0, most / np.maximum(half_turn, 1e-3), 0]
+        q = pts[:-1] + (pts[1:] - pts[:-1]) * np.minimum(cut[:-1] / length, 0.25)[:, None]
+        r = pts[1:] - (pts[1:] - pts[:-1]) * np.minimum(cut[1:] / length, 0.25)[:, None]
+        mid = np.empty((2 * len(q), pts.shape[1]))
         mid[0::2], mid[1::2] = q, r
         pts = np.vstack([pts[:1], mid[1:-1], pts[-1:]])
     return pts
 
 
 def traffic_graph(roads, ground):
-    """Split drivable roads at junctions. Returns node positions and directed-capable edges."""
+    """Split drivable roads at junctions. Returns node positions and directed-capable edges.
+
+    The ground shows each road as one smooth line, so that line is what gets split. Where a road bends in the middle of a junction, the smooth
+    line cuts the corner; the junction moves there too, and the roads that end at it are led to that place.
+    """
     use = defaultdict(int)
     for r in roads:
         if r.drivable:
             for k, n in enumerate(r.nodes):
                 use[n] += 1 if 0 < k < len(r.nodes) - 1 else 2
-    ends = defaultdict(int)
+    lines, through = [], defaultdict(list)
     for r in roads:
-        if r.drivable:
-            ends[r.nodes[0]] += 1
-            ends[r.nodes[-1]] += 1
+        if not r.drivable:
+            continue
+        rows = np.column_stack([r.pts, np.arange(len(r.pts)), np.zeros(len(r.pts)) if r.deck is None else r.deck])       # x, z, which node, deck
+        if r.deck is None:
+            rows = smooth_line(rows)
+        cuts = {0: rows[0], len(r.nodes) - 1: rows[-1]}
+        for k in range(1, len(r.nodes) - 1):
+            if use[r.nodes[k]] > 1:
+                cuts[k] = beside_corner(rows, k, r.pts[k]) if r.deck is None else rows[k]
+                through[r.nodes[k]].append(cuts[k][:2])
+        lines.append((r, rows, cuts))
+    middle = {n: np.mean(at, 0) for n, at in through.items()}
     nodes, index, edges = [], {}, []
 
     def node_id(n, p):
@@ -162,24 +186,16 @@ def traffic_graph(roads, ground):
             nodes.append(p)
         return index[n]
 
-    for r in roads:
-        if not r.drivable:
-            continue
+    for r, rows, cuts in lines:
         start = 0
-        for k in range(1, len(r.nodes)):
-            last = k == len(r.nodes) - 1
-            if not last and use[r.nodes[k]] < 2:
-                continue
-            pts = r.pts[start:k + 1]
-            length = np.hypot(*np.diff(pts, axis=0).T).sum()
+        for k in sorted(cuts)[1:]:
+            length = np.hypot(*np.diff(r.pts[start:k + 1], axis=0).T).sum()
             if length > 0.5:
-                if r.deck is None:
-                    p, _, _ = resample(smooth_line(pts), 6.0)
-                    y = ground(p[:, 0], p[:, 1])
-                else:
-                    p, _, _, deck = resample(pts, 6.0, r.deck[start:k + 1])
-                    y = ground(p[:, 0], p[:, 1]) + deck
-                xyz = np.column_stack([p[:, 0], y, p[:, 1]])
+                part = np.vstack([cuts[start], rows[(rows[:, 2] > cuts[start][2]) & (rows[:, 2] < cuts[k][2])], cuts[k]])
+                p, _, s, deck = resample(part[:, :2], 1.0, part[:, 3])
+                p = to_junctions(p, s, middle.get(r.nodes[start]), middle.get(r.nodes[k]))
+                p, _, _, deck = resample(p, 6.0, deck)
+                xyz = np.column_stack([p[:, 0], ground(p[:, 0], p[:, 1]) + deck, p[:, 1]])
                 a, b = node_id(r.nodes[start], xyz[0]), node_id(r.nodes[k], xyz[-1])
                 edges.append(dict(a=a, b=b, pts=xyz, width=r.width, speed=r.speed, rank=r.rank, oneway=r.oneway,
                                   name=r.name, elevated=r.elevated))
@@ -187,19 +203,38 @@ def traffic_graph(roads, ground):
     return np.array(nodes), edges
 
 
-SEEN_LIGHTS = [(-2350.0, -583.0)]          # the junction in the middle of Piliyandala: on the street photos, not yet on the map
+def beside_corner(rows, k, corner):
+    """The row of a smoothed line that lies nearest to its old corner `k`."""
+    near = rows[(rows[:, 2] > k - 0.5) & (rows[:, 2] < k + 0.5)]
+    a, d = near[:-1], np.diff(near, axis=0)
+    u = np.clip(((corner - a[:, :2]) * d[:, :2]).sum(1) / np.maximum((d[:, :2] ** 2).sum(1), 1e-9), 0, 1)
+    on = a + d * u[:, None]
+    return on[np.argmin(np.hypot(*(on[:, :2] - corner).T))]
+
+
+def to_junctions(p, s, first, last, reach=10.0):
+    """Leads the ends of a line to the middles of its junctions (None where the end stays); from `reach` metres on nothing moves."""
+    p, reach = p.copy(), min(reach, s[-1])
+    for at, far in ((first, s), (last, s[-1] - s)):
+        if at is not None:
+            end = p[0] if far is s else p[-1]
+            p += (at - end) * np.clip(1 - far / reach, 0, 1)[:, None]
+    return p
+
+
+KNOWN_LIGHTS = [(-2350.0, -583.0)]         # not on the map, but Delwo knows them: the junction by the clock tower in Piliyandala
 JUNCTION = 17.0                            # metres from the middle of a junction within which its crossing lanes lie
 
 
 def traffic_lights(edges, points):
-    """Lights at junctions. `points` are the mapped lights (x, z).
+    """Lights at junctions. `points` are the mapped lights (x, z); KNOWN_LIGHTS come on top.
 
     Returns for every edge (phase forwards, stop line forwards, phase backwards, stop line backwards), where the phase is 0 without a
     light and 1 + turn + 2 * junction otherwise and the stop line is in metres before the end, and one row for every light:
     (x, y, z, direction of travel, width of the road, turn, seconds the junction is ahead).
     """
     middles = []
-    for p in [np.array(q) for q in SEEN_LIGHTS] + [np.asarray(q, float) for q in points]:
+    for p in [np.array(q) for q in KNOWN_LIGHTS] + [np.asarray(q, float) for q in points]:
         near = [m for m in middles if np.hypot(*(np.mean(m, 0) - p)) < 40]
         near[0].append(p) if near else middles.append([p])
     per_edge, rows, count = np.zeros((len(edges), 4), np.float32), [], 0

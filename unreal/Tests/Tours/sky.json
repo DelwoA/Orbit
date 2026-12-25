@@ -1,0 +1,9 @@
+[
+	{"name": "clear_00", "x": -2229, "z": -440, "yaw": 44, "pitch": 8, "hour": 9.5, "weather": "clear", "run": "orbit.Clouds 0.0", "settle": 5},
+	{"name": "clear_-05", "x": -2229, "z": -440, "run": "orbit.Clouds -0.5", "settle": 3},
+	{"name": "clear_-02", "x": -2229, "z": -440, "run": "orbit.Clouds -0.2"},
+	{"name": "clear_02", "x": -2229, "z": -440, "run": "orbit.Clouds 0.2"},
+	{"name": "none", "x": -2229, "z": -440, "run": "ShowFlag.Cloud 0"},
+	{"name": "evening", "x": -2229, "z": -440, "yaw": 180, "hour": 17.7, "run": "ShowFlag.Cloud 1"},
+	{"name": "night", "x": -2229, "z": -440, "yaw": 44, "pitch": 3, "hour": 21}
+]

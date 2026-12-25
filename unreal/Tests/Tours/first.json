@@ -1,0 +1,6 @@
+[
+	{"name": "tower_day", "x": -2321, "z": -530, "yaw": -150, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "above_town", "x": -2321, "z": -400, "up": 90, "yaw": -100, "pitch": -25},
+	{"name": "kesbewa_lake", "x": -612, "z": 199, "up": 12, "yaw": 90, "pitch": -8, "hour": 17.3},
+	{"name": "above_map", "x": 0, "z": 2800, "up": 900, "yaw": -90, "pitch": -25, "hour": 10}
+]

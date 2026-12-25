@@ -1,0 +1,4 @@
+[
+	{"name": "medium_ride", "x": -2720, "z": 900, "up": 2.4, "hour": 9.5, "weather": "clear", "settle": 6, "speed": 14, "ride_to": [-2291, -649], "run": "orbit.Screen None preset=1"},
+	{"name": "high_ride", "x": -2720, "z": 900, "up": 2.4, "hour": 9.5, "weather": "clear", "settle": 6, "speed": 14, "ride_to": [-2291, -649], "run": "orbit.Screen None preset=2"}
+]

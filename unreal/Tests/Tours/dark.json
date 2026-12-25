@@ -1,0 +1,8 @@
+[
+	{"name": "day_before", "x": -2291.5, "z": -649, "yaw": 121, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "boards", "x": -2291.5, "z": -649, "yaw": 121, "settle": 6, "run": "ListTextures"},
+	{"name": "night_at_once", "x": -2229, "z": -440, "up": 1.7, "yaw": 44, "hour": 19.8, "settle": 4},
+	{"name": "night_after_a_while", "x": -2229, "z": -440, "up": 1.7, "yaw": 44, "settle": 25},
+	{"name": "night_shops", "x": -2295.5, "z": -640.6, "yaw": 31, "settle": 6},
+	{"name": "night_lane", "x": -2633, "z": 39, "yaw": 115, "settle": 6}
+]

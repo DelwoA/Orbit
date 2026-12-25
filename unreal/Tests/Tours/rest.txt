@@ -1,0 +1,100 @@
+# The lines of docs/parity.md that no other drive shows. See player.txt; the numbers in the comments are the lines of that list.
+wait 1
+
+# 4: a fall of 2 m does nothing, one of 9 m hurts, and the player gets up again.
+place -2720 900 0
+look 0 -8
+wait 1
+lift 2
+wait 3
+expect foot
+expect strength 99
+lift 9
+film fall_nine 12 0.4
+wait 1.8
+expect down
+expect health 80
+wait 6
+expect foot
+
+# 3: onto the roof of a car, up a wall, down its other side by the hands, and off.
+place -2720 860 0
+look 0 -8
+car corolla_e80 2.4 0 90
+wait 1
+mark
+film onto_car 10 0.25
+go 0.4
+jump
+go 1.2
+wait 0.6
+expect up 0.9
+clear
+wait 1
+box 3.4 3 6 1.6
+mark
+go 0.4
+jump
+go 2.4
+wait 1.2
+expect up 3.1
+turn 180
+wait 0.5
+film down_again 14 0.4
+push 0 1 0.9 stroll
+jump 0.2
+wait 1
+expect climb
+look 0 -8
+push 0 -1 5
+wait 0.6
+expect foot
+clear
+
+# 8: calls it off half way to the door.
+place -2720 900 0
+look 0 -8
+park corolla_e80 4 0 0
+wait 1
+use
+wait 0.5
+expect board
+go 0.5
+expect foot
+expect drivers 0
+wait 1
+clear
+
+# 2: a wall behind the player. The camera comes nearer rather than go into it.
+place -2272.6 -441 52
+look 52 -5
+go 1.5
+view far
+look 232 -5
+wait 1.5
+shot wall_far
+look 142 -5
+wait 1.5
+shot wall_along
+view eyes
+wait 1
+shot wall_eyes
+view shoulder
+
+# 10: out of a vehicle at speed.
+place -2720 900 0
+look 0 -8
+car corolla_e80 4 0 0
+wait 1
+use
+wait 8
+expect ride
+go 5
+expect speed 25
+film jump_out 14 0.2
+use
+wait 1
+expect down
+wait 6
+expect foot
+quit

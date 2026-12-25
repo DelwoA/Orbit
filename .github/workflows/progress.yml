@@ -1,0 +1,18 @@
+name: Progress files
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  progress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and check the progress files
+        shell: sh
+        run: |
+          sh .github/scripts/progress.test.sh
+          sh .github/scripts/progress.sh --check

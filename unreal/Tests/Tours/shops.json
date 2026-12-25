@@ -1,0 +1,19 @@
+[
+	{"name": "grocery_street", "x": -2331.76, "z": -589.96, "yaw": 55.5, "hour": 10.5, "weather": "clear", "settle": 6},
+	{"name": "grocery_in", "x": -2329.44, "z": -586.58, "yaw": 55.5, "fov": 80, "settle": 4},
+	{"name": "pharmacy_in", "x": -2299.94, "z": -539.89, "yaw": -44.9, "fov": 80},
+	{"name": "textiles_in", "x": -2307.12, "z": -549.01, "yaw": -39.6, "fov": 80},
+	{"name": "hardware_in", "x": -2314.94, "z": -578.41, "yaw": -37.8, "fov": 80},
+	{"name": "bakery_in", "x": -2194.25, "z": -544.71, "yaw": -0.9, "fov": 80},
+	{"name": "eating_in", "x": -2384.03, "z": -586.61, "yaw": 153.2, "fov": 80},
+	{"name": "supermarket_in", "x": -2418.91, "z": -624.96, "yaw": -114.3, "fov": 80},
+	{"name": "supermarket_deep", "x": -2420.48, "z": -628.43, "yaw": -64.3, "fov": 80},
+	{"name": "vegetables_street", "x": -2318.26, "z": -638.15, "yaw": -126.1},
+	{"name": "electronics_in", "x": -2318.12, "z": -607.03, "yaw": 53.5, "fov": 80},
+	{"name": "grocery_evening", "x": -2331.76, "z": -589.96, "yaw": 55.5, "hour": 19.5, "settle": 8},
+	{"name": "textiles_shut", "x": -2310.74, "z": -546.01, "yaw": -39.6, "settle": 4},
+	{"name": "street_shut", "x": -2314.59, "z": -542.82, "yaw": -4.6, "hour": 23, "settle": 8},
+	{"name": "sun_stands", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "settle": 6},
+	{"name": "sun_moves", "x": -2291.5, "z": -649, "yaw": 121, "hour": 9.5, "clock": true, "settle": 6},
+	{"name": "sun_stands_again", "x": -2291.5, "z": -649, "yaw": 121, "hour": 9.5, "clock": false, "settle": 4}
+]

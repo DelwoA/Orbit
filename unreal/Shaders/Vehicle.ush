@@ -1,0 +1,64 @@
+// Paint, metal, rubber and lamps of vehicles. The slots come from data/work/unreal/vehicles/vehicles.json (pipeline/unreal/vehicles.py).
+#pragma once
+
+struct FOrbitCar
+{
+	float3 Colour;                              // paint of this one vehicle
+	float Dirt;                                 // 0 washed, 1 a lorry in the wet season
+	float Front, Brake, Left, Right, Reverse;   // lamps, 0 to 1
+};
+
+struct FOrbitCarLook
+{
+	float3 Color, Normal, Emit;
+	float Rough, Metal, Coat, CoatRough;
+};
+
+/** Skin: colour and whether it takes the paint. Shine: roughness, metalness, coat, uses the surface picture. Glow: colour and which lamp: 0 none,
+ *  1 front, 2 brake, 3 turn, 4 dials. Has: a colour picture, a normal picture. Own: metres in the vehicle's own axes, x right, y back, z up. */
+FOrbitCarLook OrbitCar(FOrbitCar V, float4 Skin, float4 Shine, float4 Glow, float2 Has, float3 Own, float3 At, float3 N, float2 Uv, float3 VertexN, float Wet, float Night,
+	Texture2D Picture, SamplerState PictureSampler, Texture2D Surface, SamplerState SurfaceSampler, Texture2D Noise, SamplerState NoiseSampler)
+{
+	FOrbitCarLook L;
+	const float4 P = Has.x > 0.5 ? Picture.Sample(PictureSampler, Uv) : float4(1, 1, 1, 1);
+	const float3 S = Shine.w > 0.5 ? Surface.Sample(SurfaceSampler, Uv).rgb : float3(1, Shine.x, Shine.y);
+	const float Painted = Skin.a * P.a;
+	L.Color = Has.x > 0.5 ? P.rgb : Skin.rgb;
+	if (Skin.a > 0.5) { L.Color = Has.x > 0.5 ? lerp(P.rgb, P.rgb * 1.25 * V.Colour, P.a) : V.Colour; }
+	L.Rough = S.g;
+	L.Metal = S.b;
+	L.Coat = Shine.z * (Skin.a > 0.5 ? P.a : 1);
+	L.CoatRough = 0.035;
+	L.Normal = N;
+
+	// Old lacquer: fine scratches, and the clear coat of roofs and bonnets gone dull in the sun.
+	const float4 Slow = Noise.Sample(NoiseSampler, Own.xy * 0.43 + Own.z * 0.31), Fine = Noise.Sample(NoiseSampler, (Own.xy + Own.z * float2(0.6, 0.8)) * 3.1);
+	// Without its grain, for what lies on roofs: there the sun is a mirror image, and each speck of the noise made a blot in it.
+	const float4 Soft = Noise.SampleLevel(NoiseSampler, Own.xy * 0.43 + Own.z * 0.31, 5);
+	const float Dull = Painted * V.Dirt * smoothstep(0.5, 0.95, VertexN.z) * smoothstep(0.35, 0.7, Soft.r);
+	L.Color = lerp(L.Color, L.Color * 0.85 + 0.03, Dull);
+	L.CoatRough += Dull * 0.35 + Fine.r * 0.03;
+
+	// Red dust and road dirt from below, thickest behind the wheels, and dust that settles on top.
+	const float Low = saturate(1.15 - Own.z / 0.75);
+	const float Dirty = saturate(V.Dirt * (Low * (0.5 + Slow.g) * (0.6 + Fine.g * 0.8) + smoothstep(0.4, 0.9, VertexN.z) * 0.35 * Soft.b)) * (Glow.a > 0.5 ? 0.35 : 1);
+	const float3 Dust = lerp(float3(0.19, 0.115, 0.072), float3(0.085, 0.05, 0.034), Wet);
+	L.Color = lerp(L.Color, Dust, Dirty * 0.85);
+	L.Rough = lerp(L.Rough, 0.9, Dirty);
+	L.Metal *= 1 - Dirty;
+	L.Coat *= 1 - Dirty * (1 - Wet * 0.6);
+	L.CoatRough = lerp(L.CoatRough, 0.02, Wet * 0.8);
+	L.Rough = lerp(L.Rough, min(L.Rough, 0.25), Wet * 0.7);
+
+	// Lamps. Brightness in nits; brake lamps also burn weakly as tail lamps.
+	float On = 0;
+	const int Use = int(Glow.a + 0.5);
+	if (Use == 1) { On = V.Front * 26000; }
+	else if (Use == 2) { On = max(V.Brake * 5200, V.Front * 900); }
+	else if (Use == 3) { On = (Own.x < 0 ? V.Left : V.Right) * 6000; }
+	else if (Use == 4) { On = V.Front * 14; }
+	L.Emit = Glow.rgb * On * (Has.x > 0.5 ? saturate(dot(P.rgb, 0.5)) : 1) * (Use == 4 ? P.rgb : 1);
+	L.Color = saturate(L.Color);
+	L.Rough = clamp(L.Rough, 0.03, 1);
+	return L;
+}

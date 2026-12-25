@@ -1,7 +1,11 @@
-"""Build every file under game/world from the raw map data."""
+"""Build every file of the world from the raw map data: game/world for the Godot game, or unreal/Content/World with --unreal.
+
+The licence of Unreal Engine does not allow share-alike content in a game made with it. So the Unreal world uses nothing that was
+read from the KartaView street photos (CC BY-SA 4.0): no boards, colours, floors or uses from street/readings.json."""
 import io
 import json
 import math
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +20,9 @@ from scipy.spatial import cKDTree
 
 import boards
 import buildings as bld
+import cache
 import config
+import corrections
 import inside
 import landmarks
 import roads as rd
@@ -25,14 +31,16 @@ import street
 import terrain as tr
 import vegetation as veg
 from binfile import write_arrays
-from cache import stage
-from config import GAME, to_local
+from config import GAME, ROOT, to_local
 from signs import SignBook
 
 FINE = 0.5                                                  # metres per pixel of the ground control map
 FX, FZ = int((tr.NX - 1) * tr.CELL / FINE), int((tr.NZ - 1) * tr.CELL / FINE)
 SDF_SCALE = 127 / 4.0                                       # signed distances are stored for +-4 m
-OUT = GAME / "world"
+UNREAL = "--unreal" in sys.argv
+OUT = ROOT / "unreal" / "Content" / "World" if UNREAL else GAME / "world"
+if UNREAL:
+    cache.FOLDER = config.WORK / "cache_unreal"             # the stages differ, because the houses do
 
 LANDMARKS = [
     ("Piliyandala Clock Tower", 79.92297, 6.80138, "town"), ("Kesbewa Junction", 79.9411, 6.7950, "town"),
@@ -199,6 +207,22 @@ def by_chunk(rows, x=0, z=2):
     return {tuple(key[a]): rows[a:b] for a, b in zip(edge, edge[1:])}
 
 
+def write_graph(roads, ground):
+    """The road network for traffic and for the way on the map. Returns a row for every traffic light, and the names of the roads."""
+    nodes, edges = rd.traffic_graph(roads, ground)
+    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
+    starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
+    names = sorted({e["name"] for e in edges})
+    where = {n: k for k, n in enumerate(names)}
+    write_arrays(OUT / "graph.bin", dict(
+        nodes=nodes.astype(np.float32), pts=np.vstack([e["pts"] for e in edges]).astype(np.float32),
+        edges=np.array([[e["a"], e["b"], starts[k], len(e["pts"]), e["rank"], e["oneway"], where[e["name"]], e["elevated"]]
+                        for k, e in enumerate(edges)], np.int32),
+        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32), lights=lights))
+    log(f"{len(nodes)} junctions, {len(edges)} road links")
+    return light_rows, names
+
+
 def draw_map(roads, buildings, water, paddy, chm, path, size=6144):
     """The in-game map, about 1.7 m per pixel."""
     k = size / (-2 * tr.X0)
@@ -241,9 +265,14 @@ def draw_map(roads, buildings, water, paddy, chm, path, size=6144):
 
 def main():
     only_check = "--check" in sys.argv
-    (OUT / "chunks").mkdir(parents=True, exist_ok=True)
-    base = [config, rd]
+    OUT.mkdir(parents=True, exist_ok=True)
+    base, by_hand = [config, rd, corrections], corrections.read()
     roads = rd.load()
+    corrections.ways(roads, by_hand)
+
+    def stage(name, modules, build, files=()):
+        return cache.stage(name, modules, build, [*files, *corrections.FOLDER.glob("*.json")])
+
     log(f"{len(roads)} roads, {sum(r.line.length for r in roads) / 1000:.0f} km")
     sdf, kind = stage("roads", base + [sys.modules[__name__]], lambda: paint_roads(roads))
     log("roads painted")
@@ -261,6 +290,10 @@ def main():
     def ground(x, z):
         return tr.sample(height, x, z)
 
+    if "--only-graph" in sys.argv:                          # after a change to the network alone
+        write_graph(roads, ground)
+        return
+
     def wet_or_field(x, z):
         i = np.clip(((np.asarray(x) - tr.X0) / tr.CELL).round().astype(int), 0, tr.NX - 1)
         j = np.clip(((np.asarray(z) - tr.Z0) / tr.CELL).round().astype(int), 0, tr.NZ - 1)
@@ -268,6 +301,11 @@ def main():
 
     def settle():
         found, shops, signbook = bld.load(roads, water), bld.load_places(), SignBook()
+        corrections.houses(found, by_hand)
+        if UNREAL:
+            bld.classify(found, shops, signbook.place, signbook.generic)
+            bld.other_fronts(found, roads)
+            return found, shops, signbook, []
         if not (config.WORK / "goods").exists():
             log("data/work/goods is missing: boards that show goods get no picture (see docs/building.md)")
         seen = boards.fix_buildings(roads, found)
@@ -348,17 +386,19 @@ def main():
             x, z = spot
         rows.append((x, float(ground(x, z)), z, *rest))
     standing = rows
-    trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]     # no trunk through a board
+    if standing:                                            # no trunk through a board
+        trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]
     trees_c, walls_c, gates_c, poles_c, wires_c, stops_c, boards_c = map(by_chunk, (trees, walls, gates, poles, wires, stops, standing))
     marks_c = by_chunk(marks, 1, 3)
-    nodes, edges = rd.traffic_graph(roads, ground)
-    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
+    light_rows, names = write_graph(roads, ground)
     lights_c = by_chunk(light_rows)
     log(f"{len(light_rows)} traffic lights")
     log("meshes split")
 
     def look(b):
-        """The colour a building has on the photos plus one, and how its front looks; zero where nobody took a photo."""
+        """The colour somebody gave a building, or that it has on the photos, plus one; and how its front looks on them. Zero where nobody knows."""
+        if "wall" in b.get("known", {}):
+            return int(b["known"]["wall"][1:], 16) + 1, 0
         seen = b.get("seen")
         if not seen:
             return 0, 0
@@ -378,8 +418,12 @@ def main():
 
     cover = ndi.uniform_filter((chm > 1.8).astype(np.float32), 9)[2::4, 2::4]
     dirt = ndi.uniform_filter(occupied.astype(np.float32), 15)[2::4, 2::4]
-    for old in (OUT / "chunks").glob("*.bin"):
-        old.unlink()
+    # Beside the old ones, which change places with them at the end: a game that is running never finds half a map.
+    chunks, new, old = OUT / "chunks", OUT / "chunks_new", OUT / "chunks_old"
+    for folder in (new, old):
+        shutil.rmtree(folder, ignore_errors=True)
+    new.mkdir()
+
     def write_chunk(at):
         cx, cz = at
         i, j = (cx - tr.CX0) * 64, (cz - tr.CZ0) * 64
@@ -392,12 +436,16 @@ def main():
         ys = np.clip((inside - outside) * FINE * SDF_SCALE, -127, 127)[pz - z0:pz - z0 + 512, px - x0:px - x0 + 512]
         ctrl = np.dstack([sdf[pz:pz + 512, px:px + 512].astype(np.int16) + 128, kind[pz:pz + 512, px:px + 512] * 100,
                           ys + 128]).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(ctrl).save(buf, "WEBP", lossless=True, quality=60, method=3)
+        if UNREAL:                                          # Unreal has no WebP; the file is deflated anyway
+            packed = ctrl
+        else:
+            buf = io.BytesIO()
+            Image.fromarray(ctrl).save(buf, "WEBP", lossless=True, quality=60, method=3)
+            packed = np.frombuffer(buf.getvalue(), np.uint8)
         soil = np.dstack([cover[j:j + 64, i:i + 64] * 255, paddy[j:j + 64, i:i + 64] * 255,
                           np.minimum(dirt[j:j + 64, i:i + 64] * 2, 1) * 255]).astype(np.uint8)
         key = (cx, cz)
-        arrays = dict(height=height[j:j + 65, i:i + 65], ctrl=np.frombuffer(buf.getvalue(), np.uint8), soil=soil)
+        arrays = dict(height=height[j:j + 65, i:i + 65], ctrl=packed, soil=soil)
         lv = level[j:j + 65, i:i + 65]
         if (np.isfinite(lv) & (height[j:j + 65, i:i + 65] < lv + 0.5)).any():
             arrays["water"] = np.where(np.isfinite(lv), lv, -999).astype(np.float32)
@@ -412,23 +460,19 @@ def main():
         for name, table in (("line", lines), ("deck", decks), ("body", bodies)):
             if key in table:
                 arrays[name + "_v"], arrays[name + "_i"] = table[key]
-        f = OUT / "chunks" / f"{cx}_{cz}.bin"
+        f = new / f"{cx}_{cz}.bin"
         write_arrays(f, arrays)
         return f.stat().st_size
 
     every = [(cx, cz) for cz in range(tr.CZ0, tr.CZ1) for cx in range(tr.CX0, tr.CX1)]
     with ThreadPoolExecutor(5) as pool:                     # deflate and WebP release the interpreter lock
         total = sum(pool.map(write_chunk, every))
+    if chunks.exists():
+        chunks.rename(old)
+    new.rename(chunks)
+    shutil.rmtree(old, ignore_errors=True)
     log(f"chunks {total / 1e6:.0f} MB")
 
-    starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
-    names = sorted({e["name"] for e in edges})
-    where = {n: k for k, n in enumerate(names)}
-    write_arrays(OUT / "graph.bin", dict(
-        nodes=nodes.astype(np.float32), pts=np.vstack([e["pts"] for e in edges]).astype(np.float32),
-        edges=np.array([[e["a"], e["b"], starts[k], len(e["pts"]), e["rank"], e["oneway"], where[e["name"]], e["elevated"]]
-                        for k, e in enumerate(edges)], np.int32),
-        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32), lights=lights))
     small = height[::4, ::4]
     write_arrays(OUT / "far.bin", dict(height=small.astype(np.float32), canopy=ndi.uniform_filter(chm, 17)[8::16, 8::16],
                                        water=np.where(np.isfinite(level), level, -999)[::4, ::4].astype(np.float32)))
@@ -449,10 +493,10 @@ def main():
     json.dump(dict(chunk=256, x0=tr.CX0, x1=tr.CX1, z0=tr.CZ0, z1=tr.CZ1, landmarks=spots, roads=names,
                    clock_tower=tower, places=shops),
               open(OUT / "world.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    log(f"{len(nodes)} junctions, {len(edges)} road links, {len(shops)} searchable places")
+    log(f"{len(shops)} searchable places")
     draw_map(roads, houses, water, paddy, chm, OUT / "map.jpg")
-    landmarks.clock_face()
-    log(f"{book.save()} signs drawn")
+    landmarks.clock_face(OUT / "clock_face.png" if UNREAL else GAME / "assets" / "clock_face.png")
+    log(f"{book.save(OUT)} signs drawn")
 
 
 if __name__ == "__main__":

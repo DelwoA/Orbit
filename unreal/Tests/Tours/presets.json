@@ -1,0 +1,10 @@
+[
+	{"name": "low_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=0"},
+	{"name": "low_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "medium_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=1"},
+	{"name": "medium_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "high_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=2"},
+	{"name": "high_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "ultra_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=3"},
+	{"name": "ultra_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4}
+]

@@ -1,0 +1,358 @@
+# Lines 11, 15 and 19 of docs/parity.md: each kind of vehicle is driven, and a while is spent at a junction with lights and in a village. See player.txt.
+wait 1
+
+place -2720 900 0
+look 0 -10
+car tuktuk 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 15
+push 0.5 0.6 1.2
+shot tuktuk
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car pulsar 2.5 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 35
+push 0.5 0.6 1.2
+shot pulsar
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car scooter 2.5 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 25
+push 0.5 0.6 1.2
+shot scooter
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car bus 3.4 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 15
+push 0.5 0.6 1.2
+shot bus
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car lorry 3.3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 15
+push 0.5 0.6 1.2
+shot lorry
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car van 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 22
+push 0.5 0.6 1.2
+shot van
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car corolla_e80 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 25
+push 0.5 0.6 1.2
+shot corolla_e80
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car corolla_e70 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 25
+push 0.5 0.6 1.2
+shot corolla_e70
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car micra 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 25
+push 0.5 0.6 1.2
+shot micra
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car tucson 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 28
+push 0.5 0.6 1.2
+shot tucson
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car sportage 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 28
+push 0.5 0.6 1.2
+shot sportage
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car chr 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 28
+push 0.5 0.6 1.2
+shot chr
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+place -2720 900 0
+look 0 -10
+car sedan 3 0 90
+wait 1
+use
+wait 9
+expect ride
+turn 90
+go 7
+expect speed 28
+push 0.5 0.6 1.2
+shot sedan
+expect upright
+push 0 -1 3
+letgo
+jump 3
+mark
+wait 1
+expect within 1.5
+use
+wait 4
+expect foot
+clear
+
+# The lights at the clock tower: three quarters of a minute, longer than red lasts.
+place -2331 -583 121
+look 121 -4
+view far
+film junction 16 4
+wait 66
+
+# A lane in Mavittara.
+place -194.5 -840 154
+look 154 -6
+film village 12 4
+go 40 stroll
+
+# Line 23: T changes the weather, Y moves the clock on.
+shot weather_before
+key T
+wait 6
+shot weather_1
+key T
+wait 25
+shot weather_2
+key T
+key Y
+wait 6
+shot time_1
+key Y
+wait 6
+shot time_2
+
+# Animals, and the three-wheeler that sells bread and plays its tune in the morning: among small lanes, where they are at home.
+hour 8
+place -1149 1052 -24
+view eyes
+seek dog 4 60
+film dog 5 0.6
+wait 4
+seek bread 7 90
+film bread 6 0.5
+wait 4
+seek cow 5 180
+film cow 5 0.6
+wait 4
+quit

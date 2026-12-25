@@ -1,0 +1,39 @@
+// The picture on a board: one part of a page with many of them. pipeline/unreal/sign_pages.py draws the pages, docs/storefronts.md says what is in them.
+#pragma once
+#include "/Orbit/Surface.ush"
+
+/** Rect: left, top, right, bottom of the picture on the page. Code: 4 times the hour when the light goes out plus 0.9 times the wear;
+ *  below zero when lamps shine on the board from above, instead of from within. */
+FOrbitLook OrbitSign(FMaterialPixelParameters Parameters, float3 At, float3 N, float2 Uv, float2 UvDx, float2 UvDy, float4 Rect, float Code, float Seed,
+	float Wet, float Night, float Hour, float Back, Texture2D Page, SamplerState PageSampler, Texture2D Surface, SamplerState SurfaceSampler,
+	Texture2D Bumps, SamplerState BumpsSampler)
+{
+	FOrbitLook L;
+	const FOrbitFrame F = OrbitFrame(Parameters, At);
+	const float2 Size = Rect.zw - Rect.xy, P = Rect.xy + saturate(Uv) * Size;
+	const float4 C = Page.SampleGrad(PageSampler, P, UvDx * Size, UvDy * Size);
+	const float4 S = Surface.SampleGrad(SurfaceSampler, P, UvDx * Size, UvDy * Size);
+	const float2 B = Bumps.SampleGrad(BumpsSampler, P, UvDx * Size, UvDy * Size).rg * 2 - 1;
+	const float Facing = dot(N, F.Y), Flat = step(0.5, abs(Facing));
+	L.Color = C.rgb;
+	L.Mask = C.a;
+	L.Rough = S.r;
+	L.Metal = 0;
+	L.Occlusion = 1;
+	L.Normal = normalize(N + Flat * (F.X * B.x * sign(Facing) - F.Z * B.y)) * Back;
+
+	const float Until = floor(abs(Code)) / 4;
+	const float On = Night * step(0.01, Until) * step(Hour < 12 ? Hour + 24 : Hour, Until);
+	float Glow = S.b * 380;
+	if (Code < 0)
+	{
+		// Three lamps on arms above the board.
+		const float2 X = float2(Uv.x * 3 - 0.5, Uv.y);
+		const float Beside = X.x - round(clamp(X.x, 0, 2));
+		Glow = 95 / (1 + Beside * Beside * 5 + X.y * X.y * 2.2);
+	}
+	L.Emit = L.Color * Glow * On * Flat * lerp(0.75, 1.1, OrbitHash(Seed));
+	L.Color *= lerp(1, 0.8, Wet * L.Rough);
+	L.Rough = clamp(lerp(L.Rough, 0.14, Wet * 0.6), 0.03, 1);
+	return L;
+}

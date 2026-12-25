@@ -148,9 +148,9 @@ class SignBook:
             d.text(((x0 + x1 - (b[2] - b[0])) / 2 - b[0], y - b[1]), t, font=f, fill=fill)
             y += b[3] - b[1] + 6
 
-    def save(self):
+    def save(self, world):
         need_shaping()
-        out = GAME / "world" / "signs"
+        out = world / "signs"
         out.mkdir(parents=True, exist_ok=True)
         for old in out.glob("page_*.jpg"):
             old.unlink()
@@ -175,5 +175,5 @@ class SignBook:
         for page, sheet in enumerate(sheets):
             sheet.save(out / f"page_{pages + page:02d}.jpg", quality=92)
         rooms = [room_of(e["name"] + " " + e["sub"], e["kind"]) for e in self.entries]
-        (GAME / "world" / "signs.json").write_text(json.dumps(dict(page=PAGE, rooms=rooms, rects=rects), separators=(",", ":")))
+        (world / "signs.json").write_text(json.dumps(dict(page=PAGE, rooms=rooms, rects=rects), separators=(",", ":")))
         return len(self.entries)

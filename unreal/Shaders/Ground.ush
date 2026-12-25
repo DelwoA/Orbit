@@ -1,0 +1,285 @@
+// The ground of Orbit: roads, yards, grass, soil, leaf litter and paddy, mixed from 16 scanned surfaces.
+//
+// Everything is in metres on the map: x east, y south. A normal has x east and y south too, so it is the landscape's own tangent space.
+// The scans lie in texture arrays: color holds the height of the surface in its alpha, surface holds normal x and y, roughness and the
+// light that reaches the gaps. Layer numbers and sizes are those of data/work/unreal/ground/ground.json.
+#pragma once
+#include "/Orbit/Plots.ush"
+
+#define ASPHALT 0
+#define ASPHALT_OLD 1
+#define BROKEN 2
+#define CONCRETE 3
+#define LATERITE 4
+#define RED_DIRT 5
+#define GRASS 6
+#define LEAFY 7
+#define MUD_LEAVES 8
+#define MUD 9
+#define DIRTY 10
+#define PAVERS 11
+#define LITTER 12
+#define GRAVEL 13
+#define SANDY 14
+#define WORN_GRASS 15
+
+static const float LayerMetres[16] = {3.0, 4.04, 2.2, 3.0, 2.0, 1.5, 2.0, 2.0, 1.3, 1.3, 3.0, 1.92, 2.3, 2.0, 2.53, 1.0};
+// The mean colour of each scan, for ground so far away that the grain cannot be seen.
+static const float3 LayerMean[16] = {
+	float3(0.1162, 0.1143, 0.1020), float3(0.2434, 0.2275, 0.2154), float3(0.0692, 0.0412, 0.0272), float3(0.0931, 0.0948, 0.0891),
+	float3(0.1329, 0.0503, 0.0284), float3(0.2275, 0.1003, 0.0426), float3(0.0825, 0.0497, 0.0089), float3(0.3238, 0.2387, 0.1086),
+	float3(0.1413, 0.1026, 0.0384), float3(0.0802, 0.0633, 0.0421), float3(0.2569, 0.2355, 0.1957), float3(0.1406, 0.1158, 0.0893),
+	float3(0.0722, 0.0472, 0.0189), float3(0.1929, 0.0991, 0.0511), float3(0.3263, 0.1755, 0.0879), float3(0.2874, 0.2355, 0.1393)};
+
+float OrbitLuma(float3 C) { return dot(C, float3(0.2126, 0.7152, 0.0722)); }
+
+struct FOrbitGround
+{
+	float3 Color;
+	float3 Normal;
+	float Rough, Specular, Occlusion, Height;
+};
+
+/** The sum of the surfaces so far. The one that stands highest at a point covers the others, as gravel lies on soil. */
+struct FOrbitMix
+{
+	float3 Color;
+	float2 Slope;
+	float Rough, Occlusion, Height, Weight;
+};
+
+struct FOrbitScan
+{
+	Texture2DArray Color;
+	SamplerState ColorSampler;
+	Texture2DArray Surface;
+	SamplerState SurfaceSampler;
+	float2 At, Dx, Dy;
+	float Far;                                  // 0 near, 1 where the grain cannot be seen
+	float Swap;                                 // slow noise that decides which of two copies is seen
+};
+
+/** Adds one surface. Two copies, turned and of different size, change places slowly so that the eye finds no repeat.
+ *  Tint.a: how much of the scan's own hue is dropped before the tint. Deep: how strongly its relief shows. */
+void OrbitAdd(inout FOrbitMix M, FOrbitScan S, int Layer, float Weight, float4 Tint, float Deep)
+{
+	if (Weight < 0.015) { return; }
+	const float Size = LayerMetres[Layer];
+	float4 Color;
+	float4 Surface = float4(0.5, 0.5, 0.85, 1);
+	BRANCH
+	if (S.Far > 0.98)
+	{
+		Color = float4(LayerMean[Layer], 0.5);
+	}
+	else
+	{
+		const float2x2 Turn = float2x2(0.8, 0.6, -0.6, 0.8);
+		const float2 A = S.At / Size, B = mul(Turn, S.At) / (Size * 1.31) + 0.37;
+		const float3 Dxa = float3(S.Dx, 0) / Size, Dya = float3(S.Dy, 0) / Size;
+		const float2 Dxb = mul(Turn, S.Dx) / (Size * 1.31), Dyb = mul(Turn, S.Dy) / (Size * 1.31);
+		const float4 Ca = S.Color.SampleGrad(S.ColorSampler, float3(A, Layer), Dxa.xy, Dya.xy);
+		const float4 Cb = S.Color.SampleGrad(S.ColorSampler, float3(B, Layer), Dxb, Dyb);
+		const float K = smoothstep(0.42, 0.58, S.Swap + (Cb.a - Ca.a) * 0.22);
+		Color = lerp(Ca, Cb, K);
+		Color = lerp(Color, float4(LayerMean[Layer], 0.5), S.Far);
+		BRANCH
+		if (S.Far < 0.6)
+		{
+			const float4 Na = S.Surface.SampleGrad(S.SurfaceSampler, float3(A, Layer), Dxa.xy, Dya.xy);
+			float4 Nb = S.Surface.SampleGrad(S.SurfaceSampler, float3(B, Layer), Dxb, Dyb);
+			Nb.xy = mul(Nb.xy - 0.5, Turn) + 0.5;                // back to the axes of the map
+			Surface = lerp(lerp(Na, Nb, K), Surface, S.Far / 0.6);
+		}
+	}
+	Color.rgb = lerp(Color.rgb, OrbitLuma(Color.rgb).xxx, Tint.a) * Tint.rgb;
+	const float Over = pow(saturate(Weight), 1.2) * (0.12 + Color.a) ;
+	const float W = Over * Over * Over + Weight * 0.002;
+	M.Color += Color.rgb * W;
+	M.Slope += (Surface.xy * 2 - 1) * Deep * W;
+	M.Rough += Surface.z * W;
+	M.Occlusion += Surface.w * W;
+	M.Height += Color.a * W;
+	M.Weight += W;
+}
+
+/**
+ * Control: red the distance to the edge of the road (128 at the edge, 31.75 for a metre, more on the road), green the surface of the road
+ * (0 asphalt, 100 concrete, 200 gravel), blue the same distance for paved yards. Soil: red tree cover, green paddy, blue bare soil.
+ * Wide and Wide2 are the whole map at 2.5 m, for squares that are not loaded. Square: its north west corner in metres, z 1 when loaded.
+ */
+FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away, float3 Square, float Wet, float Rain, float Time,
+	Texture2D Control, SamplerState ControlSampler, Texture2D Soil, SamplerState SoilSampler,
+	Texture2D Wide, SamplerState WideSampler, Texture2D Wide2, SamplerState Wide2Sampler,
+	Texture2D Noise, SamplerState NoiseSampler,
+	Texture2DArray ColorTex, SamplerState ColorSampler, Texture2DArray SurfaceTex, SamplerState SurfaceSampler)
+{
+	const float4 Fine = Noise.SampleGrad(NoiseSampler, At / 6.3, Dx / 6.3, Dy / 6.3);
+	const float4 Mid = Noise.SampleGrad(NoiseSampler, At / 41.0, Dx / 41.0, Dy / 41.0);
+	const float4 Broad = Noise.SampleGrad(NoiseSampler, At / 310.0 + 0.31, Dx / 310.0, Dy / 310.0);
+	const float4 Tiny = Noise.SampleGrad(NoiseSampler, At / 1.17 + 0.7, Dx / 1.17, Dy / 1.17);
+
+	float Road, Yard, Kind;
+	float3 Ground;
+	BRANCH
+	if (Square.z > 0.5)
+	{
+		const float2 Uv = (At - Square.xy) / 256.0;
+		const float3 C = Control.SampleGrad(ControlSampler, Uv, Dx / 256.0, Dy / 256.0).rgb * 255.0;
+		Road = (C.r - 128.0) / 31.75;
+		Yard = (C.b - 128.0) / 31.75;
+		Kind = Control.Load(int3(clamp(int2(Uv * 512.0), 0, 511), 0)).g * 255.0;
+		Ground = Soil.SampleLevel(SoilSampler, Uv, 0).rgb;
+	}
+	else
+	{
+		const float2 Uv = (At + float2(5120, 3072)) / float2(10240, 6144);
+		const float3 A = Wide.SampleGrad(WideSampler, Uv, Dx / float2(10240, 6144), Dy / float2(10240, 6144)).rgb;
+		const float3 B = Wide2.SampleGrad(Wide2Sampler, Uv, Dx / float2(10240, 6144), Dy / float2(10240, 6144)).rgb;
+		Road = (A.r - 0.5) * 2.2;
+		Yard = (A.g - 0.5) * 2.2;
+		Kind = B.b > 0.5 * max(A.r, 0.02) ? 200.0 : 0.0;
+		Ground = float3(A.b, B.r, B.g);
+	}
+
+	// Edges are never straight: grass creeps in and the asphalt breaks off.
+	const float Ragged = (Fine.g - 0.5) * 0.36 + (Mid.r - 0.5) * 0.26 + (Tiny.b - 0.5) * 0.16;
+	const float Gravel = step(150.0, Kind);
+	const float Concrete = step(50.0, Kind) * (1 - Gravel);
+	const float OnRoad = smoothstep(-0.06, 0.06, Road + Ragged * (Gravel > 0.5 ? 1.8 : Concrete > 0.5 ? 0.2 : 0.6) - 0.05);
+	const float OnYard = smoothstep(-0.07, 0.07, Yard + Ragged * 0.35) * (1 - OnRoad);
+	const float Bare = (1 - OnRoad) * (1 - OnYard);
+
+	FOrbitScan S;
+	S.Color = ColorTex;
+	S.ColorSampler = ColorSampler;
+	S.Surface = SurfaceTex;
+	S.SurfaceSampler = SurfaceSampler;
+	S.At = At;
+	S.Dx = Dx;
+	S.Dy = Dy;
+	S.Far = smoothstep(60.0, 260.0, Away);
+	S.Swap = Mid.g;
+	FOrbitMix M = (FOrbitMix)0;
+
+	// ---- The road ----
+	const float Hard = OnRoad * (1 - Gravel);
+	// Long stretches of newer and older asphalt.
+	const float Old = smoothstep(0.46, 0.54, Noise.SampleLevel(NoiseSampler, At / 1500.0 + 0.13, 0).g + (Mid.b - 0.5) * 0.04);
+	// Sand and red soil wash onto the edge and stay where nobody drives.
+	const float Edge = smoothstep(0.85, 0.0, Road + (Fine.r - 0.5) * 0.8);
+	const float Sand = Hard * Edge * smoothstep(0.30, 0.80, Mid.g + (Tiny.r - 0.5) * 0.3) * 0.85;
+	// Broken places, most of them near the edge of old roads.
+	const float Hole = Hard * (1 - Concrete) * smoothstep(0.74, 0.80, Noise.SampleLevel(NoiseSampler, At / 23.0 + 0.4, 0).b * 0.8 + Fine.a * 0.2 + Edge * 0.12 + Old * 0.05);
+	const float Tar = Hard * (1 - Concrete) * (1 - Sand) * (1 - Hole);
+	OrbitAdd(M, S, ASPHALT, Tar * (1 - Old), float4(0.62, 0.62, 0.64, 0.5), 1.0);
+	OrbitAdd(M, S, ASPHALT_OLD, Tar * Old, float4(0.56, 0.56, 0.57, 0.6), 1.0);
+	OrbitAdd(M, S, BROKEN, Hole, float4(1.5, 1.4, 1.3, 0.5), 1.6);
+	OrbitAdd(M, S, CONCRETE, Hard * Concrete * (1 - Sand), float4(2.6, 2.5, 2.35, 0.2), 0.8);
+	OrbitAdd(M, S, GRAVEL, OnRoad * Gravel * smoothstep(0.3, 0.6, Mid.a), float4(0.95, 1.0, 1.0, 0.25), 1.3);
+	OrbitAdd(M, S, LATERITE, OnRoad * Gravel * (1 - smoothstep(0.3, 0.6, Mid.a)), float4(1.5, 1.6, 1.5, 0.2), 1.2);
+	OrbitAdd(M, S, SANDY, Sand, float4(0.62, 0.78, 0.95, 0.45), 0.9);
+
+	// ---- Yards: swept concrete, interlock blocks or packed earth, one kind for each plot ----
+	const float Plot = Noise.SampleLevel(NoiseSampler, floor(At / 22.0) * 0.173, 0).r;
+	const float Blocks = step(0.62, Plot), Earth = step(Plot, 0.34);
+	OrbitAdd(M, S, DIRTY, OnYard * (1 - Blocks) * (1 - Earth), float4(0.84, 0.83, 0.82, 0.2), 0.9);
+	OrbitAdd(M, S, PAVERS, OnYard * Blocks, float4(1.15, 1.10, 1.08, 0.25), 1.2);
+	OrbitAdd(M, S, SANDY, OnYard * Earth, float4(0.66, 0.74, 0.86, 0.35), 0.8);
+
+	// ---- Open ground: grass, worn to red soil beside roads, leaf litter under trees, mud and water in the paddies ----
+	const float Verge = smoothstep(-2.0, -0.2, Road + (Mid.r - 0.5) * 2.6) * (1 - Ground.g);
+	float Dirt = saturate(max(Verge * 0.95, Ground.b * 0.9) + (Mid.g - 0.60) * 0.9);
+	// Grass gets thin before it ends, so the change is wide and only its grain is fine.
+	Dirt = smoothstep(0.08, 0.92, Dirt + (Fine.g - 0.5) * 0.32 + (Tiny.g - 0.5) * 0.22);
+	const float Thin = saturate(4 * Dirt * (1 - Dirt));
+	const float Shade = smoothstep(0.35, 0.95, Ground.r + (Mid.b - 0.5) * 0.5) * (1 - Ground.g);
+	const float Paddy = smoothstep(0.35, 0.65, Ground.g);
+	// Each plot has its own season: young rice stands in water, then it closes, turns gold, is cut. Low earth walls run between the plots.
+	float Dyke = 0, Flood = 0, Crop = 0, Wild = 0;
+	float3 Field = 0;
+	BRANCH
+	if (Paddy > 0.01)
+	{
+		const FOrbitPlot Here = OrbitPlotAt(At.x, At.y);
+		const float Dot = max(length(Dx), length(Dy));
+		const float Wall = min(min(abs(Here.InsideX - 24.4), Here.InsideX + 0.4), min(abs(Here.InsideY - 16.4), Here.InsideY + 0.4));
+		Dyke = saturate((0.4 + Dot * 0.5 - Wall) / max(Dot, 0.12)) * min(1, 0.8 / max(Dot, 0.01));
+		Wild = Here.Stage > 2 ? 1 : 0;
+		Flood = Here.Stage == 0 ? smoothstep(0.22, 0.42, Mid.g) : Here.Stage == 1 ? smoothstep(0.50, 0.66, Mid.g) * 0.9 : Here.Stage == 4 ? smoothstep(0.62, 0.72, Mid.g) : 0;
+		Field = Here.Stage == 0 ? float3(0.150, 0.215, 0.045) : Here.Stage == 1 ? float3(0.085, 0.165, 0.025) : Here.Stage == 2 ? float3(0.300, 0.230, 0.070)
+			: Here.Stage == 3 ? float3(0.150, 0.135, 0.060) : float3(0.070, 0.110, 0.030);
+		Field *= lerp(0.88, 1.12, frac(Here.Luck * 13.7)) * lerp(0.85, 1.15, Mid.r);
+		// The rice itself is drawn near the eye. Where it ends, the ground takes its colour.
+		Crop = Paddy * Bare * (1 - Dyke) * smoothstep(90.0, 230.0, Away);
+	}
+	const float3 Green = lerp(float3(0.52, 0.86, 0.24), float3(0.36, 0.62, 0.17), Broad.r) * lerp(0.8, 1.2, Mid.b);
+	const float Open = Bare * (1 - Dirt);
+	const float Lush = smoothstep(0.42, 0.62, Mid.r + (Fine.b - 0.5) * 0.3);
+	OrbitAdd(M, S, RED_DIRT, Bare * Dirt * (1 - Shade * 0.6) * smoothstep(0.35, 0.65, Mid.a), float4(0.78, 0.86, 0.92, 0.25), 1.1);
+	OrbitAdd(M, S, SANDY, Bare * Dirt * (1 - Shade * 0.6) * (1 - smoothstep(0.35, 0.65, Mid.a)), float4(0.58, 0.70, 0.80, 0.30), 1.0);
+	OrbitAdd(M, S, GRASS, Open * (1 - Shade) * (1 - Paddy) * (1 - Lush), float4(Green * 2.3, 0.80), 1.4);
+	OrbitAdd(M, S, LEAFY, Open * (1 - Shade * 0.6) * (1 - Paddy) * Lush, float4(Green * 0.52, 0.70), 1.4);
+	OrbitAdd(M, S, WORN_GRASS, Bare * Thin * 0.85 * (1 - Shade) * (1 - Paddy), float4(0.50, 0.62, 0.36, 0.5), 1.2);
+	OrbitAdd(M, S, MUD_LEAVES, Bare * Shade * (1 - Fine.b * 0.5), float4(0.80, 0.84, 0.72, 0.3), 1.3);
+	OrbitAdd(M, S, LITTER, Bare * Shade * Fine.b * 0.7, float4(1.35, 1.30, 1.10, 0.15), 1.4);
+	const float Weeds = lerp(0.30, 0.75, max(Dyke, Wild));
+	OrbitAdd(M, S, MUD, Open * Paddy * (1 - Weeds), float4(0.9, 0.95, 0.85, 0.2), 1.1);
+	OrbitAdd(M, S, GRASS, Open * Paddy * Weeds, float4(1.35, 2.7, 0.52, 0.85), 1.4);
+
+	FOrbitGround G;
+	const float W = 1 / max(M.Weight, 1e-6);
+	G.Color = M.Color * W;
+	G.Rough = M.Rough * W;
+	G.Occlusion = M.Occlusion * W;
+	G.Height = M.Height * W;
+	float2 Slope = M.Slope * W;
+	G.Color = lerp(G.Color, Field, Crop);
+	G.Rough = lerp(G.Rough, 0.85, Crop);
+
+	// Slow changes over tens and hundreds of metres.
+	G.Color *= lerp(0.82, 1.16, Broad.b) * lerp(0.88, 1.10, Mid.r);
+	// Tyres polish and darken two tracks in each lane; oil drips between them.
+	const float Track = Tar * (exp(-pow((Road - 0.95) / 0.28, 2)) + exp(-pow((Road - 2.35) / 0.30, 2))) * smoothstep(0.2, 0.7, Broad.g + 0.2);
+	G.Color *= 1 - Track * 0.16;
+	G.Rough -= Track * 0.10;
+	G.Color *= 1 - Tar * exp(-pow((Road - 1.65) / 0.25, 2)) * smoothstep(0.55, 0.85, Fine.a) * 0.35;
+	// Newer patches where pipes were laid: darker, smoother, with sharp edges.
+	const float Patched = Tar * smoothstep(0.700, 0.708, Noise.SampleLevel(NoiseSampler, At / 97.0 + 0.6, 0).a + (Fine.r - 0.5) * 0.02);
+	G.Color *= 1 - Patched * 0.40;
+	// Pores fill with dust, high grains are washed clean.
+	G.Color *= lerp(1, lerp(0.82, 1.1, G.Height), 1 - S.Far);
+
+	// ---- Rain: everything darkens, then water stands in the dips of hard ground ----
+	const float Firm = saturate(OnRoad * (1 - Gravel * 0.5) + OnYard * 0.8);
+	const float Dip = smoothstep(0.46, 0.66, Mid.b * 0.62 + Broad.a * 0.18 + Fine.g * 0.22 + Hole * 0.4 + Edge * OnRoad * 0.12);
+	float Pool = smoothstep(0.45, 0.95, Wet) * Dip * lerp(0.55, 1.0, Firm);
+	Pool = smoothstep(0.25, 0.75, Pool * 1.35 - G.Height * 0.35 * (1 - S.Far));
+	Pool = max(Pool, Paddy * Open * Flood * (1 - Dyke) * (1 - Crop * 0.85));
+	const float Damp = Wet * lerp(0.75, 1.0, Firm);
+	G.Color *= lerp(1, 0.50, Damp * saturate(G.Rough * 1.1));
+	G.Color = lerp(G.Color, G.Color * 0.45, Pool);
+	G.Rough = lerp(G.Rough, 0.30, Damp * 0.75);
+	G.Rough = lerp(G.Rough, 0.02, Pool);
+	G.Specular = lerp(0.35, 0.5, max(Damp, Pool));
+	Slope *= (1 - Pool) * (1 - S.Far) * 0.5;
+
+	// Drops make rings on the puddles.
+	BRANCH
+	if (Rain > 0.05 && Pool > 0.05 && Away < 25)
+	{
+		for (int N = 0; N < 2; ++N)
+		{
+			const float2 P = At * (2.3 + N * 0.9) + N * 7.3;
+			const float2 Cell = floor(P);
+			const float R1 = frac(sin(dot(Cell, float2(127.1, 311.7))) * 43758.5453), R2 = frac(R1 * 91.7), R3 = frac(R1 * 37.3);
+			const float2 To = frac(P) - 0.25 - 0.5 * float2(R2, R3);
+			const float Age = frac(Time * 1.4 + R1), Ring = length(To) - Age * 0.45;
+			Slope += normalize(To + 1e-4) * sin(Ring * 60) * exp(-Ring * Ring * 500) * (1 - Age) * 0.35 * Rain * Pool;
+		}
+	}
+	G.Normal = normalize(float3(Slope, 1));
+	G.Occlusion = lerp(1, G.Occlusion, 0.8) * lerp(1, 0.75, Shade * Bare);
+	G.Rough = clamp(G.Rough, 0.02, 1);
+	return G;
+}

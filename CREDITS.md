@@ -4,6 +4,16 @@ The code in this repository is MIT licensed. The data and artwork below keep the
 [Godot Engine](https://godotengine.org), which is MIT licensed. Its licence texts and those of the people and the fonts
 are in [LICENCES.txt](LICENCES.txt). The other licences are linked below.
 
+## The Unreal version
+
+The game in `unreal/` is built with Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America
+and elsewhere. Unreal® Engine, Copyright 1998–2026, Epic Games, Inc. All rights reserved. It uses the sources below, with these differences:
+
+- Nothing in it comes from the street photos of KartaView, because their licence does not allow it in an Unreal game.
+- Its trees and shrubs are our own models, with surfaces from [Poly Haven](https://polyhaven.com), CC0. The coconut palm, banana and banyan below are only in the Godot version.
+- Its sounds have other sources: [the list with each recording](docs/sound.md#whose-recordings-these-are).
+- Its boards are drawn with more fonts of [Google Fonts](https://fonts.google.com), listed in `pipeline/unreal/sign_fonts.py`, all under the SIL Open Font License.
+
 ## Map data
 
 - Roads and points of interest: © OpenStreetMap contributors, [Open Database License](https://www.openstreetmap.org/copyright).
@@ -38,6 +48,7 @@ and a canvas hood added.
 | sportage | [Kia Sportage (SL 2011-2014)](https://sketchfab.com/3d-models/f15205a444fb42f7a2ebf6765a36026a) | farhad.Guli | CC BY 4.0 |
 | chr | [Toyota CHR](https://sketchfab.com/3d-models/312877a5f15e48839c8e7d1476f64850) | Mi-tO | CC BY 4.0 |
 | sedan | [Mazda 3 Sedan  (.fbx)](https://sketchfab.com/3d-models/87208c2766804afea1466d9253d8a2f3) | Bandit.545 | CC BY 4.0 |
+| scooter (Unreal version) | [Vespa px125](https://sketchfab.com/3d-models/vespa-px125-d8d0022e70d048b4a87f7248655f73bf) | alban | CC BY 4.0 |
 | coconut_small | [Coconut Palm](https://sketchfab.com/3d-models/26e787f2ff2e4c0fb004c3b0210805a3) | evolveduk | CC BY 4.0 |
 | banana | [Banana Plant](https://sketchfab.com/3d-models/85695b82c7ba4b3497a663616cc3bf25) | evolveduk | CC BY 4.0 |
 | banyan | [Chinese Banyan (Ficus Microcarpa)](https://sketchfab.com/3d-models/2a0dbcdf8f5d48f5ad79987c7a8170ce) | Valery.Li | CC BY 4.0 |
