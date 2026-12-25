@@ -34,6 +34,7 @@ public:
 	float RainNow() const { return Rain; }
 	float Night() const { return Darkness; }     // 0 day, 1 night
 	float SunUp() const { return SunHeight; }    // sine of the sun's height
+	float FlashNow() const { return Flash; }     // 1 when lightning strikes, 0 in between
 
 private:
 	void Apply();
@@ -49,4 +50,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMaterialParameterCollection> Shared;
 
 	float Cover = 0.4f, Storm = 0, Rain = 0, Wetness = 0, Darkness = 0, SunHeight = 0, Flash = 0;
+	float SinceStrike = 100;                     // seconds
+	uint32 Strike = 0;                           // differs for each one
 };

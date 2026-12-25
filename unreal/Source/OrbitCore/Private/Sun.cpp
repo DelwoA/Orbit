@@ -41,4 +41,19 @@ Vec3 moonDirection(int day, float hour, float age)
 	const float turn = age / 29.53f;                           // how far it lags behind the sun, in whole turns
 	return direction((hour + ahead(d) - 12) * 15 * Rad - turn * 2 * Pi, declinationOf(d + turn * 365.0f));
 }
+
+float lightning(float seconds, uint32_t seed)
+{
+	if (seconds < 0 || seconds > 0.9f) { return 0; }
+	Rng rng(seed);
+	float at = 0, strength = 1, sum = 0;
+	for (int stroke = 2 + rng.below(2); stroke > 0; --stroke)
+	{
+		const float since = seconds - at;
+		if (since >= 0) { sum += strength * (0.85f * std::exp(-since / 0.035f) + 0.15f * std::exp(-since / 0.15f)); }
+		at += rng.range(0.10f, 0.22f);
+		strength = rng.range(0.45f, 0.9f);
+	}
+	return std::min(sum, 1.0f);
+}
 }

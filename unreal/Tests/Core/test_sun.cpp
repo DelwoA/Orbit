@@ -27,3 +27,23 @@ TEST(a_full_moon_is_up_at_midnight_and_a_new_moon_is_not)
 	CHECK(moonDirection(359, 0, 14.8f).y > 0.7f);
 	CHECK(moonDirection(359, 0, 0).y < -0.5f);
 }
+
+// A flash that only fades looks like a lamp that is switched off, and one that never ends would leave the night lit.
+TEST(lightning_flickers_and_is_over_within_a_second)
+{
+	for (uint32_t seed = 0; seed < 200; ++seed)
+	{
+		CHECK(lightning(0, seed) > 0.99f);
+		int strokes = 1;
+		bool dark = false;
+		for (float t = 0; t < 1.5f; t += 0.005f)
+		{
+			const float now = lightning(t, seed);
+			CHECK(now >= 0 && now <= 1);
+			if (now < 0.25f) { dark = true; }
+			if (dark && now > 0.4f) { ++strokes; dark = false; }
+		}
+		CHECK(strokes >= 2 && strokes <= 3);
+		CHECK(lightning(0.95f, seed) == 0);
+	}
+}

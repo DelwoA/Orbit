@@ -15,6 +15,7 @@
 #include "OrbitMap.h"
 
 static TAutoConsoleVariable<float> CVarClouds(TEXT("orbit.Clouds"), -10, TEXT("How much of the sky is clouds, for trying; -10 leaves it to the weather"));
+static TAutoConsoleVariable<float> CVarFlash(TEXT("orbit.Flash"), -1, TEXT("Keeps lightning this bright, for trying; -1 leaves it to the weather"));
 
 /** For the cloud material: at -0.5 there are none, at 0 half of the sky is covered, from 0.4 on all of it. */
 static float CoverOf(EOrbitWeather Weather) { return Weather == EOrbitWeather::Clear ? -0.18f : Weather == EOrbitWeather::Cloudy ? 0.15f : 0.6f; }
@@ -159,8 +160,13 @@ void AOrbitSky::Tick(float DeltaSeconds)
 	Storm = FMath::FInterpConstantTo(Storm, bRains ? 1.0f : 0.0f, DeltaSeconds, 0.05f);
 	Rain = bRains ? FMath::Clamp((Storm - 0.5f) * 2, 0.0f, 1.0f) : FMath::FInterpConstantTo(Rain, 0.0f, DeltaSeconds, 0.2f);
 	Wetness = FMath::FInterpConstantTo(Wetness, Rain > 0.3f ? 1.0f : 0.0f, DeltaSeconds, Rain > 0.3f ? 0.05f : 0.008f);
-	Flash = FMath::FInterpConstantTo(Flash, 0.0f, DeltaSeconds, 4.0f);
-	if (Rain > 0.8f && FMath::FRand() < DeltaSeconds * 0.03f) { Flash = 1; }
+	SinceStrike += DeltaSeconds;
+	if (Rain > 0.8f && SinceStrike > 4 && FMath::FRand() < DeltaSeconds * 0.03f)
+	{
+		SinceStrike = 0;
+		Strike = uint32(FMath::Rand());
+	}
+	Flash = CVarFlash.GetValueOnGameThread() >= 0 ? CVarFlash.GetValueOnGameThread() : orbit::lightning(SinceStrike, Strike);
 	Apply();
 }
 
@@ -183,10 +189,12 @@ void AOrbitSky::Apply()
 	Sun->SetLightingChannels(bUp, false, false);
 	Sun->SetIndirectLightingIntensity(bUp ? 1.0f : 0.0f);        // bounced light does not look at the channel
 	Sun->SetVolumetricScatteringIntensity(bUp ? 1.0f : 0.0f);
-	Moon->SetWorldRotation((-OrbitMap::DirToUnreal(ToMoon)).Rotation());
-	// Four times a real full moon, or a screen shows nothing at all.
-	Moon->SetIntensity((1.0f * FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) + Flash * 400) * Darkness);
-	Moon->SetVisibility(Darkness > 0.01f && (ToMoon.y > 0 || Flash > 0));
+	// Four times a real full moon, or a screen shows nothing at all. Lightning borrows its light: it comes from another side each time, and it has to
+	// be far brighter by day to be seen.
+	const bool bFlash = Flash > 0.02f;
+	Moon->SetWorldRotation(bFlash ? FRotator(-35.0f - Strike % 25, Strike % 360, 0) : (-OrbitMap::DirToUnreal(ToMoon)).Rotation());
+	Moon->SetIntensity(bFlash ? Flash * FMath::Lerp(20000.0f, 400.0f, Darkness) : FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) * Darkness);
+	Moon->SetVisibility(bFlash || (Darkness > 0.01f && ToMoon.y > 0));
 
 	// Under rain clouds the sky is grey, not white, and the street a little darker than an eye would make it.
 	Eye->Settings.LocalExposureHighlightContrastScale = FMath::Lerp(0.80f, 0.55f, Storm);
