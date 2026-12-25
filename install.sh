@@ -161,7 +161,7 @@ names_this_chip() {
 
 # Asked of everything that comes from a release before it is counted with, because bash runs commands that it finds inside a number.
 is_number() {
-	[[ $1 =~ ^[0-9]+$ ]]
+	[[ $1 =~ ^(0|[1-9][0-9]*)$ ]]                                           # "08" would be a mistake in octal
 }
 
 # Finds the file $1 in the release with the number $release. Sets $file, $url, $size and $sum.
@@ -225,21 +225,26 @@ update() {
 	if info "$new" OrbitNotOn >/dev/null; then only=" restart"; fi           # it tells when it is up, so somebody has to be there to see it
 	trap '' INT HUP TERM                                                    # shutting down ends the game first, and then there is time for the swap
 	wait_for_quit
-	if [[ -n $only && ! -e $stage/reopen ]]; then
-		rm -rf "$stage/new"
-		say "found $version $(here) $size"
-		return
-	fi
+	asked_for_restart
 	step ready same_maker "$new" || stop "the new version was changed while it waited. Try again."    # that can be days
 	work_in "$(dirname "$app")"
 	step ready mv "$new" "$work/new.app" || stop "the new version could not be moved to $(dirname "$app"). Is the disk full?"
 	wait_for_quit                                                           # to another disk the move takes a while, and the game may have been started again
+	asked_for_restart
 	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
 	replace "$work/new.app" "$app"
 	tidy
 	if [[ -n $only ]]; then watch_start; fi
 	say "newest $version"
 	reopen
+}
+
+# A version that tells when it is up is only put in place with somebody there to see it. Otherwise it is offered again the next time.
+asked_for_restart() {
+	[[ -n $only && ! -e $stage/reopen ]] || return 0
+	rm -rf "$stage/new"
+	say "found $version $(here) $size"
+	exit
 }
 
 # The versions made with Unreal write their version into the file "started" when they are up. When this one ends before that, the old version comes
@@ -251,9 +256,10 @@ watch_start() {
 	until running || [[ $seconds -ge 60 ]]; do sleep 1; seconds=$((seconds + 1)); done
 	while running && ! is_up; do sleep 1; done
 	if is_up; then rm -f "$stage/reopen"; return; fi
-	echo "$version" >> "$stage/refused"                                     # not offered again until the player asks for it
+	echo "$version" >> "$stage/refused" || true                             # not offered again until the player asks for it. A full disk must not end this here
 	if ! { mv "$app" "$work/new.app" && mv "$work/old.app" "$app"; }; then
 		trap - EXIT                                                         # the only copy that works is in $work, which would be deleted at the end
+		open -R "$work/old.app" || true                                     # shows it in the Finder: there is no game now that could say where it is
 		stop "Orbit $version did not start on this Mac. The old version is in $work/old.app."
 	fi
 	stop "Orbit $version did not start on this Mac, so the old version is back."
@@ -343,11 +349,13 @@ step() {
 
 # Puts the game file together: pieces.txt says which bytes come from the installed one and which from new.bin.
 join() {
-	local old=$app/Contents/Resources/Orbit.pck new=$1/new.bin from start length
+	local old=$app/Contents/Resources/Orbit.pck new=$1/new.bin to=$1/Orbit.app/Contents/Resources from start length
+	[[ $(cd "$to" && pwd -P) == "$(cd "$stage" && pwd -P)"/new/* ]] || return 1    # nobody has checked the signature yet, and a link could lead anywhere
+	rm -f "$to/Orbit.pck"
 	while read -r from start length; do
 		[[ $from == old || $from == new ]] || return 1
 		{ dd bs=1 skip="$start" count=0 2>/dev/null && head -c "$length"; } < "${!from}" || return 1    # dd only jumps to the start. tail is slow
-	done < "$1/pieces.txt" > "$1/Orbit.app/Contents/Resources/Orbit.pck"
+	done < "$1/pieces.txt" > "$to/Orbit.pck"
 }
 
 # True when the app $1 is whole and meets the rule macOS keeps for the installed one: the same name, signed by the same developer.
@@ -372,7 +380,7 @@ reopen() {
 }
 
 tidy() {
-	rm -rf "$stage/new" "$stage/unfit" "$stage/table.json" "$stage"/Orbit-*.zip
+	rm -rf "$stage/new" "$stage/unfit" "$stage/table.json" "$stage"/Orbit-*.zip || true    # what cannot be deleted is no reason to end an update half way
 }
 
 main "$@"

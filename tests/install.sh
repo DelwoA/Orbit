@@ -43,7 +43,7 @@ table() {
 release() {
 	local file list=
 	for file in $(ls -r "$box/web"); do
-		list+=", {\"name\": \"$file\", \"size\": $(stat -f %z "$box/web/$file"), \"browser_download_url\": \"https://example.test/$file\", \"digest\": \"${2-sha256:$(shasum -a 256 "$box/web/$file" | cut -d' ' -f1)}\"}"
+		list+=", {\"name\": \"$file\", \"size\": ${size_says:-$(stat -f %z "$box/web/$file")}, \"browser_download_url\": \"https://example.test/$file\", \"digest\": \"${2-sha256:$(shasum -a 256 "$box/web/$file" | cut -d' ' -f1)}\"}"
 	done
 	echo "[{\"tag_name\": \"v$1\", \"assets\": [${list#, }]}]" > "$box/release.json"
 }
@@ -95,7 +95,7 @@ C
 printf '#!/bin/bash\n/bin/sleep 0.05\n' > "$box/bin/sleep"
 cat > "$box/bin/open" <<'O'
 #!/bin/bash
-echo "$1" >> "$box/opened"
+echo "$*" >> "$box/opened"
 does=$(cat "$box/start_does" 2>/dev/null)
 rm -f "$box/start_does"
 [[ $does != refuse ]] || exit 1
@@ -266,6 +266,13 @@ pack 2.0
 table 2.0 "" 14.0 "\"size[\$(touch $box/ran)]\""
 update
 check "a table cannot run a command" "$(ls "$box/ran" 2>/dev/null) $(installed)" " 2.0"
+for size_says in "\"size[\$(touch $box/ran)]\"" "\"08\""; do
+	fresh
+	pack 2.0
+	update 2>/dev/null
+	check "nor the size of a file: $size_says" "$(ls "$box/ran" 2>/dev/null) $(installed) $(status)" " 1.0 failed the newest release has no download."
+done
+unset size_says
 fresh
 unreal=1 pack 2.0
 echo "Apple M1" > "$box/chip"
@@ -303,6 +310,16 @@ for how in crash refuse; do
 	look
 	check "$how: it is not offered again" "$(status)" "newest 1.0"
 done
+for what in refused unfit; do
+	fresh
+	mkdir -p "$stage"
+	if [[ $what == refused ]]; then mkdir "$stage/refused"; else touch "$stage/unfit"; chflags uchg "$stage/unfit"; fi    # as on a full disk
+	comes_out 2.0
+	restarts crash
+	check "$what cannot be changed: the old one is back all the same" "$(installed) $(status)" "1.0 failed Orbit 2.0 did not start on this Mac, so the old version is back."
+	chflags -R nouchg "$stage"
+done
+restarted crash
 pack 2.1
 look
 check "but the next one is" "$(status | cut -d' ' -f1,2)" "found 2.1"
@@ -315,7 +332,20 @@ touch "$box/stuck_back"
 restarted crash
 check "the old one cannot be put back: it is kept" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 1.0
 check "and the message says where" "$(status)" "failed Orbit 2.0 did not start on this Mac. The old version is in $(ls -d "$box/My Apps/".orbit.*)/old.app."
+check "and the Finder shows it" "$(grep -e "^-R" "$box/opened")" "-R $(ls -d "$box/My Apps/".orbit.*)/old.app"
 rm "$box/stuck_back"
+fresh
+comes_out 2.0
+touch "$box/running"
+update 2>/dev/null &
+until_says ready
+touch "$box/started_again" "$stage/reopen"
+rm "$box/running"
+until [[ -e $box/running ]]; do /bin/sleep 0.05; done
+rm "$box/started_again" "$stage/reopen"                             # the game does the second when it starts
+rm "$box/running"
+wait $!
+check "started again during the move and then quit without Restart: nothing changes" "$(installed) $(status | cut -d' ' -f1,2)" "1.0 found 2.0"
 fresh
 comes_out 2.0
 touch "$box/running"
@@ -370,6 +400,22 @@ look
 check "still offered at the next start" "$(status | cut -d' ' -f4)" "$(stat -f %z "$box/web/Orbit-2.0-macOS-arm64.zip")"
 update
 check "and works" "$(installed)" 2.0
+
+echo "a small file with a link that leads out of its folder"
+for what in Orbit.pck ""; do
+	fresh
+	pack 2.0
+	pack_small 2.0
+	mkdir -p "$box/outside"
+	echo mine > "$box/outside/Orbit.pck"
+	linked=$box/small/Orbit/Orbit.app/Contents/Resources${what:+/$what}
+	rm -rf "$linked"
+	ln -s "$box/outside${what:+/$what}" "$linked"
+	(cd "$box/small" && rm "$box/web/Orbit-2.0-from-1.0.zip" && zip -qry "$box/web/Orbit-2.0-from-1.0.zip" Orbit)
+	release 2.0
+	update 2>/dev/null
+	check "${what:-the folder}: the file it leads to stays as it was" "$(cat "$box/outside/Orbit.pck")" mine
+done
 
 echo "a download that breaks off"
 fresh
