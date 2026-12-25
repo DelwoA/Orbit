@@ -82,7 +82,6 @@ void FOrbitBoarding::Enter(AOrbitPlayer& Player, AOrbitVehicle& V)
 	DriverLook = V.GetUniqueID();
 	if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(V.GetWorld()))
 	{
-		Traffic->Hold(&V);
 		if (const orbit::TrafficCar* Known = Traffic->CarOf(&V)) { DriverLook = Known->look; bHadDriver &= Known->people > 0; }          // nobody sits in a parked one
 	}
 	Next(EStep::Walk);
@@ -161,6 +160,7 @@ void FOrbitBoarding::Cancel(AOrbitPlayer& Player)
 
 void FOrbitBoarding::Walk(float Dt, AOrbitPlayer& Player)
 {
+	if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(Car->GetWorld())) { Traffic->Hold(Car.Get()); }          // one hold is shorter than the way can be
 	const FTransform Place = Car->GetActorTransform();
 	const FVector Here = Place.InverseTransformPositionNoScale(Player.GetActorLocation());
 	const orbit::Vec3 Size = Car->Shape().size;
@@ -199,6 +199,7 @@ void FOrbitBoarding::Free(AOrbitVehicle& Vehicle, const FVector& Speed)
 
 void FOrbitBoarding::Arrive(AOrbitPlayer& Player)
 {
+	bHadDriver &= Car->GetMode() == EOrbitVehicleMode::Guided;                                    // hit by somebody meanwhile: then they get out by themselves
 	if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(Car->GetWorld())) { Traffic->Release(Car.Get()); }
 	if (Car->GetMode() == EOrbitVehicleMode::Guided) { Free(*Car, Car->Nose() * Car->State.speed * 100); }
 	Car->Controls = {};

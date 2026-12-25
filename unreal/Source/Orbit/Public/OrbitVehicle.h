@@ -72,6 +72,9 @@ public:
 	/** Hides it until Renew. */
 	void Rest();
 
+	/** Somewhere else in the town: it stands there with the engine on, dry, and with the dents it had. */
+	void Travel(const FVector& Ground, float NoseYaw);
+
 	void SetMode(EOrbitVehicleMode NewMode, const FVector& Speed = FVector::ZeroVector);
 	EOrbitVehicleMode GetMode() const { return Mode; }
 

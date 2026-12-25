@@ -12,6 +12,7 @@
 #include "InputActionValue.h"
 #include "OrbitBoarding.h"
 #include "OrbitBody.h"
+#include "OrbitBodyFall.h"
 #include "OrbitClimb.h"
 #include "OrbitInput.h"
 #include "OrbitLog.h"
@@ -63,6 +64,17 @@ void AOrbitPlayer::BeginPlay()
 	Look.Upper = Look.Lower = Look.Second = Look.Face = FVector4f(0, 0, 0, 0);              // the fourth number is how much of another colour there is
 	Look.Dress(*GetMesh());
 	OnCharacterMovementUpdated.AddDynamic(this, &AOrbitPlayer::OnMoved);
+}
+
+void AOrbitPlayer::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Another game begins while the player is at the door or in the seat: the vehicle goes back to the traffic, without a driver who is stuck in it.
+	if (Reason == EEndPlayReason::Destroyed)
+	{
+		Boarding->Cancel(*this);
+		if (Riding) { Riding->bDriven = false; }
+	}
+	Super::EndPlay(Reason);
 }
 
 const FOrbitClip* AOrbitPlayer::Clip(FName Name) const { return Clips ? Clips->Find(Name) : nullptr; }
@@ -403,6 +415,7 @@ void AOrbitPlayer::Landed(const FHitResult& Hit)
 	Air = 0;
 	if (Doing != EOrbitDoing::Foot) { return; }
 	if (!bWater) { if (const float Harm = orbit::fallHarm(Down); Harm > 0) { HurtBy(Harm); } }
+	if (Fight.out()) { KnockDown(FVector(V.X, V.Y, -60), 0); return; }                          // nobody gets up from this one, however short it was
 	if (Body) { Body->Ask.Stand(0.12f); }
 	switch (How)
 	{
@@ -594,38 +607,16 @@ void AOrbitPlayer::Swims(float Dt)
 
 // ---- Vehicles --------------------------------------------------------------------------------------------------------------------------
 
-/** Runs into the player, or not. */
+/** True when a vehicle has thrown the player over. */
 bool AOrbitPlayer::HitByVehicle()
 {
-	const FVector Here = GetActorLocation();
-	for (TActorIterator<AOrbitVehicle> It(GetWorld()); It; ++It)
-	{
-		if (It->IsHidden() || FVector::DistSquared(It->GetActorLocation(), Here) > FMath::Square(1000.0)) { continue; }
-		const FVector Goes = It->GetMode() == EOrbitVehicleMode::Guided ? It->Nose() * It->State.speed * 100 : It->GetVelocity();
-		const FVector Meets = Goes - GetVelocity();
-		if (Goes.SizeSquared2D() < 150 * 150) { continue; }
-		const orbit::Vec3 Size = It->Shape().size;
-		const FVector At = It->GetActorTransform().InverseTransformPositionNoScale(Here);
-		// Reach out a little further than the capsule, and as far as it comes in a frame and a half: else the capsule stops the vehicle before it counts as a hit.
-		const FVector Comes = It->GetActorTransform().InverseTransformVectorNoScale(Meets).GetAbs() * FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f) * 1.5;
-		constexpr double Wide = 33;
-		if (FMath::Abs(At.X) > Size.x * 50 + Wide + Comes.X || FMath::Abs(At.Y) > Size.z * 50 + Wide + Comes.Y || At.Z < -120 || At.Z - Half > Size.y * 100) { continue; }
-		// Only the side that comes nearer hits. Out of the middle of the box counts as the front or the back.
-		const FVector Out = It->GetActorTransform().TransformVectorNoScale(FMath::Abs(At.X) - Size.x * 50 > FMath::Abs(At.Y) - Size.z * 50 ? FVector(FMath::Sign(At.X), 0, 0) : FVector(0, FMath::Sign(At.Y), 0));
-		const float Hits = float(Meets | Out) * 0.01f;
-		if (Hits < 1.2f) { continue; }
-		OnNoise.Broadcast(EOrbitNoise::Thump, Here, FMath::Clamp(Hits / 14, 0.2f, 1.0f));
-		View.Shake(FMath::Clamp(Hits * 0.07f, 0.2f, 0.8f));
-		if (Hits < 2.6f)
-		{
-			if (Body) { Body->Reel(Out, 0.6f, false); }
-			GetCharacterMovement()->Velocity = Out * (Hits * 100 + 60);
-			return false;
-		}
-		// A bonnet takes the legs away: the body goes up and along, a little slower than the vehicle.
-		KnockDown((Goes.GetSafeNormal() * 0.6 + Out * 0.4) * FMath::Min(Hits, 16.0f) * 80 + FVector(0, 0, FMath::Min(Hits * 20, 260.0f)), orbit::knockHarm(Hits));
-		return true;
-	}
+	OrbitBodyFall::FStrike By;
+	if (!OrbitBodyFall::RunOver(*GetWorld(), GetActorLocation(), GetVelocity(), By)) { return false; }
+	OnNoise.Broadcast(EOrbitNoise::Thump, GetActorLocation(), FMath::Clamp(By.Hits / 14, 0.2f, 1.0f));
+	View.Shake(FMath::Clamp(By.Hits * 0.07f, 0.2f, 0.8f));
+	if (By.Topples()) { KnockDown(By.Throw, orbit::knockHarm(By.Hits)); return true; }
+	if (Body) { Body->Reel(By.Out, 0.6f, false); }
+	GetCharacterMovement()->Velocity = By.Out * (By.Hits * 100 + 60);
 	return false;
 }
 
@@ -692,7 +683,11 @@ void AOrbitPlayer::Boards(float Dt)
 		Body->Ask.bFeet = true;
 		Body->BlendFromPhysics(0.35f);
 	}
-	else { Body->Ask.Stand(0.3f); }
+	else
+	{
+		Body->Ask.Stand(0.3f);
+		if (GetCharacterMovement()->MovementMode == MOVE_Flying) { GetCharacterMovement()->SetMovementMode(MOVE_Falling); }          // came out of the water
+	}
 	Body->Ask.FreeLimbs(6);
 	Body->Ask.Grip = 0;
 	Doing = EOrbitDoing::Foot;

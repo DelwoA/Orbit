@@ -1,0 +1,58 @@
+# What happens when one thing comes in the middle of another. See player.txt.
+wait 1
+
+# A short fall takes the last strength: the player stays down and it gets dark.
+place -2720 900 0
+look 0 -10
+harm 92
+lift 5
+wait 1.6
+expect down
+wait 2.8
+expect dark
+# Travels away before waking up at the clinic: on their feet, with some strength, and the picture is back.
+place -2720 860 0
+wait 1
+expect foot
+expect strength 50
+expect light
+
+# A journey at full speed ends standing. It is not a crash either.
+car corolla_e80 4 0 0
+wait 1
+use
+wait 8
+expect ride
+go 6
+expect speed 40
+letgo
+place -2720 780 0
+wait 0.5
+mark
+wait 2
+expect ride
+expect within 1
+expect strength 50
+use
+wait 4
+clear
+
+# Whoever was pulled out of a car can be run over.
+place -2720 900 0
+look 0 -10
+foe 12 3 stands
+car corolla_e80 -6 3 0 45
+film run_over 8 0.3
+wait 2.4
+expect felled 1
+clear
+
+# And the traffic stops for them. The player stands beside the road.
+place -2391.5 -574.1 61
+look 61 -6
+foe 6 0 stands
+film stops 8 2.5
+wait 21
+expect felled 0
+clear
+quit

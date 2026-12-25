@@ -244,6 +244,14 @@ void AOrbitVehicle::Rest()
 	SetActorTickEnabled(false);
 }
 
+void AOrbitVehicle::Travel(const FVector& Ground, float NoseYaw)
+{
+	SetActorLocationAndRotation(Ground + FVector(0, 0, 40), OrbitVehicleAxes::FromNoseYaw(NoseYaw), false, nullptr, ETeleportType::ResetPhysics);
+	const orbit::vehicle::Damage Dents = State.damage;
+	SetMode(EOrbitVehicleMode::Free);
+	State.damage = Dents;
+}
+
 void AOrbitVehicle::SetMode(EOrbitVehicleMode NewMode, const FVector& Speed)
 {
 	Mode = NewMode;

@@ -52,6 +52,7 @@ public:
 	virtual ~AOrbitPlayer() override;
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual void PossessedBy(AController* NewController) override;

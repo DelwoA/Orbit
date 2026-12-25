@@ -217,7 +217,7 @@ struct VehicleState
 	Damage damage;
 	Events events;
 	bool running = true;                                      // the engine
-	bool drowned = false;                                     // water got in: it starts again only after dry()
+	bool drowned = false;                                     // water got in: it stays off until the state is made new with ready()
 	bool fallen = false;                                      // two wheels: lies on its side until the game picks it up with raise()
 	float engine = 0;                                         // radians per second
 	float load = 0;                                           // how hard the engine works, -1 (braking) to 1
@@ -246,7 +246,6 @@ ORBITCORE_API void step(const VehicleModel& model, VehicleState& state, const Bo
 /** A crash changed the speed of a two-wheeler by this much in one blow: the rider may fall. */
 ORBITCORE_API void knock(const VehicleModel& model, VehicleState& state, Vec3 change);
 ORBITCORE_API void raise(VehicleState& state);
-ORBITCORE_API void dry(VehicleState& state);
 
 /** Full throttle torque at some engine speed. */
 ORBITCORE_API float torqueAt(const Engine& engine, float rpm);

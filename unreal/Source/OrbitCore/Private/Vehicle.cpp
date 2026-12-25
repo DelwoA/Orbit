@@ -235,7 +235,6 @@ void knock(const VehicleModel& m, VehicleState& s, Vec3 change)
 }
 
 void raise(VehicleState& s) { s.fallen = false; s.lean = s.wantedLean = s.steer = 0; }
-void dry(VehicleState& s) { s.drowned = false; s.wetEngine = 0; }
 
 void step(const VehicleModel& m, VehicleState& s, const Body& start, const Controls& given, const Ground& ground, float dt, Push& out)
 {

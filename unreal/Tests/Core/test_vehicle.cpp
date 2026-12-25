@@ -460,9 +460,6 @@ TEST(vehicle_engine_drowns_in_deep_water_only)
 	deep.water = 0;
 	deep.run(3);
 	CHECK(!deep.s.running);                                   // it does not start again by itself
-	dry(deep.s);
-	deep.run(2);
-	CHECK(deep.s.running);
 }
 
 TEST(vehicle_slides_further_on_loose_ground)

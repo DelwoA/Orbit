@@ -590,6 +590,7 @@ void UOrbitUi::OpenTitle()
 	Eye->GetCameraComponent()->SetConstraintAspectRatio(false);
 	TitleEye = Eye;
 	C->SetViewTarget(Eye);
+	C->PlayerCameraManager->StopCameraFade();                                                    // whoever leaves while passed out sees nothing else
 	C->UpdateCameraManager(0);
 	if (AOrbitSky* Sky = AOrbitSky::Get(World))
 	{
@@ -608,6 +609,7 @@ void UOrbitUi::NewBody(const FSpot& At)
 	if (APawn* Old = C->GetPawn()) { C->UnPossess(); Old->Destroy(); }
 	const FVector Ground = Floor(At.Ground);
 	Rules->RestartPlayerAtTransform(C, FTransform(FRotator(0, At.Yaw, 0), Ground + FVector(0, 0, 120)));
+	C->PlayerCameraManager->StopCameraFade();
 	if (AOrbitPlayer* P = Cast<AOrbitPlayer>(C->GetPawn()))
 	{
 		P->Travel(Ground, At.Yaw);

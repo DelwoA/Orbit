@@ -41,7 +41,7 @@ UStaticMesh* OrbitMeshes::Make(UObject* Owner, const FOrbitSheet& Sheet, UMateri
 		Description.CreateTriangle(Group, Corners);
 	}
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(Owner, NAME_None, RF_Transient);
-	Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Slot, Slot));
+	Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, Slot));
 	UStaticMesh::FBuildMeshDescriptionsParams Params;
 	Params.bFastBuild = true;
 	Params.bBuildSimpleCollision = false;

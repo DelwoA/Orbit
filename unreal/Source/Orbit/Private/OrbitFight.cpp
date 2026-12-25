@@ -386,6 +386,12 @@ void AOrbitFightBody::Tick(float DeltaSeconds)
 		return;
 	}
 	if (bHeld || !Body) { return; }
+	if (OrbitBodyFall::FStrike By; OrbitBodyFall::RunOver(*GetWorld(), GetActorLocation(), GetVelocity(), By))
+	{
+		if (By.Topples()) { Fight.harm(orbit::knockHarm(By.Hits)); Fall(By.Throw); return; }
+		Body->Reel(By.Out, 0.6f, false);
+		Pushed = By.Out * (By.Hits * 100 + 60);
+	}
 	const bool bLands = Fight.step(Dt);
 	Jolt.Step(*GetMesh(), Dt);
 	if (RisesFor > 0) { RisesFor -= Dt; Body->Ask.bFeet = RisesFor < 0.4f; if (RisesFor <= 0) { Body->Ask.Stand(0.3f); } return; }

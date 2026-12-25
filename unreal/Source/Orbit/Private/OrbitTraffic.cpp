@@ -5,6 +5,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "OrbitFight.h"
 #include "OrbitLog.h"
 #include "OrbitMap.h"
 #include "OrbitPeople.h"
@@ -143,12 +144,14 @@ void AOrbitTraffic::Look()
 	}
 
 	Free.Reset();
-	if (Me && !Me->GetRiding())
+	const auto OnFoot = [this](uint32 Id, orbit::RoadUser::Kind Kind, const AActor& Who)
 	{
-		const FVector Speed = Me->GetVelocity();
-		Free.Add({1, orbit::RoadUser::Kind::Player, OrbitMap::FromUnreal(Me->GetActorLocation() - FVector(0, 0, 90)), {float(Speed.X * 0.01), float(Speed.Y * 0.01)},
-			FMath::DegreesToRadians(float(Me->GetActorRotation().Yaw)), {0.25f, 0.25f}});
-	}
+		const FVector Speed = Who.GetVelocity();
+		Free.Add({Id, Kind, OrbitMap::FromUnreal(Who.GetActorLocation() - FVector(0, 0, 90)), {float(Speed.X * 0.01), float(Speed.Y * 0.01)},
+			FMath::DegreesToRadians(float(Who.GetActorRotation().Yaw)), {0.25f, 0.25f}});
+	};
+	if (Me && !Me->GetRiding()) { OnFoot(1, orbit::RoadUser::Kind::Player, *Me); }
+	for (TActorIterator<AOrbitFightBody> It(World); It; ++It) { OnFoot(It->GetUniqueID(), orbit::RoadUser::Kind::Person, **It); }          // who was pulled out of a vehicle
 	for (const AOrbitVehicle* V : Loose) { Free.Add(UserOf(*V, V->GetVelocity())); }
 }
 

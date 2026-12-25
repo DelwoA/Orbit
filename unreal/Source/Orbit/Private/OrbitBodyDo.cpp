@@ -7,6 +7,7 @@
 // Pictures go to the folder of -out. "expect" writes "ok" or "WRONG" to the log. While it runs, time goes in steps of 1/30 s, however slow the Mac is.
 #include "OrbitBodyDo.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/OverlapResult.h"
@@ -147,6 +148,19 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 	else if (What == TEXT("far")) { bRight = Far > Than; }
 	else if (What == TEXT("within")) { bRight = Far < Than; }
 	else if (What == TEXT("health")) { bRight = P.GetHealth() < Than; }
+	else if (What == TEXT("strength")) { bRight = P.GetHealth() > Than; }
+	else if (What == TEXT("dark") || What == TEXT("light"))
+	{
+		const APlayerController* C = Cast<APlayerController>(P.GetController());
+		bRight = (C && C->PlayerCameraManager && C->PlayerCameraManager->bEnableFading && C->PlayerCameraManager->FadeAmount > 0.5f) == (What == TEXT("dark"));
+	}
+	else if (What == TEXT("felled"))
+	{
+		// expect felled <how many who fight or were pulled out lie on the ground>
+		int32 Count = 0;
+		for (TActorIterator<AOrbitFightBody> It(GetWorld()); It; ++It) { Count += It->IsDown(); }
+		bRight = Count == int32(Than);
+	}
 	else if (What == TEXT("speed")) { bRight = (P.GetRiding() ? FMath::Abs(P.GetRiding()->SpeedKmh()) : float(P.GetVelocity().Size()) * 0.036f) > Than; }
 	else if (What == TEXT("engine")) { bRight = P.GetRiding() && P.GetRiding()->State.running == (W.IsValidIndex(2) && W[2] == TEXT("on")); }
 	else if (What == TEXT("upright")) { bRight = P.GetRiding() && P.GetRiding()->GetActorUpVector().Z > 0.9; }

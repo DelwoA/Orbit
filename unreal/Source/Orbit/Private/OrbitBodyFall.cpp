@@ -6,6 +6,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "OrbitBody.h"
@@ -65,6 +66,31 @@ OrbitBodyFall::FRise OrbitBodyFall::Plan(const USkeletalMeshComponent& Mesh, con
 	const FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitGetUp), false, Mesh.GetOwner());
 	if (Mesh.GetWorld()->LineTraceSingleByChannel(Floor, Hips + FVector(0, 0, 40), Hips - FVector(0, 0, 160), ECC_Pawn, Params)) { Out.Feet.Z = Floor.ImpactPoint.Z; }
 	return Out;
+}
+
+bool OrbitBodyFall::RunOver(const UWorld& World, const FVector& Here, const FVector& Speed, FStrike& Out)
+{
+	constexpr double Wide = 33, Half = 90;                                                     // of a body that stands
+	for (TActorIterator<AOrbitVehicle> It(&World); It; ++It)
+	{
+		if (It->IsHidden() || FVector::DistSquared(It->GetActorLocation(), Here) > FMath::Square(1000.0)) { continue; }
+		const FVector Goes = It->GetMode() == EOrbitVehicleMode::Guided ? It->Nose() * It->State.speed * 100 : It->GetVelocity();
+		if (Goes.SizeSquared2D() < 150 * 150) { continue; }
+		const FVector Meets = Goes - Speed;
+		const orbit::Vec3 Size = It->Shape().size;
+		const FVector At = It->GetActorTransform().InverseTransformPositionNoScale(Here);
+		// Reach out a little further than the capsule, and as far as it comes in a frame and a half: else the capsule stops the vehicle before it counts as a hit.
+		const FVector Comes = It->GetActorTransform().InverseTransformVectorNoScale(Meets).GetAbs() * FMath::Min(World.GetDeltaSeconds(), 0.1f) * 1.5;
+		if (FMath::Abs(At.X) > Size.x * 50 + Wide + Comes.X || FMath::Abs(At.Y) > Size.z * 50 + Wide + Comes.Y || At.Z < -120 || At.Z - Half > Size.y * 100) { continue; }
+		// Only the side that comes nearer hits. Out of the middle of the box counts as the front or the back.
+		Out.Out = It->GetActorTransform().TransformVectorNoScale(FMath::Abs(At.X) - Size.x * 50 > FMath::Abs(At.Y) - Size.z * 50 ? FVector(FMath::Sign(At.X), 0, 0) : FVector(0, FMath::Sign(At.Y), 0));
+		Out.Hits = float(Meets | Out.Out) * 0.01f;
+		if (Out.Hits < 1.2f) { continue; }
+		// A bonnet takes the legs away: the body goes up and along, a little slower than the vehicle.
+		Out.Throw = (Goes.GetSafeNormal() * 0.6 + Out.Out * 0.4) * FMath::Min(Out.Hits, 16.0f) * 80 + FVector(0, 0, FMath::Min(Out.Hits * 20, 260.0f));
+		return true;
+	}
+	return false;
 }
 
 void AOrbitPlayer::HurtBy(float Harm)
@@ -186,9 +212,9 @@ void AOrbitPlayer::Travel(const FVector& Ground, float Yaw)
 {
 	if (Riding)
 	{
-		Riding->SetActorLocationAndRotation(Ground + FVector(0, 0, 40), OrbitVehicleAxes::FromNoseYaw(Yaw), false, nullptr, ETeleportType::ResetPhysics);
-		orbit::vehicle::dry(Riding->State);
+		Riding->Travel(Ground, Yaw);
 		NoseWas = Yaw;
+		RideSpeed = FVector::ZeroVector;                                                            // or the next frame would count as a crash
 	}
 	else
 	{
@@ -215,6 +241,13 @@ void AOrbitPlayer::Travel(const FVector& Ground, float Yaw)
 		Doing = EOrbitDoing::Foot;
 		Acted = nullptr;
 		if (Body) { Body->Ask.Stand(0); Body->Ask.FreeLimbs(20); }
+		if (Fight.out())
+		{
+			// Away before anybody came to help: as well as after the clinic, and no longer in the dark.
+			Fight.health = 60;
+			bPassedOut = false;
+			if (const APlayerController* P = Cast<APlayerController>(Controller); P && P->PlayerCameraManager) { P->PlayerCameraManager->StopCameraFade(); }
+		}
 	}
 	StepOff = Dip = DipSpeed = 0;
 	SpeedWas = FVector::ZeroVector;
