@@ -35,6 +35,7 @@ import roads as rd
 import terrain as tr
 from binfile import write_arrays
 from config import RAW, ROOT, WORK, to_local
+from sign_fonts import mend_sinhala
 from land import read
 from storefront_words import PLACES as TOWNS
 from vehicle_shapes import KINDS as VEHICLES
@@ -324,16 +325,6 @@ FONTS = {"Title": ("sticknobills/StickNoBills[wght].ttf", 700), "Heavy": ("stick
          "TamilStrong": ("notosanstamil/NotoSansTamil[wdth,wght].ttf", 700)}
 
 
-def mend_sinhala(font):
-    """Both Sinhala fonts join the long o (\u0ddd) to the sign of the short one, so that a word loses its hook. The right sign is in the font."""
-    for lookup in font["GSUB"].table.LookupList.Lookup:
-        for table in lookup.SubTable:
-            table = getattr(table, "ExtSubTable", table)
-            for ligature in getattr(table, "ligatures", {}).get("sinMatraAa", []):
-                if ligature.Component == ["sinVirama"]:
-                    ligature.LigGlyph = "sinMatraAa.virama"
-
-
 def make_fonts():
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
@@ -346,8 +337,7 @@ def make_fonts():
                 url = "https://raw.githubusercontent.com/google/fonts/main/ofl/" + urllib.parse.quote(source)
                 to.write_bytes(urllib.request.urlopen(url, timeout=60).read())
         font = TTFont(file)
-        if "sinMatraAa.virama" in font.getGlyphOrder():
-            mend_sinhala(font)
+        mend_sinhala(font)
         axes = {a.axisTag for a in font["fvar"].axes}
         instantiateVariableFont(font, {"wght": weight} | ({"wdth": 100} if "wdth" in axes else {}), inplace=True)
         font.save(OUT / f"{name}.ttf")

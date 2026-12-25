@@ -32,7 +32,7 @@ PAGE, MARGIN, GRID = 4096, 8, 4
 TOWER = tuple(float(v) for v in to_local(79.9229672, 6.8013784))
 # name, up to this distance from the clock tower, dots per metre of board, side of the surface and normal pages
 TIERS = [("tower", 260, 400, 2048), ("town", 900, 256, 2048), ("far", math.inf, 112, 1024)]
-BOARD_CODE = ["sign_paint.py", "sign_boards.py", "sign_pages.py"]                       # a change in these draws the shop pages again
+BOARD_CODE = ["sign_fonts.py", "sign_paint.py", "sign_boards.py", "sign_pages.py"]      # a change in these draws the shop pages again
 EXTRA_CODE = [*BOARD_CODE, "sign_extras.py", "sign_roads.py", "storefront_words.py"]     # and in these the shared ones
 
 

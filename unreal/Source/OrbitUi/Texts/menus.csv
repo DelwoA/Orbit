@@ -59,7 +59,7 @@ graphics_grain,Film grain,චිත්‍රපට කැට,படச்சு�
 graphics_lens,Lens,කාචය,லென்ஸ்,
 graphics_lens_hint,"Glow, blur of far things and shade in corners.","දීප්තිය, ඈත බොඳවීම සහ කොන්වල අඳුර.","ஒளிர்வு, தொலைவு மங்கல், மூலைகளில் நிழல்.",
 graphics_light,Bounced light,පරාවර්තනය වූ ආලෝකය,எதிரொளிக்கும் ஒளி,
-graphics_limit,Most pictures a second,තත්පරයට උපරිම රූප,நொடிக்கு அதிகபட்சப் படங்கள்,
+graphics_limit,Frame rate limit,තත්පරයට උපරිම රූප,நொடிக்கு அதிகபட்சப் படங்கள்,
 graphics_limit_hint,"A steady 30 or 40 feels better than a number that jumps, and the Mac stays cooler.","වෙනස් වන අගයකට වඩා ස්ථාවර 30ක් හෝ 40ක් හොඳයි, Mac එක ද සිසිල්ව පවතී.","மாறிக்கொண்டிருக்கும் எண்ணைவிட நிலையான 30 அல்லது 40 நன்றாக இருக்கும், Mac குளிர்ச்சியாகவும் இருக்கும்.",
 graphics_materials,Materials,ද්‍රව්‍ය,பொருட்பரப்பு,
 graphics_plants,Grass and plants,තණකොළ සහ පැළ,புல்லும் செடிகளும்,

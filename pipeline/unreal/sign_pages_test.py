@@ -8,11 +8,12 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sign_boards
 import sign_extras
+import sign_fonts
 import sign_pages as sp
 import sign_paint
 import sign_streets
@@ -55,6 +56,14 @@ class Packing(unittest.TestCase):
         self.assertEqual(sorted(i["id"] for p in parts for i, _ in p), sorted(i["id"] for i in items))
         spans = sorted((min(i["at"][0] for i, _ in p), max(i["at"][0] for i, _ in p)) for p in parts)
         self.assertTrue(all(a[1] < b[0] for a, b in zip(spans, spans[1:])), spans)
+
+
+class Letters(unittest.TestCase):
+    def test_the_long_o_keeps_its_hook(self):
+        """Some fonts draw it like the short one: every hotel (\u0dc4\u0ddd\u0da7\u0dbd\u0dba) would be spelled wrong on its board."""
+        for path in sign_fonts.FONTS["sinhala"]:
+            font = ImageFont.truetype(sign_fonts.FOLDER / sign_fonts.file_name(path), 60, layout_engine=ImageFont.Layout.RAQM)
+            self.assertNotEqual(bytes(font.getmask("\u0dc4\u0ddd")), bytes(font.getmask("\u0dc4\u0ddc")), path)
 
 
 class Pages(unittest.TestCase):

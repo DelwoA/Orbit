@@ -214,7 +214,7 @@ private:
 			Group(TXT("graphics_edges", "Smooth edges"), &FLevels::AntiAliasingQuality);
 		}
 		static const float Limits[] = {30, 40, 60, 120, 0};
-		Choice(TXT("graphics_limit", "Most pictures a second"), {INVTEXT("30"), INVTEXT("40"), INVTEXT("60"), INVTEXT("120"), TXT("no_limit", "No limit")},
+		Choice(TXT("graphics_limit", "Frame rate limit"), {INVTEXT("30"), INVTEXT("40"), INVTEXT("60"), INVTEXT("120"), TXT("no_limit", "No limit")},
 			[G] { for (int32 i = 0; i < 4; ++i) { if (FMath::IsNearlyEqual(G->GetFrameRateLimit(), Limits[i], 0.5f)) { return i; } } return 4; }, [G](int32 To) { G->SetFrameRateLimit(Limits[To]); G->ApplyNonResolutionSettings(); },
 			TXT("graphics_limit_hint", "A steady 30 or 40 feels better than a number that jumps, and the Mac stays cooler.")).bGap = true;
 		Choice(TXT("graphics_window", "Window"), {TXT("graphics_window_full", "Full screen"), TXT("graphics_window_own", "In a window")}, [G] { return G->GetFullscreenMode() == EWindowMode::Windowed ? 1 : 0; }, [this, G](int32 To)
