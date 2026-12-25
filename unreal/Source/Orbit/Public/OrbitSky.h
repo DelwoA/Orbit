@@ -51,6 +51,7 @@ private:
 
 	float Cover = 0.4f, Storm = 0, Rain = 0, Wetness = 0, Darkness = 0, SunHeight = 0, Flash = 0;
 	float LitHour = 16.2f;                       // the hour that the bounced light knows
+	float SinceJump = 0;                         // seconds since the hour was set to another part of the day
 	float SinceStrike = 100;                     // seconds
 	uint32 Strike = 0;                           // differs for each one
 };

@@ -87,8 +87,6 @@ AOrbitSky::AOrbitSky()
 	P.AutoExposureMinBrightness = 2.6f;                          // EV100: a street under lamps. Darker places stay dark
 	P.AutoExposureMaxBrightness = 15.5f;                         // noon on a pale wall
 	P.bOverride_AutoExposureSpeedUp = P.bOverride_AutoExposureSpeedDown = true;
-	P.AutoExposureSpeedUp = 3.0f;
-	P.AutoExposureSpeedDown = 1.5f;
 	P.bOverride_AutoExposureBias = true;
 	P.bOverride_AutoExposureLowPercent = P.bOverride_AutoExposureHighPercent = true;
 	P.AutoExposureLowPercent = 40;
@@ -171,6 +169,7 @@ void AOrbitSky::SetHour(float NewHour)
 	if (FMath::Min(Jump, 24 - Jump) > 0.7f)
 	{
 		LitHour = Hour;
+		SinceJump = 0;
 		ForgetLight();
 	}
 	Apply();
@@ -179,6 +178,7 @@ void AOrbitSky::SetHour(float NewHour)
 void AOrbitSky::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	SinceJump += DeltaSeconds;
 	if (bRunning)
 	{
 		Hour += DeltaSeconds * HoursPerSecond;
@@ -240,6 +240,10 @@ void AOrbitSky::Apply()
 	// Under rain clouds the sky is grey, not white, and the street a little darker than an eye would make it.
 	Eye->Settings.LocalExposureHighlightContrastScale = FMath::Lerp(0.80f, 0.55f, Storm);
 	Eye->Settings.AutoExposureBias = -0.8f * Storm * (1 - Darkness);
+	// After a jump from day to night the eye follows at once. At its usual pace the screen would stay black for eight seconds.
+	const float Haste = SinceJump < 1 ? 20 : 1;
+	Eye->Settings.AutoExposureSpeedUp = 3.0f * Haste;
+	Eye->Settings.AutoExposureSpeedDown = 1.5f * Haste;
 	Air->SetSkyLuminanceFactor(FLinearColor(FVector(FMath::Lerp(1.0f, 0.6f, Storm))));
 	// The haze over a town shines a little at night from all its lamps.
 	Haze->SetFogInscatteringColor(FLinearColor(0.055f, 0.055f, 0.070f) * Darkness);
