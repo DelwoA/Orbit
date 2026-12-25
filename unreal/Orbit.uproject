@@ -19,6 +19,7 @@
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
 		{ "Name": "ChaosCloth", "Enabled": false },
 		{ "Name": "AllToolsets", "Enabled": false },
+		{ "Name": "NNEDenoiser", "Enabled": false },
 		{ "Name": "AndroidFileServer", "Enabled": false }
 	],
 	"TargetPlatforms": [ "Mac" ]

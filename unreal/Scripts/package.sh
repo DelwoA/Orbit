@@ -206,7 +206,7 @@ check() {
 	[[ -n $(find "$APP/Contents/UE" -name '*.pak' -print -quit 2>/dev/null) ]] || stop "there is no data of the game in it."
 
 	# Unreal only writes a line into its log when it cannot read a list, and then puts everything into number 0. That would work, but updates would be large.
-	containers=$(find "$APP/Contents/UE" -name 'pakchunk*.ucas' | wc -l | tr -d ' ')
+	containers=$(find "$APP/Contents/UE" -name 'pakchunk*.ucas' ! -name '*optional*' | wc -l | tr -d ' ')
 	[[ $containers -eq $((${#CONTAINERS[@]} + 1)) ]] || echo "Careful: there are $containers containers and not $((${#CONTAINERS[@]} + 1)). Look for PackageChunkListFiles in Unreal's log."
 
 	packed=$(cd "$PACKAGE" && zip -qry1X - "$NAME.app" | wc -c | tr -d ' ')
