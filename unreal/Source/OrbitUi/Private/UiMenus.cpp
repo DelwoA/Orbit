@@ -26,11 +26,11 @@ FText Ago(const FDateTime& Then)
 	return FText::Format(TXT("ago_days", "saved {0} days ago"), FMath::RoundToInt32(T.GetTotalDays()));
 }
 
-/** A row about a new version, when there is one. */
-TOptional<FUiRow> UpdateRow(UOrbitUi& Ui)
+/** Two rows about a new version, when there is one: get it, or not now. */
+void AddUpdate(TArray<FUiRow>& To, UOrbitUi& Ui)
 {
 	IOrbitUpdates* News = Ui.News();
-	if (!News || News->State() == EOrbitUpdate::Off || News->State() == EOrbitUpdate::Current) { return {}; }
+	if (!News || News->State() == EOrbitUpdate::Off || News->State() == EOrbitUpdate::Current) { return; }
 	const FText Version = FText::FromString(News->Version());
 	FUiRow R;
 	R.bGap = true;
@@ -38,12 +38,18 @@ TOptional<FUiRow> UpdateRow(UOrbitUi& Ui)
 	R.Press = [News] { News->Act(); };
 	switch (News->State())
 	{
-	case EOrbitUpdate::Found: R.Label = FText::Format(TXT("update_found", "Get version {0}"), Version); break;
+	case EOrbitUpdate::Found:
+		R.Label = News->Megabytes() > 0 ? FText::Format(TXT("update_found_size", "Get version {0} ({1} MB)"), Version, News->Megabytes()) : FText::Format(TXT("update_found", "Get version {0}"), Version);
+		break;
 	case EOrbitUpdate::Loading: R.Label = FText::Format(TXT("update_loading", "Loading version {0}: {1} %"), Version, FMath::RoundToInt32(News->Percent())); R.bOff = true; break;
 	case EOrbitUpdate::Ready: R.Label = FText::Format(TXT("update_ready", "Install version {0} and restart"), Version); break;
 	default: R.Label = TXT("update_failed", "Try the update again"); break;
 	}
-	return R;
+	To.Add(MoveTemp(R));
+	FUiRow& Later = To.AddDefaulted_GetRef();
+	Later.Label = TXT("update_later", "Not now");
+	Later.Hint = TXT("update_later_hint", "Orbit asks again the next time it starts.");
+	Later.Press = [News] { News->Later(); };
 }
 
 /** The menus with big rows: they only differ in their rows. */
@@ -142,7 +148,7 @@ private:
 		Row(TXT("title_options", "Options"), [this] { Ui.Show(TEXT("Options")); });
 		Row(TXT("title_credits", "Credits"), [this] { Ui.Show(TEXT("Credits")); });
 		Row(TXT("title_quit", "Quit"), [this] { Ui.Quit(); });
-		if (TOptional<FUiRow> U = UpdateRow(Ui)) { Rows.Rows.Add(MoveTemp(*U)); }
+		AddUpdate(Rows.Rows, Ui);
 	}
 	virtual void More(TArray<UiKeys::FHelp>&) override {}
 
@@ -178,7 +184,7 @@ private:
 		const FText Kept = Ui.CurrentSlot() >= 0 ? TXT("pause_to_title_hint", "Your game is saved first.") : TXT("pause_unsaved_hint", "This game is not saved.");
 		Row(TXT("pause_to_title", "Back to the title"), [this] { Ui.ToTitle(); }, Kept);
 		Row(TXT("title_quit", "Quit"), [this] { Ui.Quit(); }, Kept);
-		if (TOptional<FUiRow> U = UpdateRow(Ui)) { Rows.Rows.Add(MoveTemp(*U)); }
+		AddUpdate(Rows.Rows, Ui);
 	}
 	FText Saved() const
 	{

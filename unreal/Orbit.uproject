@@ -5,6 +5,7 @@
 	"Description": "An open world game on the real streets of Piliyandala, Kesbewa, Mavittara and Polgasowita.",
 	"Modules": [
 		{ "Name": "OrbitShaders", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
+		{ "Name": "OrbitUpdate", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
 		{ "Name": "OrbitCore", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "Orbit", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "OrbitSound", "Type": "Runtime", "LoadingPhase": "Default" },

@@ -38,7 +38,6 @@ public:
 	void Say(const FText& Message, float Seconds = 4);
 	/** What somebody says, at the bottom. Not shown when the player has turned subtitles off. `Who` may be empty. */
 	void Subtitle(const FText& Who, const FText& What, float Seconds = 4);
-	void SetUpdates(const TSharedPtr<IOrbitUpdates>& From) { Updates = From; }
 
 	/** Opens a screen as the console command orbit.Screen does: Title, Slots, Options, Credits, Pause, Map, Photo. None closes everything. */
 	void Show(FName Screen, const FString& Argument = FString());

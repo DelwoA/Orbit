@@ -7,6 +7,6 @@ public class OrbitTarget : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.V8;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_9;
-		ExtraModuleNames.AddRange(new string[] { "OrbitShaders", "OrbitCore", "Orbit", "OrbitSound", "OrbitUi" });
+		ExtraModuleNames.AddRange(new string[] { "OrbitShaders", "OrbitCore", "OrbitUpdate", "Orbit", "OrbitSound", "OrbitUi" });
 	}
 }

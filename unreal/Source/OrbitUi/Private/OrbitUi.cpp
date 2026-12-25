@@ -58,6 +58,7 @@ class FSampleUpdates : public IOrbitUpdates
 	virtual float Percent() const override { return 0; }
 	virtual FText Note() const override { return TXT("example_update", "Buses stop at their stops."); }
 	virtual void Act() override {}
+	virtual int32 Megabytes() const override { return 640; }
 };
 
 FAutoConsoleCommandWithWorldAndArgs ScreenCommand(TEXT("orbit.Screen"),
@@ -114,7 +115,7 @@ void UOrbitUi::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	bTour = FCString::Strifind(FCommandLine::Get(), TEXT("-tour=")) != nullptr;
 	Set = MakeShared<FUiOptions>();
-	if (!bTour) { Set->Load(); }
+	if (!bTour) { Set->Load(); Updates = IOrbitUpdates::Get(); }
 	Path = MakeShared<FUiWay>();
 	Last = MakeShared<FUiSave>();
 	Keys = MakeShared<FUiInput>(*this);

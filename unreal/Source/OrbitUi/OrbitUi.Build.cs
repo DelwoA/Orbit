@@ -9,6 +9,6 @@ public class OrbitUi : ModuleRules
 		CppStandard = CppStandardVersion.Cpp20;
 		bUseUnity = false;
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "Orbit", "OrbitCore" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "EnhancedInput", "InputCore", "Json", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "ApplicationCore", "EnhancedInput", "InputCore", "Json", "OrbitUpdate", "Slate", "SlateCore" });
 	}
 }
