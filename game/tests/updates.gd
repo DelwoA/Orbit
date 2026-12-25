@@ -56,10 +56,15 @@ func _new_updates() -> void:
 
 
 func _until(state: State) -> void:
-	var limit := Time.get_ticks_msec() + 8000
-	while updates.state != state and Time.get_ticks_msec() < limit:
-		await get_tree().process_frame
+	await _until_so(func() -> bool: return updates.state == state)
 	check(updates.state == state, "the state is %s, not %s" % [State.find_key(updates.state), State.find_key(state)])
+
+
+## Waits for the stand-in, which can take seconds on a busy Mac.
+func _until_so(is_so: Callable) -> void:
+	var limit := Time.get_ticks_msec() + 20000
+	while not is_so.call() and Time.get_ticks_msec() < limit:
+		await get_tree().process_frame
 
 
 func _asked() -> PackedStringArray:
@@ -95,7 +100,7 @@ func _whole_way() -> void:
 	updates.act()
 	check(updates.state == State.LOADING, "the old answer is still shown after the click")
 	check(updates.offer() == "Starting the download", updates.offer())
-	await get_tree().create_timer(0.8).timeout
+	await _until_so(func() -> bool: return updates.bytes_here > 0)
 	check(_asked()[0] == "--update", "the click starts %s" % _asked()[0])
 	check(updates.offer() == "Downloading 0.3.0: 50%", updates.offer())
 	check(not updates.can_act(), "it can be started twice")
@@ -120,7 +125,7 @@ func _nobody_asked() -> void:
 	await _until(State.FAILED)
 	check(updates.offer() == "Check for updates" and not "GitHub" in updates.note(), "%s / %s" % [updates.offer(), updates.note()])
 	updates.act()
-	await get_tree().create_timer(0.8).timeout
+	await _until_so(func() -> bool: return "GitHub" in updates.note())
 	check(_asked()[0] == "--check" and "GitHub did not answer" in updates.note(), updates.note())
 	_script("newest 0.2.2")
 	updates.act()
@@ -134,7 +139,7 @@ func _goes_silent() -> void:
 	_new_updates()
 	updates.act()
 	updates._run("--update", State.LOADING, true)
-	await get_tree().create_timer(0.8).timeout
+	await _until_so(func() -> bool: return updates.bytes_here > 0)
 	check(updates.state == State.LOADING, "a download that goes on counts as stopped")
 	OS.execute("/usr/bin/touch", ["-t", "202601010000", folder.path_join("status")])
 	await _until(State.FAILED)
