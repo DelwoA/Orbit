@@ -1,6 +1,7 @@
 """Makes the modelled parts of Orbit: their textures, materials and meshes. Run it with Scripts/python.sh parts.py [materials] [kit] [street] [words].
 
-Before it: land.py, pipeline/unreal/kit.py and pipeline/unreal/street.py. Words pick parts whose name holds one of them; without any, all.
+Before it: land.py, pipeline/unreal/kit.py and pipeline/unreal/street.py. Words pick parts whose name holds one of them and make those again; without any,
+all whose model changed.
 """
 import json
 import sys
@@ -34,7 +35,7 @@ def surface():
     g = Graph(FOLDER, "M_Surface")
     load = lambda n: oc.assets.load_asset(f"/Game/Land/{n}")
     shared = load("MPC_Weather")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), oc.assets.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
     world, uv = g.node("WorldPosition"), g.node("TextureCoordinate")
     slope = {}
     for name, source in (("World", world), ("Uv", uv)):
@@ -154,14 +155,20 @@ def street_slots(facts):
 
 def meshes(folder, source, names, materials, words):
     todo = [n for n in names if not words or any(w.lower() in n.lower() for w in words)]
-    failed = []
+    failed, same = [], 0
     with unreal.ScopedSlowTask(len(todo), folder) as task:
         for n in todo:
             task.enter_progress_frame(1)
-            mesh = unreal.OrbitMake.make_mesh(str(source / f"{n}.glb"), f"/Game/{folder}/{n}", materials, "", True)
+            file = source / f"{n}.glb"
+            if not words and oc.unchanged(f"/Game/{folder}/{n}", file):
+                same += 1
+                continue
+            mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{folder}/{n}", materials, "", True)
+            if mesh:
+                oc.made_from(mesh, file)
             if not mesh or not oc.assets.save_loaded_asset(mesh):
                 failed.append(n)
-    unreal.log(f"{folder}: {len(todo) - len(failed)} of {len(todo)} parts made")
+    unreal.log(f"{folder}: {len(todo) - len(failed) - same} of {len(todo)} parts made, {same} had not changed")
     if failed:
         raise RuntimeError(f"not made: {failed}")
 

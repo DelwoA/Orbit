@@ -186,6 +186,25 @@ TEST(street_drains_and_kerbs_follow_the_slope_beside_the_road)
 	CHECK(count(s, P::Pavers) + count(s, P::PaversWorn) > 20);
 }
 
+TEST(street_no_stall_or_post_box_stands_between_two_carriageways)
+{
+	StreetTown t;
+	for (int i = 0; i < 65 * 65; ++i) { t.height.push_back(10); }
+	t.road({{-60, 100}, {316, 100}}, 5, 8, true);
+	t.road({{316, 113}, {-60, 113}}, 5, 8, true);                  // 5 m of land between the two
+	for (int i = 0; i < 24; ++i) { t.house({10 + 10.0f * static_cast<float>(i), 86}, {4, 4}, 1); t.house({10 + 10.0f * static_cast<float>(i), 127}, {4, 4}, 1); }
+	const StreetPlaced s = t.build();
+	int outside = 0;
+	for (const Part& p : s.parts)
+	{
+		const P id = static_cast<P>(p.id);
+		if (id != P::LotteryBooth && id != P::FruitStall && id != P::KottuCart && id != P::Dustbin && id != P::Crates && id != P::CoconutStall && id != P::PostBox && id != P::Chair) { continue; }
+		CHECK(p.at.z < 100 || p.at.z > 113);
+		outside += p.at.z < 100 || p.at.z > 113;
+	}
+	CHECK(outside >= 5);
+}
+
 TEST(street_stalls_keep_off_the_road_and_away_from_gates)
 {
 	StreetTown t = town();

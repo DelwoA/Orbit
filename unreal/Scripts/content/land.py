@@ -45,8 +45,10 @@ def textures():
 def weather():
     """Numbers that every material reads. OrbitSky sets them each frame. SkyLux: the light of the open sky without the sun. Clock: seconds. Hour: 0 to 24."""
     c = oc.fresh(FOLDER, "MPC_Weather", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-    numbers = []
-    for name in ("Wet", "Rain", "Night", "Wind", "SkyLux", "Clock", "Hour"):
+    names, numbers = ("Wet", "Rain", "Night", "Wind", "SkyLux", "Clock", "Hour"), []
+    if tuple(str(p.get_editor_property("parameter_name")) for p in c.get_editor_property("scalar_parameters")) == names:
+        return c                                        # the materials know the numbers by hidden marks, which new ones would not have
+    for name in names:
         p = unreal.CollectionScalarParameter()
         p.set_editor_property("parameter_name", name)
         p.set_editor_property("default_value", 0.0)

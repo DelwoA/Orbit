@@ -1234,6 +1234,14 @@ private:
 		}
 	}
 
+	/** Whether the land beside a one-way road here is only the strip to the carriageway for the other way: nobody sells or posts anything there. */
+	bool median(const Site::Way& w, Vec2 edge, Vec2 out_) const
+	{
+		if (!w.oneway) { return false; }
+		for (float off = 1.5f; off <= 9; off += 0.75f) { if (site.gap(edge + out_ * off) < 0) { return true; } }
+		return false;
+	}
+
 	void busyPlaces()
 	{
 		bool postBox = false;
@@ -1258,7 +1266,7 @@ private:
 						continue;
 					}
 					const int shops = site.count(edge, 45, true);
-					if (shops < 3) { continue; }
+					if (shops < 3 || median(w, edge, out_)) { continue; }
 					const float busy = std::min(static_cast<float>(shops) / 14, 1.0f);
 					if (!r.chance(0.20f + 0.45f * busy)) { continue; }
 					struct Choice { P id; float weight; };
@@ -1271,7 +1279,8 @@ private:
 					for (const Choice& c : choices) { roll -= c.weight; if (roll < 0) { id = c.id; break; } }
 					if (id == P::PostBox && postBox) { id = P::Dustbin; }
 					if (id == P::ThreeWheelBoard && ++stands > 2) { id = P::Bench; }
-					const Color c = id == P::Dustbin ? r.pick(BinPaint) : id == P::LpgCage ? r.pick(GatePaint) : id == P::Umbrella ? r.pick(ClothPaint) : r.pick(StallPaint);
+					const Color c = id == P::Dustbin ? r.pick(BinPaint) : id == P::LpgCage ? r.pick(GatePaint) : id == P::Umbrella ? r.pick(ClothPaint)
+						: id == P::Bench ? White : r.pick(StallPaint);                     // the bench is bare concrete
 					const float deep = sizeOf(id).z;
 					bool done = false;
 					for (const float off : {0.35f, 0.8f, 1.3f, 2.0f}) { if (stand(id, edge + out_ * (off + deep), look, Range::Middle, c, 0.25f)) { done = true; break; } }

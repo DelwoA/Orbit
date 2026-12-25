@@ -17,7 +17,7 @@ struct StreetTown
 		nodes.insert(nodes.end(), {p.x, 0, p.y});
 		return static_cast<int>(nodes.size() / 3) - 1;
 	}
-	void road(const std::vector<orbit::Vec2>& line, int rank, float width)
+	void road(const std::vector<orbit::Vec2>& line, int rank, float width, bool oneway = false)
 	{
 		const int from = static_cast<int>(pts.size() / 3);
 		for (size_t i = 0; i + 1 < line.size(); ++i)
@@ -27,7 +27,7 @@ struct StreetTown
 		}
 		pts.insert(pts.end(), {line.back().x, 0, line.back().y});
 		const int a = node(line.front()), b = node(line.back());
-		edges.insert(edges.end(), {a, b, from, static_cast<int>(pts.size() / 3) - from, rank, 0, 0, 0});
+		edges.insert(edges.end(), {a, b, from, static_cast<int>(pts.size() / 3) - from, rank, oneway, 0, 0});
 		shape.insert(shape.end(), {width, 50});
 	}
 	float ground(orbit::Vec2 p) const { return orbit::HeightField{height}.at(p.x, p.y); }

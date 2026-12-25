@@ -1,4 +1,5 @@
 """Helpers for the scripts that make Orbit's content inside the Unreal editor. Every asset can be made again, so none is in git."""
+import hashlib
 from pathlib import Path
 
 import unreal
@@ -33,9 +34,12 @@ def import_texture(path, folder, name, srgb, compression=None, group=unreal.Text
 
 
 def fresh(folder, name, kind, factory):
-    """A new, empty asset; an older one with that name is replaced."""
+    """An asset to fill in. An older one with that name is used again: others may point at it, and then the editor refuses to delete it."""
     path = f"/Game/{folder}/{name}"
     if assets.does_asset_exist(path):
+        old = assets.load_asset(path)
+        if isinstance(old, kind):
+            return old
         assets.delete_asset(path)
     made = tools.create_asset(name, f"/Game/{folder}", kind, factory)
     if not made:
@@ -43,11 +47,28 @@ def fresh(folder, name, kind, factory):
     return made
 
 
+def unchanged(path, file):
+    """The asset at `path` when it was made from the file as it is now, else nothing. `made_from` puts the mark on it."""
+    if not assets.does_asset_exist(path):
+        return None
+    asset = assets.load_asset(path)
+    return asset if asset and assets.get_metadata_tag(asset, "orbit_stamp") == stamp(file) else None
+
+
+def made_from(asset, file):
+    assets.set_metadata_tag(asset, "orbit_stamp", stamp(file))
+
+
+def stamp(file):
+    return hashlib.sha1(Path(file).read_bytes()).hexdigest()
+
+
 class Graph:
     """Builds a material. Nodes are placed in rows only so that a person who opens it can read it."""
 
     def __init__(self, folder, name, **settings):
         self.material = fresh(folder, name, unreal.Material, unreal.MaterialFactoryNew())
+        mel.delete_all_material_expressions(self.material)
         for key, value in settings.items():
             self.material.set_editor_property(key, value)
         self.row = 0
@@ -91,7 +112,7 @@ class Graph:
             more.append(slot)
         c.set_editor_property("additional_outputs", more)
         for key, source in inputs.items():
-            node, pin = source if isinstance(source, tuple) else (source, "")
+            node, pin = source if isinstance(source, tuple) else (source, "RGBA" if isinstance(source, unreal.MaterialExpressionVectorParameter) else "")
             if not mel.connect_material_expressions(node, pin, c, key):
                 raise RuntimeError(f"cannot connect {key}")
         return c

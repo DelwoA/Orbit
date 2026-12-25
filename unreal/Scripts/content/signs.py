@@ -20,7 +20,7 @@ def material():
     """Its code is in Shaders/Sign.ush."""
     g = Graph(FOLDER, "M_Sign")
     shared = oc.assets.load_asset("/Game/Land/MPC_Weather")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), oc.assets.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
     uv = g.node("TextureCoordinate")
     dx, dy = g.node("DDX"), g.node("DDY")
     for n in (dx, dy):
@@ -52,16 +52,13 @@ def picture(page, kind):
     """One texture of a page. The colours keep their full size; relief and roughness are fine at half of it."""
     path = f"/Game/{FOLDER}/Pages/T_{page['name']}_{kind}"
     file = SOURCE / "pages" / page["files"][kind]
-    stamp = f"{file.stat().st_size}"
-    if oc.assets.does_asset_exist(path):
-        t = oc.assets.load_asset(path)
-        if oc.assets.get_metadata_tag(t, "orbit_stamp") == stamp:
-            return t
+    if t := oc.unchanged(path, file):
+        return t
     how = SETTINGS.TC_NORMALMAP if kind == "normal" else SETTINGS.TC_BC7 if kind == "surface" or page["cut_out"] or page["group"] == "tower" else SETTINGS.TC_DEFAULT
     t = oc.import_texture(file, f"{FOLDER}/Pages", f"T_{page['name']}_{kind}", kind == "color", how, tile=False)
     if kind != "color":
         t.set_editor_property("max_texture_size", 2048 if page["group"] == "tower" else 1024)
-    oc.assets.set_metadata_tag(t, "orbit_stamp", stamp)
+    oc.made_from(t, file)
     oc.assets.save_loaded_asset(t)
     return t
 

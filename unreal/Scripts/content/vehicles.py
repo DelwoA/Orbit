@@ -34,7 +34,7 @@ def body():
     g = Graph(FOLDER, "M_Vehicle")
     shared = oc.assets.load_asset("/Game/Land/MPC_Weather")
     noise = oc.assets.load_asset("/Game/Land/T_Noise")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), oc.assets.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
     uv = g.node("TextureCoordinate")
     bumps = g.node("TextureSampleParameter2D", parameter_name="Bumps", texture=flat, sampler_type=SAMPLER.SAMPLERTYPE_NORMAL)
     data = common(g)

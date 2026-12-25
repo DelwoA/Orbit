@@ -20,7 +20,7 @@ def material(name, leaf):
     """Its code is in Shaders/Plant.ush. Leaves let light through, everything else does not."""
     g = Graph(FOLDER, name, two_sided=leaf)
     shared = oc.assets.load_asset("/Game/Land/MPC_Weather")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), oc.assets.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
     number = lambda k, value: g.node("PerInstanceCustomData", data_index=k, const_default_value=value)
     seed, bend, world = number(4, 0.5), g.node("TextureCoordinate", coordinate_index=1), g.node("WorldPosition")
     inputs = dict(Skin=g.vector("Skin", (1, 1, 1, 0)), Map=g.vector("Map", (1, 0.6, 0, 0)), Mean=g.vector("Mean", (1, 1, 1, 0)), Uv=g.node("TextureCoordinate"), Bend=bend,
