@@ -39,8 +39,8 @@ Taken on 25 December 2026 from the README, the options and the 63 tests of the G
 | 28 | A photo with P; gamepads | the photo yes; the buttons of gamepads are set up as before, but nobody has held one |
 | 29 | Sounds of engines, street, weather, voices, blows and steps, none too loud | yes, measured; nobody has listened to it yet |
 | | **Updates** | |
-| 30 | Asks GitHub at the start, shows a new version, downloads while one plays, installs at the next start, survives a full disk or an interruption | |
-| 31 | An installed Godot version 0.2.2 or 0.2.3 finds the Unreal version by itself; a Mac with an M1 is not offered it | |
+| 30 | Asks GitHub at the start, shows a new version, downloads while one plays, installs at the next start, survives a full disk or an interruption | yes in 48 tests with stand-ins for the app and for GitHub; from one Unreal version to the next it can only be tried with 0.3.1 |
+| 31 | An installed Godot version 0.2.2 or 0.2.3 finds the Unreal version by itself; a Mac with an M1 is not offered it | yes: 0.2.3 and 0.2.4 were updated to the finished 0.3.0. On an M1, 0.2.4 does not offer it; 0.2.2 and 0.2.3 do, and there 0.3.0 says at its start that it needs an M2 |
 
 ## Different on purpose
 
