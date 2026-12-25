@@ -135,10 +135,10 @@ def flat_oval(tile, w, bends=(0.2, 0.6)):
 
 # ---------------------------------------------------------------- the trees of gardens
 
-def jak(p, height, stem, half, clumps, trunk, leaves, fruits, lean=0.1):
+def jak(p, height, stem, half, clumps, trunk, leaves, fruits, lean=0.1, step=0.42):
     """Artocarpus heterophyllus, kos: a dense dark dome, stiff glossy leaves, and fruit up to half a metre long on the trunk and the thick branches."""
-    b = crown(p, height, stem, half, clumps, half[0] * 0.44, trunk, "bark_smooth", (0.78, 0.76, 0.72), low=-0.62, lean=lean, first=3, per=30, inside=0.25)
-    dress(p, b, flat_oval("leaf", 0.27), leaves, 0.255, (1.02, 1.12, 1.0), back=3, spray=(8, half[0] * 0.17), along=0.55, out=0.75, droop=0.05, up=0.7, old=0.012, vary=0.18)
+    b = crown(p, height, stem, half, clumps, half[0] * 0.44, trunk, "bark_smooth", (0.78, 0.76, 0.72), low=-0.62, lean=lean, first=3, per=30, inside=0.35, step=step)
+    dress(p, b, flat_oval("leaf", 0.27), leaves, 0.255, (1.02, 1.12, 1.0), back=3, spray=(8, 0.35 + half[0] * 0.10), along=0.55, out=0.75, droop=0.05, up=0.7, old=0.012, vary=0.18)
     thick = np.nonzero((b.r > trunk * 0.33) & (b.at[:, 1] > 0.7))[0]
     for k in p.rng.choice(thick, min(fruits, len(thick)), replace=False):
         a = heading(p.rng.uniform(0, TAU))
@@ -152,36 +152,36 @@ def jak(p, height, stem, half, clumps, trunk, leaves, fruits, lean=0.1):
 
 @plant("Jak", trunk=0.27, light=True)
 def _(p):
-    b = jak(p, 11.5, 2.6, (3.9, 4.6, 3.8), 34, 0.27, 15500, 11)
+    b = jak(p, 11.5, 2.6, (3.9, 4.6, 3.8), 46, 0.27, 15500, 11)
     return light("JakFar", p, 42, wood_of(b), dark=0.72)
 
 
 @plant("JakYoung", trunk=0.13, light=True)
 def _(p):
-    b = jak(p, 7.2, 1.7, (2.2, 2.8, 2.2), 20, 0.13, 7200, 3, 0.15)
+    b = jak(p, 7.2, 1.7, (2.2, 2.8, 2.2), 34, 0.13, 10500, 3, 0.15, 0.27)
     return light("JakYoungFar", p, 28, wood_of(b, 4), dark=0.72)
 
 
 MANGO_YOUNG = ((2.6, 1.05, 1.1), 0.16)
 
 
-def mango(p, height, stem, half, clumps, trunk, count, fruits):
+def mango(p, height, stem, half, clumps, trunk, count, fruits, step=0.42):
     """Mangifera indica: a heavy round crown, long leaves that hang in tufts, new ones copper red."""
-    b = crown(p, height, stem, half, clumps, half[0] * 0.42, trunk, "bark_cracked", low=-0.7, first=3, per=26, lean=0.2, sag=0.012, inside=0.25)
-    places = dress(p, b, flat_lance("leaf", 0.13), count, 0.31, (1.02, 1.12, 1.0), back=3, spray=(9, half[0] * 0.14), along=0.55, out=0.75, droop=0.5, up=0.65, young=MANGO_YOUNG, old=0.012, vary=0.17)
+    b = crown(p, height, stem, half, clumps, half[0] * 0.42, trunk, "bark_cracked", low=-0.7, first=3, per=26, lean=0.2, sag=0.012, inside=0.35, step=step)
+    places = dress(p, b, flat_lance("leaf", 0.13), count, 0.31, (1.02, 1.12, 1.0), back=3, spray=(9, 0.32 + half[0] * 0.075), along=0.55, out=0.75, droop=0.5, up=0.65, young=MANGO_YOUNG, old=0.012, vary=0.17)
     fruit(p, b, places, fruits, 0.042, (0.26, 0.34, 0.06), squash=1.35, stalk=0.28, group=2)
     return b
 
 
 @plant("Mango", trunk=0.32, light=True)
 def _(p):
-    b = mango(p, 10.0, 2.1, (4.7, 4.2, 4.6), 42, 0.32, 21000, 34)
+    b = mango(p, 10.0, 2.1, (4.7, 4.2, 4.6), 54, 0.32, 21000, 34)
     return light("MangoFar", p, 46, wood_of(b), dark=0.72)
 
 
 @plant("MangoYoung", trunk=0.12, light=True)
 def _(p):
-    b = mango(p, 5.6, 1.4, (2.3, 2.2, 2.3), 20, 0.12, 8200, 14)
+    b = mango(p, 5.6, 1.4, (2.3, 2.2, 2.3), 36, 0.12, 11500, 14, 0.27)
     return light("MangoYoungFar", p, 26, wood_of(b, 4), dark=0.72)
 
 
@@ -200,7 +200,7 @@ def _(p):
 @plant("Rambutan", trunk=0.14, light=True)
 def _(p):
     """Nephelium lappaceum: low and round, with bunches of hairy red fruit."""
-    b = crown(p, 6.4, 1.2, (2.9, 2.6, 2.9), 20, 1.15, 0.14, "bark_cracked", step=0.36, low=-0.75, first=2, per=22, sag=0.02)
+    b = crown(p, 6.4, 1.2, (2.9, 2.6, 2.9), 30, 1.15, 0.14, "bark_cracked", step=0.32, low=-0.75, first=2, per=22, sag=0.02)
     places = dress(p, b, flat_oval("leaf", 0.22), 11000, 0.215, (1.12, 1.2, 1.0), back=3, spray=(8, 0.45), along=0.5, out=0.8, droop=0.3, up=0.75, old=0.015, vary=0.17)
     hairs = leaf("petal", [0.10], [0.2], mid=False)
     at, d, near, sway, phase = places
@@ -218,7 +218,7 @@ def _(p):
 @plant("Jambu", trunk=0.12, light=True)
 def _(p):
     """Syzygium: a narrow dense cone of large leaves, pink bells of fruit close to the twigs."""
-    b = crown(p, 6.8, 1.0, (1.9, 3.0, 1.9), 18, 0.95, 0.12, "bark_cracked", (1.1, 1.0, 0.95), step=0.36, low=-0.85, first=2, per=20, lift=0.05)
+    b = crown(p, 6.8, 1.0, (1.9, 3.0, 1.9), 30, 0.95, 0.12, "bark_cracked", (1.1, 1.0, 0.95), step=0.28, low=-0.85, first=2, per=20, lift=0.05)
     places = dress(p, b, flat_oval("leaf", 0.20, (0.3, 0.7)), 8600, 0.25, (1.15, 1.22, 1.02), back=3, spray=(8, 0.42), along=0.45, out=0.8, droop=0.35, up=0.7, young=((1.9, 1.5, 0.9), 0.14), old=0.012)
     fruit(p, b, places, 40, 0.030, (0.62, 0.10, 0.09), squash=1.25, stalk=0.05, group=3)
     return light("JambuFar", p, 26, wood_of(b, 3), dark=0.74)
@@ -272,10 +272,10 @@ def _(p):
 @plant("Rubber", trunk=0.14, light=True)
 def _(p):
     """Hevea brasiliensis: rows of straight trunks with the slanted cut and the cup of the tapper, crowns that start high up."""
-    b = crown(p, 14.0, 6.2, (2.6, 4.0, 2.6), 20, 1.15, 0.14, "bark_smooth", (0.92, 0.86, 0.76), step=0.5, low=-0.7, first=9, per=16, lift=0.10, foot=(0.2, 0.25))
+    b = crown(p, 14.0, 6.2, (2.6, 4.0, 2.6), 32, 1.15, 0.14, "bark_smooth", (0.92, 0.86, 0.76), step=0.4, low=-0.7, first=9, per=16, lift=0.10, foot=(0.2, 0.25))
     one = leaf("leaf", [0.15, 0.17], [0.30, 0.62], mid=False, bend=0.45)
     three = merge([moved(one, a, 0, 1, (0, 0.02, 0)) for a in (-0.85, 0, 0.85)])
-    dress(p, b, three, 5200, 0.22, (1.12, 1.2, 1.0), back=3, spray=(6, 0.55), along=0.4, out=0.85, droop=0.45, up=0.75, old=0.03, stalk=0.6, young=((1.7, 1.1, 0.8), 0.06))
+    dress(p, b, three, 5600, 0.23, (1.12, 1.2, 1.0), back=3, spray=(5, 0.85), along=0.4, out=0.85, droop=0.45, up=0.75, old=0.03, stalk=0.6, young=((1.7, 1.1, 0.8), 0.06))
     y = np.linspace(1.35, 0.95, 9)
     a = np.linspace(-1.6, 1.4, 9)
     k = np.array([np.interp(y, b.at[:14, 1], b.at[:14, i]) for i in (0, 2)]).T
@@ -288,9 +288,9 @@ def _(p):
 @plant("Teak", trunk=0.16, light=True)
 def _(p):
     """Tectona grandis, thekka: straight, with few upright branches and leaves as large as a plate."""
-    b = crown(p, 13.0, 4.2, (2.3, 4.8, 2.3), 20, 1.05, 0.16, "bark_rough", (1.45, 1.4, 1.35), step=0.5, low=-0.8, first=6, per=10, lift=0.16)
+    b = crown(p, 13.0, 4.2, (2.5, 4.8, 2.5), 34, 1.05, 0.16, "bark_rough", (1.45, 1.4, 1.35), step=0.4, low=-0.8, first=6, per=12, lift=0.12)
     kinds = [leaf("big", [0.24, 0.31, 0.20], [0.22, 0.52, 0.80], fold=f, bend=q) for f, q in ((0.2, 0.5), (0.35, 1.0))]
-    dress(p, b, kinds, 3600, 0.43, (1.25, 1.15, 1.0), back=3, spray=(6, 0.55), along=0.45, out=0.8, droop=0.30, up=0.8, old=0.05, stalk=0.05)
+    dress(p, b, kinds, 3600, 0.43, (1.25, 1.22, 1.0), back=3, spray=(5, 0.85), along=0.45, out=0.8, droop=0.30, up=0.8, old=0.05, stalk=0.05)
     return light("TeakFar", p, 32, wood_of(b, 5), dark=0.74)
 
 
@@ -342,10 +342,10 @@ def ribs(rng, count, deep, high, keep=0.08):
 @plant("BoTree", trunk=0.5, light=True)
 def _(p):
     """Ficus religiosa: the sacred fig of temples and road shrines. A pale fluted trunk, wide arms, and heart leaves with a long tip that tremble."""
-    b = crown(p, 11.5, 2.3, (5.6, 4.7, 5.4), 44, 2.0, 0.48, "bark_smooth", (1.12, 1.06, 0.98), low=-0.45, first=3, per=20, foot=(0.55, 0.5), flute=ribs(p.rng, 9, 0.34, 1.3, 0.12), sides=(3, 36), power=2.15,
+    b = crown(p, 11.5, 2.3, (5.6, 4.7, 5.4), 64, 1.9, 0.48, "bark_smooth", (1.12, 1.06, 0.98), low=-0.45, first=3, per=20, foot=(0.55, 0.5), flute=ribs(p.rng, 9, 0.34, 1.3, 0.12), sides=(3, 36), power=2.15,
               wobble=0.22, sag=0.01)
     heart = [leaf("heart", [0.34, 0.33, 0.04], [0.16, 0.42, 0.74], mid=False, bend=q, rake=[-0.08, 0, 0]) for q in (0.3, 0.7)]
-    dress(p, b, heart, 15500, 0.225, (1.22, 1.35, 1.05), back=3, spray=(8, 0.75), along=0.25, out=0.75, droop=0.95, up=0.55, old=0.015, stalk=0.45, flutter=0.22, young=((2.2, 1.35, 1.0), 0.10))
+    dress(p, b, heart, 20600, 0.245, (1.22, 1.35, 1.05), back=3, spray=(8, 1.0), along=0.25, out=0.75, droop=0.95, up=0.55, old=0.015, stalk=0.45, flutter=0.22, young=((2.2, 1.35, 1.0), 0.10))
     return light("BoTreeFar", p, 48, wood_of(b, 8), dark=0.74)
 
 
@@ -383,9 +383,9 @@ PINNA = [feather(q) for q in (0.1, 0.5)]
 @plant("RainTree", trunk=0.5, light=True)
 def _(p):
     """Samanea saman, mara: the great umbrella over old main roads, wider than it is high."""
-    b = crown(p, 14.0, 3.6, (9.8, 3.6, 9.4), 46, 2.6, 0.50, "bark_rough", (0.95, 0.95, 0.92), step=0.65, low=-0.15, flat=0.55, first=4, per=15, inside=0.25, foot=(0.35, 0.5), power=2.1, lift=0.05,
+    b = crown(p, 14.0, 3.6, (9.8, 3.6, 9.4), 74, 2.3, 0.50, "bark_rough", (0.95, 0.95, 0.92), step=0.55, low=-0.15, flat=0.55, first=4, per=15, inside=0.25, foot=(0.35, 0.5), power=2.1, lift=0.05,
               middle=(0, 10.4, 0), sag=0.004)
-    dress(p, b, PINNA, 6600, 0.45, (1.2, 1.25, 1.0), back=2, along=0.4, out=0.85, droop=0.18, up=1.1, old=0.01, loose=0.22, vary=0.15)
+    dress(p, b, PINNA, 6000, 0.52, (1.35, 1.45, 1.05), back=3, spray=(4, 1.0), along=0.5, out=0.85, droop=0.18, up=1.1, old=0.01, loose=0.22, vary=0.15)
     pink = leaf("petal", [0.20], [0.6], mid=False, tip=0.16)
     high = np.nonzero((b.back == 0) & (b.at[:, 1] > 10.8))[0]
     for k in p.rng.choice(high, min(90, len(high)), replace=False):
@@ -397,23 +397,23 @@ def _(p):
 @plant("Flamboyant", trunk=0.24, light=True)
 def _(p):
     """Delonix regia, mal mara: a flat crown of feather leaves that turns red with flowers."""
-    b = crown(p, 8.0, 2.2, (5.0, 2.4, 4.8), 30, 1.65, 0.24, "bark_smooth", (0.95, 0.88, 0.80), step=0.5, low=-0.2, flat=0.55, first=3, per=14, inside=0.25, power=2.1, middle=(0, 5.7, 0), sag=0.012, foot=(0.7, 0.4),
+    b = crown(p, 8.0, 2.2, (5.0, 2.4, 4.8), 46, 1.5, 0.24, "bark_smooth", (0.95, 0.88, 0.80), step=0.5, low=-0.2, flat=0.55, first=3, per=14, inside=0.25, power=2.1, middle=(0, 5.7, 0), sag=0.012, foot=(0.7, 0.4),
               flute=ribs(p.rng, 6, 0.25, 0.6, 0.03), sides=(3, 24))
-    dress(p, b, PINNA, 4200, 0.46, (1.35, 1.35, 1.0), back=2, along=0.4, out=0.85, droop=0.35, up=1.0, old=0.01)
+    dress(p, b, PINNA, 4200, 0.46, (1.45, 1.5, 1.05), back=2, spray=(4, 0.6), along=0.5, out=0.85, droop=0.25, up=1.1, old=0.01)
     petal = [leaf("petal", [0.16, 0.36], [0.35, 0.72], mid=False, bend=q, tip=0.12) for q in (0.3, 0.9)]
     ends = np.nonzero((b.back <= 1) & (b.at[:, 1] > 5.0))[0]
     red = []
     for k in ends:
-        if np.modf(np.abs(np.sin(b.phase[k] * 77)) * 31)[0] > 0.72:
+        if np.modf(np.abs(np.sin(b.phase[k] * 77)) * 31)[0] > 0.92:
             continue
-        for j in range(5):
-            q = b.at[k] + heading(p.rng.uniform(0, TAU), 0.5) * p.rng.uniform(0.05, 0.26) + UP * 0.12
+        for j in range(9):
+            q = b.at[k] + heading(p.rng.uniform(0, TAU), 0.5) * p.rng.uniform(0.1, 0.75) + UP * p.rng.uniform(0.15, 0.5)
             turn = np.arange(5) / 5 * TAU + p.rng.uniform(0, 1)
             o = heading(turn, 0.35)
             c = np.tile([0.95, 0.085, 0.022], (5, 1)) * p.rng.uniform(0.75, 1.1)
             if j == 0:
                 c[0] = [1.2, 0.75, 0.35]
-            p.leaves(petal, np.tile(q, (5, 1)), o, UP, 0.085, c, b.sway[k], 0.05, b.phase[k], count=False)
+            p.leaves(petal, np.tile(q, (5, 1)), o, UP, 0.12, c, b.sway[k], 0.05, b.phase[k], count=False)
             red.append(q)
     far = light("FlamboyantFar", p, 40, wood_of(b, 8), dark=0.78)
     red = np.array(red)
@@ -469,7 +469,7 @@ def _(p):
                 o = (x * np.cos(t)[:, None] + np.cross(axis, x) * np.sin(t)[:, None]) + axis * 0.45
                 p.leaves(petal, np.tile(q, (5, 1)), o, axis, 0.048, np.array([1.3, 1.25, 1.12]), s + 0.03, 0.02, phase, count=False)
                 p.ball("fruit", q + axis * 0.004, 0.008, np.array([0.75, 0.45, 0.03]) * 2, sway=s + 0.03, phase=phase, rings=3, sides=5)
-    far = light("AraliyaFar", p, 26, [], dark=0.85, tris=8)
+    far = light("AraliyaFar", p, 26, [], dark=0.85, points=10)
     far.tube("bark_smooth", [[0, 0, 0], [0.09, 1.2, 0.03]], [0.15, 0.11], 5, 1.1)
     for end, d, phase in tips[::5]:
         far.tube("bark_smooth", [[0.09, 1.2, 0.03], end * np.array([0.6, 0.8, 0.6]), end], [0.08, 0.05, 0.03], 3, 1.1, sway=[0.03, 0.2, 0.3], phase=phase)

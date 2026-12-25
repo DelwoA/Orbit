@@ -105,7 +105,7 @@ void Planter::water()
 			Rng r = site.seed(cell, 44);
 			const Vec2 p = cell + Vec2{r.range(-0.7f, 0.7f), r.range(-0.7f, 0.7f)}, w = site.world(p);
 			const float deep = site.depth(p), y = site.ground(p);
-			if (!site.inside(p, 0.2f) || deep < -0.4f || site.road(p) < 1.0f || site.house(p) < 1.0f || site.deck(p, 1.5f) < y + deep + 2.5f) { continue; }
+			if (!site.inside(p, 0.2f) || deep < -0.4f || site.road(p) < 1.0f || site.house(p) < 2.0f || site.deck(p, 1.5f) < y + deep + 2.5f) { continue; }
 			const float shore = noise(w, 47, 45), mat = noise(w, 23, 46), size = r.range(0.75f, 1.2f);
 			const auto float_ = [&](T id, float s) { put(id, up(p, y + deep), r.range(0, 2 * Pi), Range::Middle, {s, s, s}, tint(id, r), r.unit() * 0.4f); };
 			if (deep < 0.55f)                                 // wet feet

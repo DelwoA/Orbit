@@ -153,26 +153,6 @@ def street_slots(facts):
     return out
 
 
-def meshes(folder, source, names, materials, words):
-    todo = [n for n in names if not words or any(w.lower() in n.lower() for w in words)]
-    failed, same = [], 0
-    with unreal.ScopedSlowTask(len(todo), folder) as task:
-        for n in todo:
-            task.enter_progress_frame(1)
-            file = source / f"{n}.glb"
-            if not words and oc.unchanged(f"/Game/{folder}/{n}", file):
-                same += 1
-                continue
-            mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{folder}/{n}", materials, "", True)
-            if mesh:
-                oc.made_from(mesh, file)
-            if not mesh or not oc.assets.save_loaded_asset(mesh):
-                failed.append(n)
-    unreal.log(f"{folder}: {len(todo) - len(failed) - same} of {len(todo)} parts made, {same} had not changed")
-    if failed:
-        raise RuntimeError(f"not made: {failed}")
-
-
 MEANS = json.loads((WORK / "means.json").read_text())           # mean roughness of each surface, from pipeline/unreal/means.py
 words = [w for w in sys.argv[1:] if w not in ("materials", "kit", "street")]
 everything = not {"materials", "kit", "street"} & set(sys.argv[1:])
@@ -182,12 +162,12 @@ if everything or "kit" in sys.argv:
     facts = json.loads((WORK / "kit" / "kit.json").read_text())
     slots = kit_slots(facts)
     made = {name: instance("Kit", name, s) for name, s in slots.items()}
-    meshes("Kit", WORK / "kit", facts["parts"], made, words)
+    oc.meshes("Kit", WORK / "kit", facts["parts"], made, words)
 if everything or "street" in sys.argv:
     wire = instance("Street", "wire", dict(metres=1, mapping=0, tint=True, rough=0.55, metal=0, colour=(1, 1, 1)))
     if not oc.assets.save_loaded_asset(unreal.OrbitMake.make_mesh(str(WORK / "basics" / "Line.glb"), "/Game/Street/Line", {"wire": wire}, "", True)):
         raise RuntimeError("Line was not made")
     facts = json.loads((WORK / "street" / "street.json").read_text())
     made = {name: instance("Street", name, s) for name, s in street_slots(facts).items()}
-    meshes("Street", WORK / "street", facts["parts"], made, words)
+    oc.meshes("Street", WORK / "street", facts["parts"], made, words)
 unreal.log("parts.py finished")

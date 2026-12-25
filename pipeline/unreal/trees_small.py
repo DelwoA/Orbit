@@ -42,7 +42,7 @@ def flowers(p, b, count, size, c, petals=5, cup=0.5, wide=0.30, centre=None, top
         o = (x * np.cos(t)[:, None] + np.cross(axis, x) * np.sin(t)[:, None]) + axis * cup
         p.leaves(kinds, np.tile(q, (petals, 1)), o, axis, size, np.asarray(c) * p.rng.uniform(0.85, 1.1), b.sway[k], 0.04, b.phase[k], count=False)
         if centre is not None:
-            p.tube("fruit", [q, q + axis * size * 0.95], [size * 0.03, size * 0.06], 4, np.asarray(centre) * 2, tile="plain", sway=b.sway[k], phase=b.phase[k], cap=True)
+            p.tube("fruit", [q, q + axis * size * 0.95], [size * 0.02, size * 0.035], 4, np.asarray(centre) * 2, tile="plain", sway=b.sway[k], phase=b.phase[k], cap=True)
 
 
 @plant("Hibiscus")
@@ -489,10 +489,10 @@ def rice(p, blades, long, lean, kinds, c, dry, heads=0, vary=0.12):
         tilt = p.rng.uniform(0.05, 0.35, len(k))
         d = UP * np.cos(tilt)[:, None] + o * np.sin(tilt)[:, None]
         h, phase = p.rng.uniform(0.50, 0.66, len(k)) * size[k], p.rng.random(n)[k]
-        straw = leaf("dry", [], [], foot=0.004, tip=0.003, mid=False)
-        p.leaves(straw, hills[k], d, -o, h, np.array([3.2, 2.9, 2.0]), 0.0, 0.7, phase)
-        ear = [leaf("dry", [0.085, 0.070], [0.30, 0.68], mid=False, foot=0.02, bend=q) for q in (1.4, 2.2)]
-        p.leaves(ear, hills[k] + d * h[:, None], d, -o, p.rng.uniform(0.17, 0.25, len(k)), np.array([4.6, 4.3, 2.2]) * p.rng.uniform(0.8, 1.15, (len(k), 1)), 0.7, 0.2, phase)
+        straw = leaf("petal", [], [], foot=0.004, tip=0.003, mid=False)
+        p.leaves(straw, hills[k], d, -o, h, np.array([0.36, 0.33, 0.11]), 0.0, 0.7, phase)
+        ear = [leaf("petal", [0.085, 0.070], [0.30, 0.68], mid=False, foot=0.02, bend=q) for q in (1.4, 2.2)]
+        p.leaves(ear, hills[k] + d * h[:, None], d, -o, p.rng.uniform(0.17, 0.25, len(k)), np.array([0.52, 0.41, 0.14]) * p.rng.uniform(0.8, 1.15, (len(k), 1)), 0.7, 0.2, phase)
 
 
 @plant("RiceYoung")

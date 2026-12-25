@@ -1,7 +1,7 @@
 """Draws the plants of trees.py in Blender, to judge them by eye. Always through the gate, from the root of the repository:
 
   unreal/Scripts/gate.sh blender -b -P pipeline/unreal/trees_preview.py -- sheet out.png Name Name ...     beside a figure of 1.7 m
-  unreal/Scripts/gate.sh blender -b -P pipeline/unreal/trees_preview.py -- scene scene.json out.png [view ...]
+  unreal/Scripts/gate.sh blender -b -P pipeline/unreal/trees_preview.py -- scene scene.json out.png <eye x> <eye z> <look x> <look z>
 
 One picture for each start, with one or two big trees or a handful of small ones: Blender needs about 1 MB for every 1,000 triangles, and this Mac has little to spare.
 The scene comes from the tests: ORBIT_TREES_DUMP="<cx>_<cz>" writes it, see unreal/Tests/Core/test_trees_real.cpp. Its ground, houses and walls are
@@ -230,9 +230,87 @@ def sheet(out, names, width=1300, samples=40):
     shoot(out)
 
 
+def scene(source, out, ex, ez, lx, lz, full=42.0, samples=32):
+    """A piece of a real square: the plants of the rules, with plain ground, houses and walls. ex, ez: the eye. lx, lz: where it looks."""
+    s = json.loads(Path(source).read_text())
+    height = np.array(s["height"]).reshape(65, 65)
+    ctrl, soil = np.array(s["ctrl"]).reshape(512, 512, 3), np.array(s["soil"]).reshape(64, 64, 3)
+
+    def level(x, z):
+        x, z = np.clip(x, 0, 255.9) / 4, np.clip(z, 0, 255.9) / 4
+        i, j = np.floor(x).astype(int), np.floor(z).astype(int)
+        u, v = x - i, z - j
+        return (height[j, i] * (1 - u) + height[j, i + 1] * u) * (1 - v) + (height[j + 1, i] * (1 - u) + height[j + 1, i + 1] * u) * v
+
+    ahead = np.array([lx - ex, lz - ez]) / math.hypot(lx - ex, lz - ez)
+    seen = lambda x, z, far: (away := math.hypot(x - ex, z - ez)) < far and (away < 9 or ((x - ex) * ahead[0] + (z - ez) * ahead[1]) > 0.62 * away)
+    studio(1400, 800, samples, sun=(52, 205))
+    x, z = np.meshgrid(np.arange(0, 256.01, 0.5), np.arange(0, 256.01, 0.5))
+    mesh = bpy.data.meshes.new("ground")
+    n = x.shape[0]
+    k = (np.arange(n - 1)[:, None] * n + np.arange(n - 1)).ravel()
+    mesh.from_pydata(np.stack([x, -z, level(x, z)], -1).reshape(-1, 3), [], np.stack([k, k + n, k + n + 1, k + 1], 1))
+    pick = lambda a, f: a[np.clip((z * f).astype(int), 0, a.shape[0] - 1), np.clip((x * f).astype(int), 0, a.shape[1] - 1)]
+    c, g = pick(ctrl, 2), pick(soil, 0.25) / 255
+    earth = np.array([0.16, 0.10, 0.055]) * (1 - g[..., :1] * 0.3) * (1 - g[..., 1:2] * 0.45)
+    colour = np.where(c[..., :1] > 128, [0.075, 0.073, 0.07], np.where(c[..., 2:] > 128, [0.24, 0.21, 0.17], earth))
+    layer = mesh.color_attributes.new("Color", "FLOAT_COLOR", "POINT")
+    layer.data.foreach_set("color", np.dstack([colour, np.ones(x.shape)]).ravel())
+    for face in mesh.polygons:
+        face.use_smooth = True
+    m = plain("land", (0, 0, 0), 0.95)
+    paint = m.node_tree.nodes.new("ShaderNodeVertexColor")
+    paint.layer_name = "Color"
+    link(m.node_tree, paint.outputs[0], next(q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Base Color"])
+    mesh.materials.append(m)
+    bpy.context.collection.objects.link(bpy.data.objects.new("ground", mesh))
+
+    wet = np.array(s["water"])
+    if (wet > -900).any():
+        bpy.ops.mesh.primitive_plane_add(size=1)
+        o = bpy.context.object
+        o.scale, o.location = (256, 256, 1), (128, -128, wet[wet > -900].max())
+        o.data.materials.append(plain("water", (0.035, 0.045, 0.03), 0.08))
+
+    def box(name, material, at, half, yaw):
+        bpy.ops.mesh.primitive_cube_add(size=2)
+        o = bpy.context.object
+        o.scale, o.location, o.rotation_euler = (half[0], half[2], half[1]), AXES @ Vector(at), (0, 0, -yaw)
+        o.data.materials.append(material)
+        return o
+    lime, tiles, cement = plain("lime", (0.62, 0.55, 0.42)), plain("tiles", (0.30, 0.10, 0.05)), plain("cement", (0.36, 0.34, 0.30))
+    for hx, hy, hz, a, b, yaw in s["houses"]:
+        if seen(hx, hz, 90):
+            box("house", lime, (hx, hy + 1.6, hz), (a, 1.9, b), yaw)
+            roof = box("roof", tiles, (hx, hy + 4.4, hz), (a + 0.7, 0.9, b + 0.7), yaw)
+            for v in roof.data.vertices:
+                if v.co.z > 0:
+                    v.co.x *= 0.5 if a > b else 0.04
+                    v.co.y *= 0.04 if a > b else 0.5
+    for w in np.array(s["walls"]).reshape(-1, 9):
+        a, b = w[[0, 2]] - s["corner"], w[[3, 5]] - s["corner"]
+        if w[6] > 0 and w[6] != 4 and seen(*(a + b) / 2, 70):
+            box("wall", cement, ((a[0] + b[0]) / 2, (w[1] + w[4]) / 2 + w[7] / 2, (a[1] + b[1]) / 2), (np.hypot(*(b - a)) / 2, w[7] / 2 + 0.1, 0.06), math.atan2(b[1] - a[1], b[0] - a[0]))
+
+    for name, _, px, py, pz, yaw, pitch, sx, sy, sz, r, g, b in s["parts"]:
+        light = name.endswith("Far")
+        big = light or f"{name}Far" in TABLE["parts"]
+        away = math.hypot(px - ex, pz - ez)
+        if (light and away > full or big and not light and away <= full or not big and away < 45) and seen(px, pz, 140):
+            stand(mesh_of(name), (px, py, pz), yaw, pitch, (sx, sy, sz), (r, g, b))
+    for kind, px, py, pz, yaw, size, r, g, b in s["grass"]:
+        if seen(px, pz, 26):
+            stand(mesh_of(s["names"][int(kind)]), (px, py, pz), yaw, 0, (size,) * 3, (r, g, b))
+    eye = float(level(np.array(ex), np.array(ez))) + 1.65
+    camera((ex, eye, ez), (lx, float(level(np.array(lx), np.array(lz))) + 2.2, lz), 26)
+    shoot(out)
+
+
 if __name__ == "__main__":
     kind, *rest = sys.argv[sys.argv.index("--") + 1:]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.preferences.addon_enable(module="cycles")
     if kind == "sheet":
         sheet(rest[0], rest[1:])
+    else:
+        scene(rest[0], rest[1], *map(float, rest[2:]))

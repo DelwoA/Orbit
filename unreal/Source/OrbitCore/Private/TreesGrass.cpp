@@ -31,7 +31,8 @@ void growGrass(const Arrays& chunk, int cx, int cz, int tileX, int tileZ, std::v
 		{
 			const Plot plot = plotAt(w);
 			const bool rice = plot.stage != Plot::Stage::Fallow && plot.stage != Plot::Stage::Marsh;
-			if (rice && !plot.onBund()) { continue; }
+			if (rice && !plot.onBund() && road > 2.2f && site.house(p) > 2.5f) { continue; }     // paddies() plants no rice nearer than that
+			if (site.house(p) < 0.12f) { continue; }
 			thick = rice ? 0.95f : 0.6f;
 			high = rice ? 0.35f + 0.3f * lush : 0.5f + 0.5f * lush;
 		}

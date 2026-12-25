@@ -82,10 +82,5 @@ if everything or "materials" in sys.argv:
     unreal.log(f"made {material('M_Leaf', True).get_path_name()} and {material('M_Bark', False).get_path_name()}")
 if everything or "meshes" in sys.argv:
     slots = {name: instance(name, s) for name, s in FACTS["slots"].items()}
-    todo = [n for n in FACTS["parts"] if not words or any(w.lower() in n.lower() for w in words)]
-    for n in todo:
-        mesh = unreal.OrbitMake.make_mesh(str(WORK / "trees" / f"{n}.glb"), f"/Game/{FOLDER}/{n}", slots, "", True)
-        if not mesh or not oc.assets.save_loaded_asset(mesh):
-            raise RuntimeError(f"{n} was not made")
-    unreal.log(f"{len(todo)} plants made")
+    oc.meshes(FOLDER, WORK / "trees", FACTS["parts"], slots, words)
 unreal.log("trees.py finished")

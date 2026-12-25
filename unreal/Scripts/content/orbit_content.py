@@ -72,6 +72,27 @@ def stamp(file):
     return hashlib.sha1(Path(file).read_bytes()).hexdigest()
 
 
+def meshes(folder, source, names, materials, words):
+    """A mesh in /Game/<folder> for each .glb of `source`: those whose name holds one of the words, or without words all that have changed."""
+    todo = [n for n in names if not words or any(w.lower() in n.lower() for w in words)]
+    failed, same = [], 0
+    with unreal.ScopedSlowTask(len(todo), folder) as task:
+        for n in todo:
+            task.enter_progress_frame(1)
+            file = source / f"{n}.glb"
+            if not words and unchanged(f"/Game/{folder}/{n}", file):
+                same += 1
+                continue
+            mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{folder}/{n}", materials, "", True)
+            if mesh:
+                made_from(mesh, file)
+            if not mesh or not assets.save_loaded_asset(mesh):
+                failed.append(n)
+    unreal.log(f"{folder}: {len(todo) - len(failed) - same} of {len(todo)} parts made, {same} had not changed")
+    if failed:
+        raise RuntimeError(f"not made: {failed}")
+
+
 class Graph:
     """Builds a material. Nodes are placed in rows only so that a person who opens it can read it."""
 

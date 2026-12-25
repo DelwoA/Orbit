@@ -321,6 +321,10 @@ class Branches:
         if trunk:
             self.r *= trunk / self.r[0]
             self.r = np.maximum(self.r, tip)
+        for i in range(1, n):                               # a trunk gets thinner slowly, also above a fork
+            q = self.parent[i]
+            if self.r[i] > self.r[q] * 0.45:
+                self.r[i] = max(self.r[i], self.r[q] * 0.90)
         self.ends = kids == 0
         self.dir = np.zeros((n, 3))
         self.far = np.zeros(n)
@@ -422,7 +426,11 @@ def shoots(b, per, back=2, spread=1.0, rng=None, thin=None):
 
 # ---------------------------------------------------------------- the light version
 
-def light(name, plant, count, wood=(), dark=0.80, tris=10, soft=0.55):
+def turn_y(a):
+    return np.array([(np.cos(a), 0, -np.sin(a)), (0, 1, 0), (np.sin(a), 0, np.cos(a))])
+
+
+def light(name, plant, count, wood=(), dark=0.80, points=14, soft=0.55):
     """The same plant for far away: every clump of leaves becomes one closed lump of about the same outline. wood: trunk and big branches as
     (path, radius, slot, colour)."""
     far = Plant(name)
@@ -434,15 +442,19 @@ def light(name, plant, count, wood=(), dark=0.80, tris=10, soft=0.55):
     centre, which = kmeans2(at, count, seed=7, minit="++")
     lo, hi = at.min(0), at.max(0)
     middle, half = (lo + hi) / 2, np.maximum((hi - lo) / 2, 0.05)
-    look = unit(rng.normal(size=(tris, 3)))
+    h = 1 - (np.arange(points) + 0.5) * 2 / points          # evenly round a ball, so that no lump is flat
+    ball = np.stack([np.cos(np.arange(points) * GOLDEN) * np.sqrt(1 - h * h), h, np.sin(np.arange(points) * GOLDEN) * np.sqrt(1 - h * h)], 1)
+    count = round(count * 0.8)
     for k in range(count):
         mine = at[which == k]
         if len(mine) < 6:
             continue
         o = mine.mean(0)
+        look = ball @ turn_y(rng.uniform(0, TAU))
         d = mine - o
-        reach = np.quantile(d @ look.T, 0.93, axis=0)
-        pts = o + look * reach[:, None] * 1.15
+        reach = np.quantile(d @ look.T, 0.95, axis=0)
+        reach = np.maximum(reach, reach.max() * 0.68)       # the lumps overlap, as the leaves do
+        pts = o + look * reach[:, None] * rng.uniform(1.12, 1.42, (points, 1))
         try:
             hull = ConvexHull(pts)
         except Exception:                                   # a flat clump
@@ -453,10 +465,20 @@ def light(name, plant, count, wood=(), dark=0.80, tris=10, soft=0.55):
         colour = (c[which == k] * area[which == k][:, None]).sum(0) / area[which == k].sum()
         n = unit(unit(pts - o) * (1 - soft) + unit((pts - middle) / half) * soft)
         deep = np.linalg.norm((pts - middle) / half, axis=1)
-        shade = np.clip(0.55 + 0.35 * deep + 0.22 * (pts[:, 1] - middle[1]) / half[1], 0.45, 1.15) * dark
+        shade = np.clip(0.55 + 0.35 * deep + 0.22 * (pts[:, 1] - middle[1]) / half[1], 0.55, 1.2) * dark * 2.2
         size = max(np.linalg.norm(reach), 0.4)
         uv = tile_uv("clump", 0.5 + (pts[:, 0] - o[0]) / size * 0.45, 0.5 + (pts[:, 1] * 0.7 + pts[:, 2] * 0.7 - o[1] * 0.7 - o[2] * 0.7) / size * 0.45)
         far.add("leaf", pts, f, n, uv, colour * shade[:, None], 0.35 + 0.4 * (o[1] / hi[1]), rng.random())
+    # Loose flakes on the outside, so that the edge is ragged and not that of a heap of stones.
+    k = rng.choice(len(at), min(count * 11, len(at)), replace=False, p=(w := np.linalg.norm((at - middle) / half, axis=1) ** 3) / w.sum())
+    out = unit((at[k] - middle) / half)
+    side = unit(np.cross(out, rng.normal(size=out.shape)))
+    size = np.cbrt(np.prod(half)) * rng.uniform(0.05, 0.11, (len(k), 1))
+    tip = unit(out + rng.normal(0, 0.45, out.shape))
+    v = np.stack([at[k] - side * size - tip * size * 0.8, at[k] + side * size - tip * size * 0.8, at[k] + tip * size * 1.6], 1)
+    shade = np.clip(0.72 + 0.35 * (at[k, 1:2] - middle[1]) / half[1], 0.5, 1.15) * dark * 2.2
+    uv = tile_uv("clump", *(0.5 + rng.uniform(-0.4, 0.4, (len(k), 1)) + np.array(q)[None] * 0.08 for q in ((-1, 1, 0), (0, 0, 1))))
+    far.add("leaf", v.reshape(-1, 3), np.arange(len(k) * 3).reshape(-1, 3), np.repeat(unit(out + UP * 0.4), 3, 0), uv.reshape(-1, 2), np.repeat(c[k] * shade, 3, 0), 0.6, rng.random())
     for path, radius, slot, colour in wood:
         far.tube(slot, path, radius, 5, colour)
     return far

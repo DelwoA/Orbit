@@ -135,7 +135,9 @@ void Planter::hedges()
 		for (int k = 0; k < n; ++k)
 		{
 			const Vec2 p = a + d * ((static_cast<float>(k) + 0.5f) / static_cast<float>(n)), e = normal(d) * 0.4f;
-			if (!site.inside(p, 0)) { continue; }
+			bool before = false;
+			for (const int i : doorCells.near(p)) { before |= doorways[static_cast<size_t>(i)].gap(p) < 0.5f; }
+			if (before || !site.inside(p, 0)) { continue; }
 			Rng r = site.seed(p, 21);
 			const float y = std::min({site.ground(p), site.ground(p + e), site.ground(p - e)}), high = h.height * r.range(0.95f, 1.06f) / (s.height * 0.92f);
 			const bool back = r.chance(0.5f);
@@ -319,6 +321,7 @@ void Planter::litter()
 			const Vec2 p = t.at + turned(r.range(0, 2 * Pi)) * (reach * r.range(from, to));
 			const float wide = shapeOf(id).reach[11] * size;
 			if (!site.inside(p, 0.3f) || site.road(p) < wide * 0.8f || site.house(p) < wide || site.depth(p) > -0.05f || standing(p, wide * 0.8f) > site.ground(p) + 0.01f) { return; }
+			for (const int i : doorCells.near(p)) { if (doorways[static_cast<size_t>(i)].gap(p) < wide * 0.5f) { return; } }
 			if (site.paddy(p) > 0.5f || (site.yard(p) < 0 && r.chance(0.7f))) { return; }       // yards are swept
 			small(id, p, size, r, Range::Near, r.unit() * 0.6f);
 		};
