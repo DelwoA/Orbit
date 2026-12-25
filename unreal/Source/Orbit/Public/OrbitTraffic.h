@@ -28,6 +28,13 @@ public:
 	/** Everybody whom physics or the player moves, as of the last frame. */
 	TConstArrayView<orbit::RoadUser> Others() const { return Free; }
 
+	/** The people on foot as the crowd has them now: the next step of the traffic sees them. */
+	void SeeWalkers(std::span<const orbit::RoadUser> Users) { Walkers = TArray<orbit::RoadUser>(Users.data(), int32(Users.size())); }
+	/** The vehicle that shows this car, or null while there is none. */
+	AOrbitVehicle* VehicleOf(uint32 Car) const { const TObjectPtr<AOrbitVehicle>* Found = Shown.Find(Car); return Found ? Found->Get() : nullptr; }
+	/** Vehicles that physics moves: left behind, hit, or driven by the player. */
+	TConstArrayView<TObjectPtr<AOrbitVehicle>> LooseVehicles() const { return Loose; }
+
 	/** The player or the physics takes a vehicle from the traffic. Does nothing when it is not part of it. */
 	void Release(AOrbitVehicle* Vehicle);
 	/** After a jump to another place. */
@@ -44,7 +51,7 @@ private:
 	orbit::RoadNet Roads;
 	TUniquePtr<orbit::Traffic> Rules;
 	orbit::Scene Now;
-	TArray<orbit::RoadUser> Free;
+	TArray<orbit::RoadUser> Free, Walkers;
 	TSet<FIntPoint> Squares;                     // whose fronts and gates the rules know
 
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<AOrbitVehicle>> Shown;                // by TrafficCar::id

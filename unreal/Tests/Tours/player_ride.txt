@@ -1,0 +1,122 @@
+# See player.txt.
+wait 0.5
+# Vehicles: from the right, from the left, and away.
+place -2720 900 0
+look 0 -10
+wait 0.5
+car corolla_e80 2.4 0.8 90
+wait 1
+use
+film in_right 14 0.3
+wait 5
+expect ride
+shot seated
+view eyes
+wait 0.5
+shot dials
+view shoulder
+film drive 12 0.4
+go 1.5
+cars
+go 1.5
+cars
+push 0.5 1 1.5
+push 0 -1 2.5
+wait 0.6
+use
+film out 10 0.25
+wait 4
+expect foot
+clear
+turn 90
+car corolla_e80 2.4 -0.6 -90
+wait 1
+use
+film in_left 14 0.4
+wait 8
+expect ride
+use
+wait 4
+clear
+car pulsar 2.5 0 90
+wait 1
+use
+film bike 10 0.3
+wait 4
+expect ride
+film ride 8 0.3
+go 2
+push 0.6 1 1
+push 0 -1 1.6
+wait 0.5
+use
+wait 3
+clear
+car tuktuk 2.5 0 90
+wait 1
+use
+wait 5
+expect ride
+shot tuktuk
+use
+wait 3
+clear
+
+# Somebody else sits at the wheel.
+turn 90
+car corolla_e80 2.4 0.8 90 0 driver
+wait 1
+use
+film pull 16 0.35
+wait 8
+expect ride
+use
+wait 4
+clear
+
+# Over the bars: into a wall with the motorbike.
+look 0 -8
+car pulsar 1.2 1 0
+wait 1
+use
+wait 5
+expect ride
+box 2 1 6 22
+go 2.2
+film crash 16 0.2
+cars
+go 1.8
+wait 1
+cars
+wait 8
+expect foot
+clear
+
+# Hit by a car, first on foot and then on the motorbike.
+place -2720 900 0
+look 90 -10
+wait 0.5
+car corolla_e80 0 -14 0 40
+film hit 16 0.12
+wait 0.4
+cars
+wait 7
+expect foot
+clear
+look 90 -10
+car pulsar 2 0 90
+wait 1
+use
+wait 5
+expect ride
+car corolla_e80 0 -14 0 40
+film ram 16 0.15
+wait 2
+mark
+wait 1
+film rise 10 0.4
+wait 8
+expect foot
+clear
+
+quit

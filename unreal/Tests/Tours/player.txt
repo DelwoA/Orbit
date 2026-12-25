@@ -1,0 +1,99 @@
+# What the player can do, one after the other, with pictures and checks. The words are explained in Source/Orbit/Private/OrbitBodyDo.cpp.
+# Scripts/tour.sh Tests/Tours/player.json <folder>, then look for "Do:" in the log.
+
+# Moving, on the playing field. Pushing to the side shows him from the side.
+place -2720 900 0
+look 0 -8
+wait 1
+shot stand
+film stroll 8 0.14
+push 1 0 1.8 stroll
+film walk 8 0.14
+push 0.5 0 1.6
+film jog 8 0.1
+push 1 0 1.5
+go 0.6 run
+film sprint 8 0.08
+go 2 run
+film stop 8 0.2
+wait 2
+turn 180
+film spot 6 0.12
+go 0.8 walk
+wait 0.7
+film corner 8 0.12
+go 0.9 run
+push 1 0 0.9 run
+wait 1.5
+go 0.6
+film jump 8 0.12
+jump
+go 1
+wait 0.5
+
+# Falls: a small one, a hard one with a roll, one on the spot.
+lift 2.4
+film land 8 0.12
+wait 1.6
+go 0.5 run
+lift 3.6
+film roll 12 0.14
+go 2 run
+wait 1
+
+# Climbing: 0.5, 1.2, 2 and 3.2 m.
+box 0.5 1 4 2
+mark
+film hop 8 0.14
+go 0.5
+jump
+go 0.6
+wait 0.5
+expect up 0.35
+wait 0.5
+clear
+wait 0.7
+box 1.2 0.25 4 1.6
+mark
+film vault 10 0.13
+go 0.4
+jump
+go 1.4
+wait 0.5
+expect far 1.9
+clear
+box 2 1.5 4 1.6
+mark
+film wall2 12 0.16
+go 0.4
+jump
+go 1.8
+wait 0.8
+expect up 1.8
+clear
+wait 1
+box 3.4 3 6 1.6
+mark
+film wall3 14 0.25
+go 0.4
+jump
+go 2.4
+wait 1.2
+expect up 3.1
+clear
+wait 1.2
+
+# A shop with an upper floor in Piliyandala.
+place -2272.6 -441 52
+look 52 5
+wait 1
+mark
+film shop 24 0.5
+go 1.5
+jump
+go 11
+wait 1
+shot shop_top
+expect up 5
+
+quit

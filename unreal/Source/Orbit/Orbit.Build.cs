@@ -8,6 +8,6 @@ public class Orbit : ModuleRules
 		CppStandard = CppStandardVersion.Cpp20;
 		bUseUnity = false;                        // each file stands alone, and a change builds one file
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "OrbitCore" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Landscape", "Json", "RenderCore", "RHI", "Slate", "SlateCore", "PhysicsCore", "Chaos", "MeshDescription", "StaticMeshDescription" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "AnimationCore", "Landscape", "Json", "RenderCore", "RHI", "Slate", "SlateCore", "PhysicsCore", "Chaos", "MeshDescription", "StaticMeshDescription" });
 	}
 }

@@ -7,6 +7,7 @@
 #include "HAL/IConsoleManager.h"
 #include "OrbitLog.h"
 #include "OrbitMap.h"
+#include "OrbitPeople.h"
 #include "OrbitPlayer.h"
 #include "OrbitSky.h"
 #include "OrbitVehicle.h"
@@ -72,6 +73,13 @@ void AOrbitTraffic::BeginPlay()
 		return;
 	}
 	Rules = MakeUnique<orbit::Traffic>(Roads);
+	// The people need the roads and the vehicles, so they come with them.
+	if (!AOrbitPeople::Get(GetWorld()))
+	{
+		FActorSpawnParameters How;
+		How.ObjectFlags |= RF_Transient;
+		GetWorld()->SpawnActor<AOrbitPeople>(How);
+	}
 }
 
 void AOrbitTraffic::Look()
@@ -97,6 +105,15 @@ void AOrbitTraffic::Look()
 		return World->LineTraceTestByChannel(Eye, OrbitMap::ToUnreal(At) + FVector(0, 0, 150), ECC_Visibility);
 	};
 	if (const AOrbitWorld* Land = AOrbitWorld::Get(World)) { Now.ground = [Land](orbit::Vec2 At) { return float(Land->GroundHeight(At.x * 100, At.y * 100) * 0.01); }; }
+
+	// Only now, when it is known where the player looks from: after a journey the old place is far away.
+	Loose.RemoveAll([this](const TObjectPtr<AOrbitVehicle>& V)
+	{
+		if (!IsValid(V)) { return true; }
+		if (V->bDriven || FVector::DistSquared(V->GetActorLocation(), OrbitMap::ToUnreal(Now.eye)) < FMath::Square(LooseKeepCm)) { return false; }
+		Put(V);
+		return true;
+	});
 
 	Free.Reset();
 	const auto Add = [this](uint32 Id, orbit::RoadUser::Kind What, const FVector& Foot, const FVector& Speed, float Heading, orbit::Vec2 Half)
@@ -134,13 +151,6 @@ void AOrbitTraffic::Tick(float DeltaSeconds)
 	for (const FIntPoint& At : Squares) { if (!There.Contains(At)) { Rules->removeSquare(At.X, At.Y); } }
 	Squares = MoveTemp(There);
 
-	Loose.RemoveAll([this](const TObjectPtr<AOrbitVehicle>& V)
-	{
-		if (!IsValid(V)) { return true; }
-		if (V->bDriven || FVector::DistSquared(V->GetActorLocation(), OrbitMap::ToUnreal(Now.eye)) < FMath::Square(LooseKeepCm)) { return false; }
-		Put(V);
-		return true;
-	});
 	Look();
 
 	orbit::TrafficSettings How;
@@ -148,8 +158,10 @@ void AOrbitTraffic::Tick(float DeltaSeconds)
 	How.parked = CVarParked.GetValueOnGameThread();
 	How.radius = CVarReach.GetValueOnGameThread();
 	Rules->set(How);
+	TArray<orbit::RoadUser> Everybody = Free;
+	Everybody.Append(Walkers);
 	// A long frame is cut into steps that the rules can stand.
-	for (float Left = FMath::Min(DeltaSeconds, 0.4f); Left > 1e-4f; Left -= 0.1f) { Rules->step(FMath::Min(Left, 0.1f), Now, std::span<const orbit::RoadUser>(Free.GetData(), size_t(Free.Num()))); }
+	for (float Left = FMath::Min(DeltaSeconds, 0.4f); Left > 1e-4f; Left -= 0.1f) { Rules->step(FMath::Min(Left, 0.1f), Now, std::span<const orbit::RoadUser>(Everybody.GetData(), size_t(Everybody.Num()))); }
 
 	TSet<uint32> Here;
 	int32 New = 0;

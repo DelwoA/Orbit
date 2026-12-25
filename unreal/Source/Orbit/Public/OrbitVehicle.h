@@ -87,6 +87,7 @@ public:
 	FVector Nose() const { return -GetActorRightVector(); }
 	FVector Right() const { return GetActorForwardVector(); }
 	float SpeedKmh() const { return State.speed * 3.6f; }
+	const FLinearColor& GetPaint() const { return Paint; }
 
 	orbit::vehicle::Controls Controls;           // what the driver does; read at each step of the physics
 	orbit::vehicle::VehicleState State;
@@ -120,5 +121,6 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Shown;
 	TArray<FPart> Parts;
 	float Lamps[5] = {-1, -1, -1, -1, -1};       // what the materials were told last
+	FLinearColor Paint = FLinearColor::Gray;
 	EOrbitVehicleMode Mode = EOrbitVehicleMode::Guided;
 };

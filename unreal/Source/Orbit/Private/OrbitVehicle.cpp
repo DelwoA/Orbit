@@ -77,6 +77,7 @@ UOrbitVehicleBody::UOrbitVehicleBody(const FObjectInitializer& Init) : Super(Ini
 	BodyInstance.AngularDamping = 0;
 	BodyInstance.bUseCCD = true;
 	bHiddenInGame = true;
+	bAutoActivate = true;                                        // the physics stops the game when a body that is not active asks for pushes
 }
 
 void UOrbitVehicleBody::Take(const VehicleModel& InModel, const VehicleShape& Shape)
@@ -168,7 +169,9 @@ void AOrbitVehicle::Build(orbit::vehicle::Kind NewKind, const FLinearColor& Colo
 {
 	Kind = NewKind;
 	State = ready(Model());
+	Paint = Colour;
 	Body->Take(Model(), Shape());
+	if (Body->IsRegistered()) { Body->RecreatePhysicsState(); }              // it was registered before it had a shape, so it was not solid
 	Body->OnComponentHit.AddDynamic(this, &AOrbitVehicle::OnHit);
 	const char* Name = Shape().name;
 	const TArray<FNode>* Nodes = Models().Find(Name);
@@ -224,6 +227,7 @@ void AOrbitVehicle::Renew(const FVector& Ground, float NoseYaw, const FLinearCol
 	bLights = bDriven = false;
 	Blinks = 0;
 	DoorOpen = 0;
+	Paint = Colour;
 	SetMode(EOrbitVehicleMode::Guided);
 	SetActorLocationAndRotation(Ground, Axes::FromNoseYaw(NoseYaw), false, nullptr, ETeleportType::ResetPhysics);
 	for (UStaticMeshComponent* C : Shown) { C->SetCustomPrimitiveDataVector3(0, FVector(Colour.R, Colour.G, Colour.B)); }
