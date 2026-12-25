@@ -350,8 +350,11 @@ CALL = re.compile(r'(?:LOCTEXT|TXT)\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\
 def make_texts():
     """Checks that each English text of the code has its line, then copies the table. A missing line is a mistake; an unchecked one is only counted."""
     code = {}
-    for f in sorted(SOURCE.rglob("*.cpp")) + sorted(SOURCE.rglob("*.h")):
+    updates = SOURCE.parent / "OrbitUpdate"      # its reasons are shown in the menus
+    for f in sorted(SOURCE.rglob("*.cpp")) + sorted(SOURCE.rglob("*.h")) + sorted(updates.rglob("*.cpp")):
         for key, english in CALL.findall(f.read_text()):
+            if key.startswith("chip_"):
+                continue                         # said before this table is read, so always in English
             english = english.replace('\\"', '"').replace("\\n", "\n").replace("\\u00B0", "\u00b0")
             if code.setdefault(key, english) != english:
                 raise SystemExit(f"{f.name}: the key {key} has two English texts")

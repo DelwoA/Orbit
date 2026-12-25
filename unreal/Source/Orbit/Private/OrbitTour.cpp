@@ -192,5 +192,6 @@ void AOrbitTour::Report()
 	FJsonSerializer::Serialize(Results, TJsonWriterFactory<>::Create(&Text));
 	FFileHelper::SaveStringToFile(Text, *FPaths::Combine(Out, TEXT("timings.json")));
 	UE_LOG(LogOrbit, Display, TEXT("Tour finished: %d pictures in %s"), Results.Num(), *Out);
-	FPlatformMisc::RequestExit(false);
+	// At once: with the memory of this Mac full, a tidy end took up to five minutes, and the next one waits for the turn. -tidy tries how a player quits.
+	FPlatformMisc::RequestExit(!FParse::Param(FCommandLine::Get(), TEXT("tidy")));
 }
