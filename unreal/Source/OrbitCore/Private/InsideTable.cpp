@@ -1,4 +1,4 @@
-// Made by pipeline/unreal/inside.py. Do not edit: run it again.
+// Made by pipeline/unreal/inside_build.py. Do not edit: run it again.
 #include "OrbitCore/Inside.h"
 
 namespace orbit

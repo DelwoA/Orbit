@@ -3,30 +3,30 @@
 The area round the clock tower at the highest quality this Mac can run. The rest of the map follows only when this is good.
 
 <!-- progress:summary:start -->
-**Tasks: 0 of 11 done (0%). Open must-fix: 0. Open later: 0.**
+**Tasks: 6 of 11 done (54%). Open must-fix: 0. Open later: 0.**
 <!-- progress:summary:end -->
 
 ## Tasks
 
-- [ ] 2.1 Houses and shops with real depth: walls, windows, grills, shutters, doors, balconies.
+- [x] 2.1 Houses and shops with real depth: walls, windows, grills, shutters, doors, balconies. Done in #8.
 
-- [ ] 2.2 Roofs: clay tiles, asbestos, metal sheets and concrete, with gutters and water tanks.
+- [x] 2.2 Roofs: clay tiles, asbestos, metal sheets and concrete, with gutters and water tanks. Done in #8.
 
 - [ ] 2.3 The clock tower and the other landmarks.
 
-- [ ] 2.4 Shopfronts with boards in Sinhala, Tamil and English, each one replaceable by itself.
+- [x] 2.4 Shopfronts with boards in Sinhala, Tamil and English, each one replaceable by itself. Done in #8.
 
 - [ ] 2.5 Shops you can walk into.
 
-- [ ] 2.6 Garden walls, gates, drains, kerbs, poles, wires, lamps and bus stops.
+- [x] 2.6 Garden walls, gates, drains, kerbs, poles, wires, lamps and bus stops. Done in #8.
 
-- [ ] 2.7 Trees, plants and grass that move in the wind.
+- [x] 2.7 Trees, plants and grass that move in the wind. Done in #8.
 
 - [ ] 2.8 Day and night: sun, sky, clouds, street lamps, lit shops and windows.
 
 - [ ] 2.9 Rain: wet roads, puddles, monsoon clouds and thunder.
 
-- [ ] 2.10 Wear: dust, moss, stains, repairs, potholes.
+- [x] 2.10 Wear: dust, moss, stains, repairs, potholes. Done in #8.
 
 - [ ] 2.11 Measured on the M3 Pro: frame times and memory for each graphics setting.
 

@@ -1,6 +1,6 @@
 """Makes the modelled parts of Orbit: their textures, materials and meshes. Run it with Scripts/python.sh parts.py [materials] [kit] [street] [inside] [words].
 
-Before it: land.py, pipeline/unreal/kit.py, street.py and inside.py. Words pick parts whose name holds one of them and make those again; without any,
+Before it: land.py, pipeline/unreal/kit.py, street.py and inside_build.py. Words pick parts whose name holds one of them and make those again; without any,
 all whose model changed.
 """
 import json

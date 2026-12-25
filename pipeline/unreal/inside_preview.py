@@ -1,4 +1,4 @@
-"""Draws the parts of inside.py and furnished rooms in Blender, to judge them by eye. Always through the gate, from the root of the repository:
+"""Draws the parts of inside_build.py and furnished rooms in Blender, to judge them by eye. Always through the gate, from the root of the repository:
 
   unreal/Scripts/gate.sh /opt/homebrew/bin/blender -b -P pipeline/unreal/inside_preview.py -- sheet out.png Name Name ...
   unreal/Scripts/gate.sh /opt/homebrew/bin/blender -b -P pipeline/unreal/inside_preview.py -- rooms scenes.json outfolder [room:view ...]

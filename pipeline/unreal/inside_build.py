@@ -3,7 +3,7 @@
   cd pipeline
   export DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib
   uv run python unreal/inside_sheets.py         the label sheets (after inside_scans.py, which runs in Blender)
-  uv run python unreal/inside.py [Name ...]     every part, or those whose name contains a word
+  uv run python unreal/inside_build.py [Name ...]     every part, or those whose name contains a word
 
 It writes data/work/unreal/inside/<Name>.glb and inside.json (as street.json: slots and their surfaces), and InsideTable.cpp with the sizes.
 The list of parts and its order are in Inside.h. All goods, brands and signs are invented (class D); the 32 scanned objects are from Poly Haven (CC0).
@@ -82,7 +82,7 @@ def slot(name):
 
 def table(made, order):
     rows = "\n".join("\t{{" + ", ".join(f"{v:.3f}f" for v in made[n]["lo"]) + "}, {" + ", ".join(f"{v:.3f}f" for v in made[n]["hi"]) + "}},   // " + n for n in order)
-    return f"""// Made by pipeline/unreal/inside.py. Do not edit: run it again.
+    return f"""// Made by pipeline/unreal/inside_build.py. Do not edit: run it again.
 #include "OrbitCore/Inside.h"
 
 namespace orbit

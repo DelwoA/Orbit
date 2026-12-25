@@ -5,12 +5,12 @@ Orbit moves from Godot to Unreal Engine 5.9. The Godot game in `game/` stays the
 <!-- progress:summary:start -->
 | Phase | Tasks done | Progress | Open must-fix | Open later |
 |---|---|---|---|---|
-| [Phase 1: Foundation](phase-1-foundation.md) | 0 of 8 | 0% | 0 | 0 |
-| [Phase 2: One square kilometre of Piliyandala](phase-2-town-square.md) | 0 of 11 | 0% | 0 | 0 |
+| [Phase 1: Foundation](phase-1-foundation.md) | 7 of 8 | 87% | 0 | 0 |
+| [Phase 2: One square kilometre of Piliyandala](phase-2-town-square.md) | 6 of 11 | 54% | 0 | 0 |
 | [Phase 3: The player](phase-3-player.md) | 0 of 6 | 0% | 0 | 0 |
 | [Phase 4: Vehicles](phase-4-vehicles.md) | 0 of 6 | 0% | 0 | 0 |
 | [Phase 5: A living town](phase-5-life.md) | 0 of 7 | 0% | 0 | 0 |
-| [Phase 6: The whole map](phase-6-whole-map.md) | 0 of 6 | 0% | 0 | 0 |
+| [Phase 6: The whole map](phase-6-whole-map.md) | 4 of 6 | 66% | 0 | 0 |
 | [Phase 7: The rest of the game](phase-7-game.md) | 0 of 6 | 0% | 0 | 0 |
 | [Phase 8: Checked and released](phase-8-release.md) | 0 of 5 | 0% | 0 | 0 |
 | [Phase 9: The graphics pass](phase-9-graphics.md) | 0 of 10 | 0% | 0 | 0 |

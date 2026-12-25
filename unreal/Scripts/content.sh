@@ -2,7 +2,7 @@
 # Makes everything in unreal/Content again, which is not in git: the map, models, textures, materials and the level.
 # Usage: Scripts/content.sh [step ...]    without a step, all of them in this order: world models vehicles people characters unreal
 # The first run downloads several gigabytes for the map (see docs/building.md) and takes hours; one step takes minutes.
-# Three of the scripts write source code: trees.py the sizes of the plants, inside.py those of the goods, vehicle_shapes.py those of the vehicles. Build again when
+# Three of the scripts write source code: trees.py the sizes of the plants, inside_build.py those of the goods, vehicle_shapes.py those of the vehicles. Build again when
 # git shows a change in them.
 set -eu
 . "$(dirname "$0")/env.sh"
@@ -46,7 +46,7 @@ if wanted models; then
 	in_blender street.py
 	in_blender inside_scans.py
 	run unreal/inside_sheets.py
-	run unreal/inside.py
+	run unreal/inside_build.py
 fi
 if wanted vehicles; then
 	run fetch_models.py
