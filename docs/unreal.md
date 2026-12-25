@@ -61,7 +61,7 @@ The area is 10,240 by 6,144 m, cut into 40 by 24 squares of 256 m. The origin is
 - **Opening hours:** each shop has its own, some close on Sundays and on full moon days (`Hours.h`). A square draws the open front or the shutter for each way in (`AOrbitSquare::SetGates`). Within 40 m of the player nothing changes unless the time jumps, so nobody is locked in.
 - **Paddy fields:** the rice and the ground under it are made in two places, by the plant rules and by the shader of the land. Both read one rule for where a field is wet, green or ripe (`Shaders/Plots.ush`), and a test holds them together.
 - **Rain:** 6,000 streaks and 3,000 splashes round the camera, moved by the graphics card (`OrbitRain`). A small map of heights, made by looking down from the sky, keeps them from under roofs.
-- **Beyond the map:** a ring of tree tops, roofs and sea out to the horizon (`OrbitBeyond`). It is class D apart from the line of the coast. Walls nobody sees stand 3 m inside the edge.
+- **Beyond the map:** a ring of tree tops, roofs and sea out to the horizon (`OrbitBeyond`). It is class D apart from the line of the coast. The player stops at a wall nobody sees, 100 m inside the edge. The roads and the traffic go on to the edge, and a belt of trees stands behind it.
 - **Light:** Lumen for bounced light and reflections, virtual shadow maps, a real sky with sun and moon by date and time. `OrbitSky` writes the weather (wet, rain, wind) into one set of numbers that all materials read.
 
 ### Parts

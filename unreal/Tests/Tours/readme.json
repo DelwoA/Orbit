@@ -1,0 +1,4 @@
+[
+	{"name": "rain", "x": -2229, "z": -440, "yaw": 44, "pitch": -6, "fov": 75, "hour": 9.5, "weather": "rain", "settle": 20},
+	{"name": "readme", "x": -2346, "z": -536, "yaw": -20, "pitch": 14, "hour": 17.4, "weather": "clear", "settle": 3000, "run": "orbit.Do @readme.txt"}
+]
