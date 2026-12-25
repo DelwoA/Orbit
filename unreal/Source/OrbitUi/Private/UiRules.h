@@ -198,16 +198,15 @@ inline Said said(float metres)
 // ---- The first start --------------------------------------------------------------------------------------------------------------------
 
 /**
- * Low 0 to Ultra 3 for a processor as macOS names it ("Apple M3 Pro") and its memory. Medium is made for a MacBook Air M2, High for a MacBook Pro
- * M3 Pro. A plain chip has 8 to 10 graphics cores, a Pro 14 to 20, a Max or Ultra 30 and more.
+ * Low 0 to Ultra 3 for a processor as macOS names it ("Apple M3 Pro") and its memory. The first start should be smooth, so this is one step lower than
+ * what a Mac can just about show: an M3 Pro has 36 pictures a second with Medium and 25 with High (docs/performance.md). A Max has about twice the
+ * graphics cores of a Pro. Medium needs more than 8 GB.
  */
 inline int presetFor(std::string_view chip, float gigabytes)
 {
 	const auto has = [&](std::string_view word) { return chip.find(word) != std::string_view::npos; };
-	if (!has("Apple M") || gigabytes < 7) { return 0; }
-	if (gigabytes < 15) { return 1; }
-	if (has("Max") || has("Ultra")) { return 3; }
-	return has("Pro") ? 2 : 1;
+	if (!has("Apple M") || gigabytes < 15) { return 0; }
+	return has("Max") || has("Ultra") ? 2 : 1;
 }
 
 // ---- Things that come and go -------------------------------------------------------------------------------------------------------------

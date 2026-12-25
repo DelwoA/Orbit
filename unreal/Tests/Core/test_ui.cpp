@@ -144,15 +144,14 @@ TEST(what_fades_never_leaves_nought_to_one)
 
 TEST(each_mac_starts_with_a_preset_that_it_can_show)
 {
-	CHECK(presetFor("Apple M2", 8) == 1);                       // the MacBook Air that Medium is made for
+	CHECK(presetFor("Apple M2", 8) == 0);                       // Medium alone takes more memory than this
 	CHECK(presetFor("Apple M2", 16) == 1);
-	CHECK(presetFor("Apple M3 Pro", 18) == 2);
-	CHECK(presetFor("Apple M1 Pro", 14.9f) == 1);
-	CHECK(presetFor("Apple M4 Max", 36) == 3);
-	CHECK(presetFor("Apple M2 Ultra", 64) == 3);
+	CHECK(presetFor("Apple M3 Pro", 18) == 1);                  // High has 25 pictures a second there
+	CHECK(presetFor("Apple M4 Max", 36) == 2);
+	CHECK(presetFor("Apple M2 Ultra", 64) == 2);
 	CHECK(presetFor("Intel(R) Core(TM) i7-9750H CPU @ 2.60GHz", 32) == 0);
 	CHECK(presetFor("", 16) == 0);
-	CHECK(presetFor("Apple M1", 0) == 0);
+	CHECK(presetFor("Apple M2 Pro", 0) == 0);
 }
 
 // The numbers come from to_lonlat in pipeline/config.py. A millionth of a degree is 11 cm.
