@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 OUT = os.path.join(ROOT, "data/work/unreal/vehicles")
 PAINT = {"tuktuk": (0.42, 0.015, 0.012), "lorry": (0.035, 0.10, 0.36), "corolla_e70": (0.30, 0.035, 0.025), "corolla_e80": (0.10, 0.16, 0.24), "micra": (0.45, 0.03, 0.03), "sedan": (0.05, 0.12, 0.30),
-         "tucson": (0.55, 0.55, 0.56), "bus": (0.75, 0.75, 0.73), "van": (0.72, 0.73, 0.72), "chr": (0.20, 0.22, 0.24), "sportage": (0.70, 0.71, 0.72)}
+         "tucson": (0.55, 0.55, 0.56), "bus": (0.75, 0.75, 0.73), "van": (0.72, 0.73, 0.72), "chr": (0.20, 0.22, 0.24), "sportage": (0.70, 0.71, 0.72), "scooter": (0.06, 0.16, 0.30)}
 
 
 def option(name, value):
@@ -26,6 +26,7 @@ def option(name, value):
 def picture(tree, file, data):
     n = tree.nodes.new("ShaderNodeTexImage")
     n.image = bpy.data.images.load(os.path.join(OUT, file), check_existing=True)
+    n.image.alpha_mode = "CHANNEL_PACKED"                   # alpha is a mask of its own, not how solid the colour is
     if data:
         n.image.colorspace_settings.name = "Non-Color"
     return n

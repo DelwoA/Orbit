@@ -12,12 +12,7 @@ SOURCE = ROOT / "data/work/unreal/vehicles/vehicles.json"
 TARGET = ROOT / "unreal/Source/OrbitCore/Private/VehicleShapes.cpp"
 
 # In the order of Kind in VehicleTable.h.
-KINDS = ["tuktuk", "pulsar", "bus", "lorry", "van", "corolla_e80", "corolla_e70", "micra", "tucson", "sportage", "chr", "sedan"]
-# No model yet: measures of a common 110 cc scooter.
-SCOOTER = {"size": [0.68, 1.16, 1.81], "wheels": [{"at": [0, 0.215, -0.62], "radius": 0.215, "width": 0.09}, {"at": [0, 0.215, 0.63], "radius": 0.215, "width": 0.09}],
-           "driver": [0, 0.78, 0.18], "passengers": [[0, 0.82, 0.50]], "exhaust": [0.16, 0.30, 0.80],
-           "lamps": [{"use": "front", "at": [0, 0.98, -0.62], "ways": -1}, {"use": "brake", "at": [0, 0.68, 0.88], "ways": 1}],
-           "plates": {"back": {"at": [0, 0.52, 0.90]}}}
+KINDS = ["tuktuk", "pulsar", "bus", "lorry", "van", "corolla_e80", "corolla_e70", "micra", "tucson", "sportage", "chr", "sedan", "scooter"]
 WHEELS = ["wheel_fl", "wheel_fr", "wheel_fc", "wheel_rl", "wheel_rr", "wheel_rc"]
 
 
@@ -31,7 +26,7 @@ def vec(v):
 
 
 def entry(name, v):
-    wheels = sorted(v["wheels"], key=lambda w: WHEELS.index(w["name"])) if "name" in v["wheels"][0] else v["wheels"]
+    wheels = sorted(v["wheels"], key=lambda w: WHEELS.index(w["name"]))
     ident = name.replace("_", "")
     plates = v["plates"]
     # Forwards is -z in the model; LampUse and Lamp in VehicleTable.h say 1 for forwards.
@@ -50,8 +45,8 @@ def write():
     if missing:
         sys.exit(f"vehicles.json has no {', '.join(missing)}: run vehicles.py for them first")
     lists, rows = [], []
-    for name in [*KINDS, "scooter"]:
-        a, b = entry(name, vehicles.get(name, SCOOTER) if name != "scooter" else SCOOTER)
+    for name in KINDS:
+        a, b = entry(name, vehicles[name])
         lists += a
         rows.append(b)
     return "\n".join([

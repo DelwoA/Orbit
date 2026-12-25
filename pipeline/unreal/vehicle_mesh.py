@@ -399,6 +399,15 @@ def refine(o, wanted):
     bpy.data.meshes.remove(old)
 
 
+def reshade(o, angle):
+    """Forget the normals the source came with and shade the shape as it is now."""
+    old = o.data.attributes.get("custom_normal")
+    if old:
+        o.data.attributes.remove(old)
+    o.data.shade_smooth()
+    o.data.set_sharp_from_angle(angle=angle)
+
+
 def better_diagonals(o, wanted):
     """Turn the edges between triangles of the wanted slots so that a round surface has no dents: many sources cut their quads the wrong way."""
     def change(bm):
@@ -488,14 +497,19 @@ def thicken(o, depth):
 
 # ---- Pictures --------------------------------------------------------------------------------------------------------------------------------
 
-def image_of(material, socket="Base Color"):
+def image_node(material, socket="Base Color"):
     inputs = bpy.data.materials[material].node_tree.nodes["Principled BSDF"].inputs[socket]
     if not inputs.links:
         return None
     node = inputs.links[0].from_node
     while node.type != "TEX_IMAGE":
         node = next(i for i in node.inputs if i.is_linked).links[0].from_node
-    return node.image
+    return node
+
+
+def image_of(material, socket="Base Color"):
+    node = image_node(material, socket)
+    return node.image if node else None
 
 
 def pixels(image):
@@ -506,8 +520,13 @@ def pixels(image):
 
 def edit_image(material, change, socket="Base Color"):
     """Rewrite one texture of a material with a function on its pixels; rows run from the bottom to the top."""
-    image = image_of(material, socket)
-    image.pixels.foreach_set(change(pixels(image)).astype(np.float32).ravel())
+    node = image_node(material, socket)
+    image, new = node.image, change(pixels(node.image)).astype(np.float32)
+    if image.depth < 32 and new[..., 3].min() < 1:          # packing would drop the alpha of a picture that came without one
+        image = bpy.data.images.new(image.name + "_alpha", *image.size, alpha=True)
+        image.alpha_mode = "CHANNEL_PACKED"
+        node.image = image
+    image.pixels.foreach_set(new.ravel())
     image.pack()
 
 

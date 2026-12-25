@@ -25,8 +25,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import vehicle_parts as made  # noqa: E402
-from vehicle_mesh import (add_mesh, colours_at_faces, coords, edit, edit_image, face_centres, face_outwards, face_slots, find_wheels, give_edges, image_of,  # noqa: E402
-                          join, lift_out, link, matches, parts_of, pixels, refine, remove_faces, slot, straighten, thicken, unflip_badges, weld, world_verts)
+from vehicle_mesh import (add_mesh, better_diagonals, colours_at_faces, coords, edit, edit_image, face_centres, face_outwards, face_slots, fair, find_wheels, give_edges, image_of,  # noqa: E402
+                          join, lift_out, link, matches, onto_body, parts_of, pixels, refine, remove_faces, slot, straighten, thicken, unflip_badges, weld, world_verts)
+from vehicle_glb import turn_to_normals  # noqa: E402
+from vehicle_scan import take_apart  # noqa: E402
 from vehicle_spec import GLASS, SPEC  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -37,7 +39,7 @@ OUT = os.path.join(ROOT, "data/work/unreal/vehicles")
 def load(name, spec):
     """The source as one mesh in metres, the nose along +y, the origin on the ground."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(RAW, f"{name}.glb"))
+    bpy.ops.import_scene.gltf(filepath=os.path.join(RAW, f"{spec.get('source', name)}.glb"))
     meshes = []
     for o in list(bpy.context.scene.objects):
         if o.type != "MESH":
@@ -63,7 +65,7 @@ def load(name, spec):
     if spec.get("mirror"):                                  # traffic on the left: doors on the left, the driver on the right
         o.data.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
         o.data.flip_normals()
-    badge = unflip_badges(o, spec.get("mirror", False)) if spec["wheels"] == 4 else np.zeros(len(o.data.vertices), bool)
+    badge = unflip_badges(o, spec.get("mirror", False)) if spec["wheels"] == 4 and name != "bus" else np.zeros(len(o.data.vertices), bool)   # what looks like badges on the bus are its tail lamps
     first = np.array([p.vertices[0] for p in o.data.polygons])
     faces = badge[first]
     if spec.get("letters"):                                 # raised letters of a maker's name that would be the wrong way round
@@ -90,7 +92,7 @@ def load(name, spec):
                 x.data.transform(turn)
     if spec["wheels"] == 4:                                 # the middle of the wheels is the middle of the vehicle
         _, _, found = find_wheels(o, 4)
-        middle = sum(w[0] for w, _, _ in found) / len(found)
+        middle = sum(w[0] for w, _, _ in found) / len(found) - spec.get("centre", 0)
         for x in [o, badges]:
             if x:
                 x.data.transform(Matrix.Translation((-middle, 0, 0)))
@@ -123,6 +125,55 @@ def name_slots(o, spec, name):
         else:
             o.data.materials[i] = slot(new)
     return kept
+
+
+def own_lamps(o, name):
+    """Lamps that the source has only as shapes: give them the right slots, and headlamps a reflector and a bulb."""
+    slots, names = face_slots(o), [m.name for m in o.data.materials]
+    first = np.array([p.vertices[0] for p in o.data.polygons])
+    c = face_centres(o)
+    x, y, z = abs(c[:, 0]), c[:, 1], c[:, 2]
+
+    def piece(low, high):
+        """The faces of the pieces that lie inside a box; it counts on both sides."""
+        mine = np.zeros(len(o.data.vertices), bool)
+        for idx, lo, hi in parts_of(o)[1]:
+            a, b = (lo, hi) if lo[0] + hi[0] > 0 else (np.array((-hi[0], *lo[1:])), np.array((-lo[0], *hi[1:])))
+            mine[idx] = all(a[k] >= low[k] and b[k] <= high[k] for k in range(3))
+        return mine[first]
+
+    def give(faces, slot_name):
+        if not faces.any():
+            raise RuntimeError(f"{name}: no faces for {slot_name}")
+        if slot_name not in names:
+            o.data.materials.append(slot(slot_name))
+            names.append(slot_name)
+        for i in np.nonzero(faces)[0]:
+            o.data.polygons[int(i)].material_index = names.index(slot_name)
+    cups = []
+    if name == "bus":
+        give((slots == "window_glass") & (y > 4.9) & (z < 0.9), "lamp_glass")
+        give((slots == "lamp_turn") & ~((x > 0.7) & (y > 4.8)), "paint_two")
+        for k, use in enumerate(("lamp_reverse", "lamp_brake", "lamp_turn")):                                       # three on each side, one above the other
+            give(piece((0.63, -5.16, 0.92 + 0.0835 * k), (0.83, -5.08, 1.012 + 0.0835 * k)) & (y < -5.108), use)
+        cups = [(q, 5.075, 0.727, 0.060, 0.05) for q in (-0.77, -0.63, 0.63, 0.77)]
+    if name == "lorry":
+        give(piece((0.69, 2.75, 0.67), (1.29, 2.915, 0.93)) & (y > 2.80), "lamp_glass")
+        give(piece((1.25, 2.65, 0.68), (1.42, 2.84, 1.0)), "lamp_turn")
+        cups = [(q, 2.852, 0.80, 0.088, 0.05) for q in (-1.10, -0.87, 0.87, 1.10)]
+    if name == "pulsar":
+        give((slots == "lamp_turn") & (x < 0.09) & (y < -0.75), "lamp_brake")
+        cups = [(0, 0.665, 0.875, 0.062, 0.06)]
+    extra = []
+    for q, ahead, up, radius, depth in cups:
+        cup = made.lamp_cup(radius, depth)
+        cup.data.transform(Matrix.Translation((q, ahead, up)))
+        extra.append(cup)
+    if name == "lorry":                                     # lenses on the dark boxes at the back
+        for side in (-1, 1):
+            for at, use in ((1.186, "lamp_turn"), (0.994, "lamp_brake"), (0.801, "lamp_brake"), (0.609, "lamp_reverse")):
+                extra.append(made.box((side * at - 0.072, -2.790, 0.764), (0.144, 0.014, 0.148), 0.005, use))
+    return join([o, *extra], o.name) if extra else o
 
 
 def split_wheels(o, spec):
@@ -202,6 +253,10 @@ def dress_wheel(q, spec, kind):
         second.data.transform(Matrix.Translation((centre - side * width * 1.16, 0, 0)))
         tyres.append(second)
         tyres.append(made.lathe([(centre - side * width * 0.4, rim), (centre - side * width * 0.4, rim * 0.4), (centre - side * width * 1.5, rim * 0.4), (centre - side * width * 1.5, rim)], "metal_dark", 40))
+    if spec.get("rims"):
+        obj.data.materials.clear()
+        obj.data.materials.append(slot(spec["rims"]))
+        obj.data.polygons.foreach_set("material_index", np.zeros(len(obj.data.polygons), np.int32))
     parts = [obj, *tyres]
     brake = None
     if spec.get("discs") and side:
@@ -590,12 +645,12 @@ def tintable(px, hue):
     main = line[..., hue]
     others = np.delete(line, hue, -1).max(-1)
     paint = np.clip(((main - others) / np.maximum(main, 0.01) - 0.25) / 0.35, 0, 1)
-    paint = paint * paint * (3 - 2 * paint) * (main > 0.02)
+    paint = paint * paint * (3 - 2 * paint) * np.clip((main - 0.02) / 0.06, 0, 1)
     typical = np.median(main[paint > 0.9]) if (paint > 0.9).any() else 1.0
     grey = np.clip(main / typical, 0.2, 1.25) / 1.25
     out = np.empty_like(px)
     out[..., :3] = (line * (1 - paint[..., None]) + grey[..., None] * paint[..., None]) ** (1 / 2.2)
-    out[..., 3] = paint
+    out[..., 3] = np.maximum(paint, 4 / 255)                # some programs throw the colour away where alpha is nothing
     return out
 
 
@@ -660,6 +715,15 @@ def save_pictures(name, kept):
             image.file_format = "PNG"
             image.save()
             files[what] = "textures/" + file
+        if s == "scooter_body":                             # the scan has no picture of its own for this: paint shines, the rest does not
+            px = pixels(image_of(s))
+            shine = bpy.data.images.new("shine", px.shape[1], px.shape[0], alpha=False, is_data=True)
+            look = np.zeros_like(px)
+            look[..., 1], look[..., 3] = 0.62 - 0.30 * px[..., 3], 1
+            shine.pixels.foreach_set(look.ravel())
+            shine.filepath_raw, shine.file_format = os.path.join(OUT, "textures", f"{s}_surface.png"), "PNG"
+            shine.save()
+            files["surface"] = f"textures/{s}_surface.png"
         out[s] = files
     return out
 
@@ -671,6 +735,14 @@ def process(name, spec):
     if name == "tuktuk":
         tuk_strip(o)
     kept = name_slots(o, spec, name)
+    front = None
+    if name == "scooter":
+        o, front, wheels = take_apart(o, "scooter_body")
+    if name == "van":                                       # the lid of the tank stands open in the source
+        lid = np.zeros(len(o.data.vertices), bool)
+        for idx, lo, hi in parts_of(o)[1]:
+            lid[idx] = lo[0] < -0.75 and hi[1] < 0             # nothing else reaches out this far behind the mirrors
+        remove_faces(o, lid[np.array([p.vertices[0] for p in o.data.polygons])])
     if name == "bus":                                       # one picture for tyres and rims: sort the faces by it
         by = colours_at_faces(o, image_of("bus_wheels"))
         mine = face_slots(o) == "bus_wheels"
@@ -696,7 +768,7 @@ def process(name, spec):
     if name == "lorry":
         edit_image("lorry_body", clean_lorry)
         edit_image("lorry_body", lambda px: clean_lorry(px, False), "Normal")
-    for s, hue in (("tuktuk_body", 0), ("corolla_e70_body", 0), ("lorry_body", 2)):
+    for s, hue in (("tuktuk_body", 0), ("corolla_e70_body", 0), ("lorry_body", 2), ("scooter_body", 0)):
         if s in kept:
             edit_image(s, lambda px, hue=hue: tintable(px, hue))
     if spec.get("cabin_split"):                             # the cabin is one material in the source: seats get their own
@@ -704,7 +776,12 @@ def process(name, spec):
         mask = (face_slots(o) == spec["cabin_split"]) & seat_faces(o)
         for i in np.nonzero(mask)[0]:
             o.data.polygons[int(i)].material_index = len(o.data.materials) - 1
-    wheels = split_wheels(o, spec)
+    if not front:
+        wheels = split_wheels(o, spec)
+    if name in ("bus", "lorry", "pulsar"):
+        o = own_lamps(o, name)
+    if badges:
+        onto_body(badges, o)
     if spec.get("strip"):                                   # a flat sheet that hides the empty cabin
         low, high = spec["strip"]
         c = face_centres(o)
@@ -713,8 +790,12 @@ def process(name, spec):
     keep_shading = spec.get("keep_shading")
     if not keep_shading:
         weld(o)
+        if spec.get("fair"):
+            better_diagonals(o, {"car_paint"})
         for _ in range(spec.get("refine", 0)):
             refine(o, spec.get("refine_slots", ["car_paint", "paint_two", "paint_three", "window_glass", "chrome", "plastic_dark", "lamp_front", "lamp_brake", "lamp_glass", "trim_gloss", "metal_dark", "trim", "seat", "alloy", "alloy_dark"]))
+        if spec.get("fair"):
+            fair(o, {"car_paint"}, spec["fair"])
         turned = face_outwards(o, {"car_paint", "paint_two", "paint_three", "trim_gloss"})
         print("ZZ  ", turned, "pieces turned outside out")
     if spec.get("kit"):
@@ -737,7 +818,10 @@ def process(name, spec):
         exhaust = Vector(spec["exhaust_at"])
     if spec.get("floor"):                                   # the source is open below
         ys = [p[0] for p in spec["door"]]
-        wide = np.abs(coords(o)[:, 0]).max() * 0.78
+        v = coords(o)
+        sill = np.abs(v[(abs(v[:, 2] - spec["floor"]) < 0.12) & (v[:, 1] > min(ys)) & (v[:, 1] < max(ys)), 0])
+        wide = np.percentile(sill, 75) - 0.06                # inside the sills, whatever sticks out further
+        print("ZZ   floor", round(float(wide), 3), "of", round(float(sill.max()), 3))
         extras.append(made.box((-wide, min(ys) - 0.9, spec["floor"]), (2 * wide, max(ys) - min(ys) + 0.95, 0.02), 0, "trim"))
     if not keep_shading:
         give_edges(o, {"car_paint", "paint_two", "trim_gloss"})
@@ -772,6 +856,8 @@ def process(name, spec):
         fork.data.transform(frame.inverted())
         fork.matrix_world = frame
         objects["steering"] = fork
+    if front:
+        objects["steering"] = front
     o = join([o, *extras], "body")
     objects = {"body": o, **objects}
     if badges:
@@ -872,10 +958,10 @@ def process(name, spec):
     if "steering" in objects:
         axis = objects["steering"].matrix_world.to_3x3() @ Vector((0, 0, 1))
         parts["steering"]["axis"] = yup(axis)
-        if spec.get("fork"):
+        if spec["wheels"] == 2:
             parts["steering"]["carries"] = "wheel_fc"
     info = dict(
-        file=f"{name}.glb", source=f"data/raw/glb/{name}.glb", tris=sum(p["tris"] for p in parts.values()),
+        file=f"{name}.glb", source=f"data/raw/glb/{spec.get('source', name)}.glb", tris=sum(p["tris"] for p in parts.values()),
         size=[round(float(q), 3) for q in (2 * np.percentile(np.abs(every[:, 0]), 98), every[:, 2].max(), np.ptp(every[:, 1]))],
         wheels=[dict(name=q[0].name, at=yup(q[1]), radius=round(q[2], 4), width=round(q[3] * 2, 3)) for q in done],
         driver=yup((seat[0] * sx, seat[1], seat[2] * sz)), passengers=[yup((p[0] * sx, p[1], p[2] * sz)) for p in spec["passengers"]],
@@ -890,9 +976,10 @@ def process(name, spec):
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{name}.glb"), use_selection=True, export_yup=True, export_apply=True,
                               export_image_format="NONE", export_animations=False, export_tangents=False,
                               export_vertex_color="NONE")
+    turned = turn_to_normals(os.path.join(OUT, f"{name}.glb"))
     with open(os.path.join(OUT, f"{name}.json"), "w") as f:
         json.dump(info, f, indent=1)
-    print("ZZ", name, info["tris"], "triangles", info["size"], [w["at"] + [w["radius"]] for w in info["wheels"]], len(info["lamps"]), "lamps")
+    print("ZZ", name, info["tris"], "triangles", info["size"], [w["at"] + [w["radius"]] for w in info["wheels"]], len(info["lamps"]), "lamps,", turned, "triangles turned")
 
 
 bad = 0

@@ -95,8 +95,11 @@ def picture(file, kind):
     name = "T_" + file.split("/")[-1].removesuffix(".png")
     if name not in pictures:
         how = SETTINGS.TC_NORMALMAP if kind == "normal" else SETTINGS.TC_BC7
-        t = oc.import_texture(SOURCE / file, f"{FOLDER}/Textures", name, kind == "color", how)
-        oc.assets.save_loaded_asset(t)
+        t = oc.unchanged(f"/Game/{FOLDER}/Textures/{name}", SOURCE / file)
+        if not t:
+            t = oc.import_texture(SOURCE / file, f"{FOLDER}/Textures", name, kind == "color", how)
+            oc.made_from(t, SOURCE / file)
+            oc.assets.save_loaded_asset(t)
         pictures[name] = t
     return pictures[name]
 
@@ -155,11 +158,17 @@ if everything or "meshes" in sys.argv:
     for name, parts in places.items():
         if words and not any(w in name for w in words):
             continue
+        file, same = SOURCE / f"{name}.glb", 0
         for p in parts:
+            if not words and oc.unchanged(f"/Game/{FOLDER}/{name}/{p['name']}", file):
+                same += 1
+                continue
             used = FACTS["vehicles"][name]["parts"][p["name"]]["slots"]
             solid = not any("opacity" in FACTS["slots"][s] for s in used)
-            mesh = unreal.OrbitMake.make_mesh(str(SOURCE / f"{name}.glb"), f"/Game/{FOLDER}/{name}/{p['name']}", slots, p["name"], solid, True)
+            mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{FOLDER}/{name}/{p['name']}", slots, p["name"], solid, True)
+            if mesh:
+                oc.made_from(mesh, file)
             if not mesh or not oc.assets.save_loaded_asset(mesh):
                 raise RuntimeError(f"{name} {p['name']} was not made")
-        unreal.log(f"{name}: {len(parts)} parts")
+        unreal.log(f"{name}: {len(parts) - same} of {len(parts)} parts made, {same} had not changed")
 unreal.log("vehicles.py finished")

@@ -120,11 +120,11 @@ VehicleModel bus()
 
 VehicleModel lorry()
 {
-	VehicleModel m = car("lorry", "Lorry", 4700, 0.98f, 0.40f, tyreOf(0.76f, 9.5f, 0.024f, 0.0095f));   // 75 kW diesel, a small load
+	VehicleModel m = car("lorry", "Lorry", 3900, 0.98f, 0.40f, tyreOf(0.76f, 9.5f, 0.024f, 0.0095f));   // 75 kW diesel, 2.7 t empty and a small load
 	m.gyration = {0.88f, 1.85f, 1.9f};
-	m.dragArea = 3.9f; m.lift = 0;
+	m.dragArea = 3.2f; m.lift = 0;
 	m.engine = {650, 3000, 0.42f, {{{650, 210}, {1100, 280}, {1500, 300}, {2100, 290}, {2800, 256}, {3100, 170}}}, 32, 0.022f};
-	m.gearbox = {Gears::Manual, 5, {5.60f, 3.12f, 1.82f, 1.22f, 0.88f}, 5.4f, 5.0f, 0.55f, 0.88f, 1.8f};
+	m.gearbox = {Gears::Manual, 5, {5.60f, 3.12f, 1.82f, 1.22f, 0.88f}, 5.4f, 4.55f, 0.55f, 0.88f, 1.8f};
 	m.axles[0].frequency = 1.55f; m.axles[0].wheelMass = 130; m.axles[0].antiRoll = 0.35f; m.axles[0].rollCentre = 0.38f;
 	m.axles[1].frequency = 1.8f; m.axles[1].wheelMass = 220; m.axles[1].antiRoll = 0.1f; m.axles[1].rollCentre = 0.55f;
 	for (Axle& a : m.axles) { a.up = 0.09f; a.down = 0.09f; a.bump = 0.16f; a.rebound = 0.34f; a.tyre.settleAcross = 0.65f; a.tyre.settleAlong = 0.3f; }

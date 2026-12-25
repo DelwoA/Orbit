@@ -6,7 +6,8 @@ front: rough direction of the nose in the source. mirror: the source has the dri
 the right. slots: the first pattern that fits the source's material gives the slot; what starts with the vehicle's name keeps its picture.
 door: outline of the driver's door from the side (front, up). steer: middle of the steering wheel. grip: the handle. seat: the driver's hips.
 rim_share: where the rim ends, as a share of the tyre's radius, for sources that draw tyre and rim in one. kit: (scale, right, front, up) of
-the borrowed cabin. stretch: width and height, for sources with wrong proportions. plates: (up, front, lean back).
+the borrowed cabin. centre: how far a lopsided source moves to the right. fair: rounds of evening out dents in the paint. rims: a slot for the wheels
+of a source that has one picture for all. stretch: width and height, for sources with wrong proportions. plates: (up, front, lean back).
 """
 
 def rows(seat, back, more=()):
@@ -29,21 +30,26 @@ SPEC = {
         fork=dict(box=((-0.6, 0.268, 0.28), (0.6, 0.95, 1.4)), at=(0, 0.40, 0.93), axis=(0, -0.43, 0.90)),
         exhaust_at=(0.17, -0.78, 0.44), plates={"back": (0.66, -0.915, 0.35)}, plate_width=0.22,
         lamps=[("front", 0, 0.70, 0.86, -1), ("brake", 0, -0.90, 0.84, 1), ("turn", 0.2, 0.52, 0.89, -1)]),
+    "scooter": dict(                                        # a scan: vehicle_scan.py takes it apart
+        source="vespa", length=1.80, front=(0, 1), wheels=2, keep_shading=True, rim_share=0.60, tread="small", tyre_width=(0.090, 0.090),
+        slots={"scooter_body": "."}, seat=(0, -0.20, 0.78), passengers=[(0, -0.50, 0.82)], bars=(0.29, 0.28, 1.03), pegs=(0.15, 0.17, 0.37), exhaust_at=(0.15, -0.62, 0.20),
+        plates={"back": (0.45, -0.81, 0.42)}, plate_width=0.22, lamps=[("front", 0, 0.47, 1.07, -1), ("brake", 0, -0.83, 0.61, 1)],
+        credit=dict(title="Vespa px125", author="alban", licence="CC BY 4.0", url="https://sketchfab.com/3d-models/vespa-px125-d8d0022e70d048b4a87f7248655f73bf")),
     "bus": dict(
-        length=10.4, front=(1, 0), mirror=True, drop="1616862037160", wheels=4, stretch=(1, 1.12), refine=1, tread="truck", tyre_width=(0.255, 0.235), twin=True, heavy=True, clearance=0.30,
-        slots={"bus_wheels": r"^material(_4)?$", "rubber_seal": "rezina", "window_glass": "^glass", "chrome": "chrome", "lamp_front": "^light$", "seat": "^seat", "trim": "wood",
-               "car_paint": r"^standard$|^standard11111$", "paint_two": r"^standard21$|^standard111$", "paint_three": r"^standard2$", "lamp_brake": r"^standard1111$",
+        length=10.4, front=(1, 0), mirror=True, drop="1616862037160", wheels=4, stretch=(1, 1.12), centre=0.07, refine=1, tread="truck", tyre_width=(0.255, 0.235), twin=True, heavy=True, clearance=0.30,
+        slots={"bus_wheels": r"^material(_4)?$", "rubber_seal": "rezina", "window_glass": "^glass", "chrome": "chrome", "trim_gloss": "^light$", "seat": "^seat", "trim": "wood",
+               "car_paint": r"^standard$|^standard11111$", "paint_two": r"^standard21$", "lamp_turn": r"^standard111$", "paint_three": r"^standard2$", "lamp_brake": r"^standard1111$",
                "metal_dark": "metall|material_7", "plastic_dark": "black|standard"},
-        rim_share=0.62, steer=(0.6, 4.43, 1.29), rim=0.23, column=(0, -0.62, 0.78), dials=(0.24, 0.02, 0.34), belt=1.27, seat=(0.6, 3.92, 1.05), grip=(3.6, 1.0), one_door=True,
+        rim_share=0.62, steer=(0.67, 4.43, 1.29), rim=0.23, column=(0, -0.62, 0.78), dials=(0.24, 0.02, 0.34), belt=1.27, seat=(0.67, 3.92, 1.05), grip=(3.6, 1.0), one_door=True,
         door=[(3.46, 0.9), (3.46, 2.2), (4.53, 2.2), (4.53, 0.9)], passengers=[], plates={"front": (0.38, 5.155, 0.0), "back": (0.69, -5.124, 0.0)},
-        lamps=[("brake", 1.05, -5.12, 0.85, 1), ("turn", 1.05, -5.12, 0.95, 1), ("turn", 1.05, 5.1, 0.75, -1), ("reverse", 0.95, -5.12, 0.85, 1)]),
+        lamps=[]),
     "lorry": dict(
         length=5.9, front=(0, 1), mirror=True, wheels=4, stretch=(0.78, 0.86), tread="truck", tyre_width=(0.215, 0.205), twin=True, heavy=True, clearance=0.33, letters=(2.6, 1.1, 1.5),
-        slots={"lorry_body": "DefaultMaterial"}, rim_share=0.60,
+        slots={"lorry_body": "DefaultMaterial"}, rim_share=0.60, rims="alloy",
         steer=(0.66, 2.19, 1.70), rim=0.235, column=(0, -0.55, 0.83), old_wheel=True, dials=(0.20, 0.03, 0.30), belt=1.4, seat=(0.68, 1.78, 1.3), grip=(1.5, 1.26),
         door=[(1.3, 1.02), (1.3, 2.36), (2.17, 2.36), (2.3, 2.28), (2.45, 2.05), (2.62, 1.72), (2.7, 1.5), (2.72, 1.02)],
         passengers=[(-0.68, 1.78, 1.3), (0, 1.74, 1.3)], plates={"front": (0.57, 2.908, 0.0), "back": (0.62, -2.717, 0.0)},
-        lamps=[("front", 1.02, 2.90, 0.92, -1), ("turn", 1.24, 2.80, 0.95, -1), ("brake", 1.0, -2.80, 0.75, 1), ("turn", 1.12, -2.80, 0.75, 1), ("reverse", 0.88, -2.80, 0.75, 1)]),
+        lamps=[]),
     "van": dict(
         length=3.3, front=(-0.77, -0.64), drop="Zemin", mirror=True, wheels=4, tread="old", tyre_width=(0.150, 0.150), discs="front", clearance=0.20, live_axle=True,
         slots={"car_paint": "S_Boya", "rubber": "Tires", "alloy": "^Rims", "window_glass": "Material_326", "chrome": "Chrome|mirror", "van_lamp_turn": "Signal", "van_lamp_front": "Lights",
@@ -59,7 +65,7 @@ SPEC = {
         floor=0.27, steer=(0.33, 0.34, 0.87), old_wheel=True, dials=(0.19, 0.05, 0.29), seat=(0.33, 0.05, 0.49), grip=(-0.09, 0.75),
         door=[(-0.19, 0.28), (-0.185, 0.5), (-0.2, 0.68), (-0.225, 0.86), (-0.265, 1.0), (-0.325, 1.222), (0.22, 1.222), (0.27, 1.19), (0.5, 0.99), (0.7, 0.81), (0.77, 0.76), (0.8, 0.6), (0.805, 0.46), (0.8, 0.28)],
         passengers=rows((0.33, 0.05, 0.49), 0.80), plates={"front": (0.43, 2.095, 0.0), "back": (0.62, -1.987, 0.0)},
-        lamps=[("turn", 0.68, -2.0, 0.66, 1), ("reverse", 0.45, -2.0, 0.66, 1)]),
+        lamps=[("front", 0.50, 1.97, 0.64, -1), ("turn", 0.68, -2.0, 0.66, 1), ("reverse", 0.45, -2.0, 0.66, 1)]),
     "corolla_e70": dict(
         length=4.23, front=(0, 1), mirror=True, wheels=4, tread="old", tyre_width=(0.170, 0.170), discs="front", clearance=0.18, live_axle=True, rim_share=0.70,
         slots={"corolla_e70_body": "Material_83", "alloy": "Aluminium", "corolla_e70_lamp_front": "Glass_Clear|Material_57", "corolla_e70_lamp_brake": "Material_54", "window_glass": "Material_53", "rubber": "Plane007",
@@ -82,7 +88,7 @@ SPEC = {
                "lamp_reverse": "rearlights_white", "lamp_turn": "blinker", "plastic_dark": "black_plastic|panel", "seat": "sits", "caliper": "^brakes", "trim": "^interior"},
         steer=(0.45, 0.44, 1.06), dials=(0.17, 0.05, 0.28), seat=(0.42, 0.05, 0.66), grip=(-0.08, 0.97),
         door=[(-0.265, 0.4), (-0.26, 0.8), (-0.275, 1.0), (-0.28, 1.15), (-0.32, 1.53), (-0.05, 1.525), (0.15, 1.48), (0.35, 1.39), (0.55, 1.255), (0.7, 1.15), (0.78, 1.08), (0.79, 0.95), (0.8, 0.8), (0.76, 0.6), (0.75, 0.4)],
-        passengers=rows((0.42, 0.05, 0.66), 0.85), plates={"front": (0.44, 2.24, 0.0), "back": (0.73, -2.206, 0.0)}, lamps=[("turn", 0.75, -2.1, 0.95, 1)]),
+        passengers=rows((0.42, 0.05, 0.66), 0.85), plates={"front": (0.44, 2.24, 0.0), "back": (0.73, -2.206, 0.0)}, lamps=[("reverse", 0.60, -2.15, 0.85, 1), ("turn", 0.75, -2.1, 0.95, 1)]),
     "sportage": dict(
         length=4.44, front=(0, -1), wheels=4, refine=1, rim_share=0.715, tread="car", tyre_width=(0.225, 0.225), discs="all", clearance=0.20,
         slots={"car_paint": "ethihad_gold|DoorFrRigh", "lamp_brake": "Translucent_Glass_Gray$", "lamp_glass": "Translucent_Glass_Gray_1|Glass_lights", "lamp_front": "lamp__car", "window_glass": "window_glass",
@@ -99,7 +105,7 @@ SPEC = {
         door=[(-0.36, 0.54), (-0.36, 0.9), (-0.37, 1.15), (-0.42, 1.46), (-0.1, 1.465), (0.1, 1.43), (0.3, 1.36), (0.55, 1.24), (0.75, 1.13), (0.8, 1.08), (0.84, 0.95), (0.8, 0.75), (0.72, 0.6), (0.66, 0.46)],
         passengers=rows((0.4, -0.04, 0.68), 0.80), plates={"front": (0.46, 2.175, 0.0), "back": (0.96, -2.111, 0.16)}, lamps=[("front", 0.68, 2.0, 0.85, -1), ("reverse", 0.62, -2.05, 0.55, 1), ("turn", 0.75, -2.0, 1.05, 1)]),
     "sedan": dict(
-        length=4.40, front=(0, -1), wheels=4, refine=2, tread="car", tyre_width=(0.205, 0.205), discs="all", clearance=0.17,
+        length=4.40, front=(0, -1), wheels=4, refine=2, fair=6, tread="car", tyre_width=(0.205, 0.205), discs="all", clearance=0.17,
         slots={"car_paint": "Clearcoat", "alloy": "Alloy", "rubber": "Tires", "trim_gloss": "Metallic_Black", "plastic_dark": "Black", "lamp_brake": "Chrome_Red", "chrome": "Chrome|Mirror", "window_glass": "Windows", "sedan_grille": "Grill"},
         floor=0.3, strip=(0.8, 1.06), kit=(0.98, 0.0, -0.02, -0.08), steer=(0.32, 0.36, 0.79), dials=(0.17, 0.05, 0.27), seat=(0.36, -0.02, 0.47), grip=(-0.04, 0.81),
         door=[(-0.16, 0.3), (-0.14, 0.37), (-0.17, 0.6), (-0.2, 0.85), (-0.235, 1.0), (-0.3, 1.3), (0.0, 1.265), (0.16, 1.22), (0.4, 1.12), (0.6, 1.02), (0.79, 0.915), (0.825, 0.8), (0.835, 0.6), (0.82, 0.4), (0.8, 0.3)],
@@ -140,6 +146,7 @@ SLOTS = {
 }
 # Slots with a picture of their own: which plain slot they behave like, and whether the paint of the vehicle goes into it (alpha says where).
 PICTURED = {
+    "scooter_body": dict(like="car_paint", tinted=True),
     "tuktuk_body": dict(like="car_paint", tinted=True), "tuktuk_frame": dict(like="metal_dark"), "tuktuk_cabin": dict(like="plastic_dark"), "tuktuk_seats": dict(like="seat"),
     "tuktuk_shield": dict(like="window_glass"), "tuktuk_lamps": dict(like="lamp_front"),
     "pulsar_bright": dict(like="alloy"), "pulsar_frame": dict(like="metal_dark"), "pulsar_rubber": dict(like="rubber"), "pulsar_panels": dict(like="car_paint"), "pulsar_plastic": dict(like="plastic_dark"),

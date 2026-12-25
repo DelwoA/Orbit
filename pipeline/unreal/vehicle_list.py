@@ -33,7 +33,7 @@ def main():
             print("missing:", name)
             continue
         v = json.loads(file.read_text())
-        c = credits[name]
+        c = SPEC[name].get("credit") or credits[name]
         v["credit"] = f"{c['title'].strip(' -')} by {c['author']}, {c['licence']}, {c['url']}; changed for this game"
         vehicles[name] = v
         used |= {s for p in v["parts"].values() for s in p["slots"]}

@@ -7,7 +7,7 @@
 
 namespace orbit::vehicle
 {
-/** In the order of the lists below. The scooter only has figures for driving: there is no model of it yet. */
+/** In the order of the lists below. */
 enum class Kind : uint8_t { Tuktuk, Pulsar, Bus, Lorry, Van, CorollaE80, CorollaE70, Micra, Tucson, Sportage, Chr, Sedan, Scooter, Count };
 
 ORBITCORE_API const VehicleModel& model(Kind kind);
