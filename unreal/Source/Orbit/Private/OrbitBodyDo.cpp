@@ -14,6 +14,8 @@
 #include "Engine/World.h"
 #include "Containers/Ticker.h"
 #include "EngineUtils.h"
+#include "Framework/Application/IInputProcessor.h"
+#include "Framework/Application/SlateApplication.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputKeyEventArgs.h"
@@ -60,6 +62,22 @@ void FixedSteps(bool bOn)
 	}));
 }
 
+/** Keeps the real keyboard, mouse and gamepad away from the game: somebody who works on the Mac meanwhile would play along. */
+class FHandsOff : public IInputProcessor
+{
+public:
+	virtual void Tick(const float, FSlateApplication&, TSharedRef<ICursor>) override {}
+	virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent&) override { return true; }
+	virtual bool HandleKeyUpEvent(FSlateApplication&, const FKeyEvent&) override { return true; }
+	virtual bool HandleAnalogInputEvent(FSlateApplication&, const FAnalogInputEvent&) override { return true; }
+	virtual bool HandleMouseMoveEvent(FSlateApplication&, const FPointerEvent&) override { return true; }
+	virtual bool HandleMouseButtonDownEvent(FSlateApplication&, const FPointerEvent&) override { return true; }
+	virtual bool HandleMouseButtonUpEvent(FSlateApplication&, const FPointerEvent&) override { return true; }
+	virtual bool HandleMouseButtonDoubleClickEvent(FSlateApplication&, const FPointerEvent&) override { return true; }
+	virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication&, const FPointerEvent&, const FPointerEvent*) override { return true; }
+	virtual const TCHAR* GetDebugName() const override { return TEXT("OrbitHandsOff"); }
+};
+
 FAutoConsoleCommandWithWorldAndArgs DoCommand(TEXT("orbit.Do"), TEXT("Makes the player do things without hands, see OrbitBodyDo.cpp"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
@@ -91,6 +109,21 @@ void AOrbitBodyDo::Take(FString Text)
 	IFileManager::Get().Delete(*FPaths::Combine(Folder(), TEXT("checks.txt")));
 }
 
+void AOrbitBodyDo::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!FSlateApplication::IsInitialized()) { return; }
+	HandsOff = MakeShared<FHandsOff>();
+	FSlateApplication::Get().RegisterInputPreProcessor(HandsOff, 0);
+}
+
+void AOrbitBodyDo::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (HandsOff && FSlateApplication::IsInitialized()) { FSlateApplication::Get().UnregisterInputPreProcessor(HandsOff); }
+	HandsOff.Reset();
+	Super::EndPlay(Reason);
+}
+
 AOrbitPlayer* AOrbitBodyDo::Player()
 {
 	APlayerController* C = GetWorld()->GetFirstPlayerController();
@@ -115,7 +148,8 @@ FVector AOrbitBodyDo::Ahead(const AOrbitPlayer& P, float Metres, float Right) co
 	const FRotationMatrix Way(FRotator(0, P.GetControlRotation().Yaw, 0));
 	const FVector At = P.GetActorLocation() + (Way.GetUnitAxis(EAxis::X) * Metres + Way.GetUnitAxis(EAxis::Y) * Right) * 100;
 	FHitResult Hit;
-	const FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitDo), false, &P);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitDo), false, &P);
+	for (const AActor* A : Made) { if (A) { Params.AddIgnoredActor(A); } }          // a vehicle can be put into a wall, not only on top of it
 	return GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 300), At - FVector(0, 0, 600), ECC_Pawn, Params) ? Hit.ImpactPoint : At - FVector(0, 0, 92);
 }
 
@@ -296,7 +330,7 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 	}
 	if (Verb == TEXT("seek"))
 	{
-		// seek <dog|cow|bread> [metres]: stands that far from the nearest dog, cow or bread van of the street and looks at it
+		// seek <dog|cow|bread> [metres] [seconds]: stands that far from the nearest dog, cow or bread van of the street and looks at it. Waits so long for one to come.
 		const AOrbitPeople* People = AOrbitPeople::Get(GetWorld());
 		const AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld());
 		const FVector Here = P.GetActorLocation();
@@ -315,6 +349,8 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 			const orbit::PersonKind Kind = Has(TEXT("cow")) ? orbit::PersonKind::Cow : orbit::PersonKind::Dog;
 			for (const orbit::CrowdPerson& One : People->Rules()->people()) { if (One.kind == Kind) { Nearer(One.at); } }
 		}
+		if (!Found && Sought < Number(3, 0)) { ++Sought; --Line; return 1; }
+		Sought = 0;
 		Note(Found.IsSet(), Found ? FString::Printf(TEXT("%s: %.0f m away"), *FString::Join(W, TEXT(" ")), FVector::Dist2D(Here, *Found) * 0.01) : FString::Join(W, TEXT(" ")) + TEXT(": none"));
 		if (!Found) { return 0; }
 		const FVector Way = (*Found - Here).GetSafeNormal2D();

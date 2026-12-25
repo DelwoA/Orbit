@@ -18,6 +18,8 @@ public:
 	AOrbitBodyDo();
 	void Take(FString Text);
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	AOrbitPlayer* Player();
@@ -38,7 +40,8 @@ private:
 	FVector Mark = FVector::ZeroVector, ParkedAt = FVector::ZeroVector;
 	TWeakObjectPtr<AOrbitVehicle> Parked;                    // the one that the traffic parked for "park"
 	uint32 ParkedId = 0;
-	int32 Line = 0, Frames = 0, Inside = 0, Wrong = 0;
+	TSharedPtr<class IInputProcessor> HandsOff;
+	int32 Line = 0, Frames = 0, Inside = 0, Wrong = 0, Sought = 0;
 	float Wait = 0, Waited = 0;
 	bool bSettled = false, bQuit = false;
 };
