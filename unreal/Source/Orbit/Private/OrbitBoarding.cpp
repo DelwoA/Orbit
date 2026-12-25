@@ -9,6 +9,8 @@
 #include "OrbitBody.h"
 #include "OrbitBodyFall.h"
 #include "OrbitFight.h"
+#include "OrbitPeople.h"
+#include "OrbitPersonLook.h"
 #include "OrbitPlayer.h"
 #include "OrbitTraffic.h"
 #include "OrbitVehicle.h"
@@ -18,6 +20,7 @@ namespace
 constexpr float OpenFor = 0.72f, PullFor = 1.55f, SitFor = 1.30f, LeaveFor = 1.45f;
 constexpr float WalkLimit = 7;                   // seconds to reach the door
 constexpr float NoseYaw = -90;                   // of the vehicle, in its own space
+constexpr float DraggedFrom = 0.8f;              // seconds into the clip of being dragged out: still sitting
 
 float Smooth(float From, float To, float V) { return FMath::SmoothStep(From, To, V); }
 
@@ -76,7 +79,12 @@ void FOrbitBoarding::Enter(AOrbitPlayer& Player, AOrbitVehicle& V)
 	bSeated = false;
 	bHadDriver = V.GetMode() == EOrbitVehicleMode::Guided && !V.bDriven;                        // it was part of the traffic: somebody sits in it
 	if (V.Model().twoWheels && V.GetActorTransform().InverseTransformPositionNoScale(Player.GetActorLocation()).X < 0) { Side = -1; }
-	if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(V.GetWorld())) { Traffic->Hold(&V); }
+	DriverLook = V.GetUniqueID();
+	if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(V.GetWorld()))
+	{
+		Traffic->Hold(&V);
+		if (const orbit::TrafficCar* Known = Traffic->CarOf(&V)) { DriverLook = Known->look; bHadDriver &= Known->people > 0; }          // nobody sits in a parked one
+	}
 	Next(EStep::Walk);
 }
 
@@ -142,8 +150,9 @@ void FOrbitBoarding::Cancel(AOrbitPlayer& Player)
 	if (Driver.IsValid() && !bThrown)
 	{
 		Driver->DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+		if (Doing == EStep::Open && Car.IsValid()) { Driver->SetActorLocationAndRotation(World(FVector((Flank + 62) * Side, Hips().Y, Floor + 95)), FRotator(0, Driver->GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics); }
 		Driver->Hold(false);
-		Driver->Fall(FVector(0, 0, 50));
+		if (Doing != EStep::Open) { Driver->Fall(FVector(0, 0, 50)); }
 	}
 	Driver = nullptr;
 	bSeated = false;
@@ -185,9 +194,6 @@ void FOrbitBoarding::Walk(float Dt, AOrbitPlayer& Player)
 
 void FOrbitBoarding::Free(AOrbitVehicle& Vehicle, const FVector& Speed)
 {
-	UPrimitiveComponent* Solid = CastChecked<UPrimitiveComponent>(Vehicle.GetRootComponent());
-	Solid->Activate();                                                                        // the physics stops the game when a body that it asks for pushes is not active
-	if (!Solid->GetBodyInstance()->IsValidBodyInstance()) { Solid->RecreatePhysicsState(); }  // the vehicle gets its shape after its body was registered
 	Vehicle.SetMode(EOrbitVehicleMode::Free, Speed);
 }
 
@@ -208,6 +214,7 @@ void FOrbitBoarding::Arrive(AOrbitPlayer& Player)
 	Ask.Velocity = FVector::ZeroVector;
 	Ask.Lean = Ask.Bow = FVector2f::ZeroVector;
 	Ask.HipsShift = FVector::ZeroVector;
+	if (bHadDriver) { SeatDriver(Player); }
 	if (!Door.IsValid()) { AfterDoor(Player); return; }
 	Next(EStep::Open);
 	Ask.Play(Player.Clip(TEXT("open_door")), 0.3f, 1.5f, 1.25f);
@@ -220,23 +227,45 @@ void FOrbitBoarding::AfterDoor(AOrbitPlayer& Player)
 {
 	Player.Body->Ask.bLook = false;
 	Player.Body->Ask.Limb(EOrbitLimb::RightHand).Free(5);
-	if (!bHadDriver) { StartSitting(Player); return; }
+	if (!Driver.IsValid()) { StartSitting(Player); return; }
 	Next(EStep::Pull);
-	// Whoever drives it becomes a person of their own.
+	Driver->GetBody()->Ask.Play(Player.Clip(TEXT("dragged_out")), 0, 1.15f, DraggedFrom);
+	Player.Body->Ask.Play(Player.Clip(TEXT("drag_out")), 0.3f, 1.15f, 0.75f);
+	Player.OnNoise.Broadcast(EOrbitNoise::Hurt, World(Hips()), 0.4f);
+	if (AOrbitPeople* People = AOrbitPeople::Get(Car->GetWorld())) { People->Alarm(World(Hips()), 18); }              // a theft, for all to see
+	Pull(Player);
+}
+
+void FOrbitBoarding::SeatDriver(AOrbitPlayer& Player)
+{
+	const FOrbitClip* Its = Player.Clip(TEXT("dragged_out"));
+	if (!Its) { return; }
 	const FTransform Seat = Car->GetActorTransform();
 	FActorSpawnParameters How;
 	How.ObjectFlags |= RF_Transient;
 	How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Driver = Car->GetWorld()->SpawnActor<AOrbitFightBody>(Seat.TransformPositionNoScale(Hips()), FRotator::ZeroRotator, How);
-	if (!Driver.IsValid() || !Driver->GetBody()) { StartSitting(Player); return; }
-	Driver->Temper = AOrbitFightBody::ETemper::Flees;
+	if (!Driver.IsValid()) { return; }
+	Driver->Wear(OrbitPersonLook::Rider(Car->Kind, DriverLook, 0));
+	if (!Driver->GetBody()) { Driver->Destroy(); Driver = nullptr; return; }
+	Driver->Temper = DriverLook % 3 == 0 ? AOrbitFightBody::ETemper::Fights : AOrbitFightBody::ETemper::Flees;             // some want their vehicle back
 	Driver->Hold(true);
 	Driver->AttachToActor(Car.Get(), FAttachmentTransformRules::KeepWorldTransform);
-	Driver->GetBody()->Ask.Play(Player.Clip(TEXT("dragged_out")), 0, 1.15f, 0.8f);
+	Driver->GetBody()->Ask.Play(Its, 0, 0, DraggedFrom);                                       // sits still until somebody takes hold of them
 	Driver->GetBody()->Ask.bFeet = false;
-	Player.Body->Ask.Play(Player.Clip(TEXT("drag_out")), 0.3f, 1.15f, 0.75f);
-	Player.OnNoise.Broadcast(EOrbitNoise::Hurt, World(Hips()), 0.4f);
-	Pull(Player);
+	MoveDriver(0, *Its, DraggedFrom);
+}
+
+void FOrbitBoarding::MoveDriver(float U, const FOrbitClip& Clip, float ClipTime)
+{
+	const float Out = Smooth(0.12f, 0.80f, U);
+	const FVector Seat = Hips(), ClipHips = Clip.HipsAt(ClipTime);
+	FVector At(FMath::Lerp(Seat.X, (Flank + 62) * Side, Out), Seat.Y + 10 * Out, 0);
+	At.Z = FMath::Lerp(Seat.Z, Floor + ClipHips.Z, Smooth(0.35f, 0.95f, Out)) + FMath::Sin(Out * UE_PI) * (6 + FMath::Max(Seat.Z - 90, 0.0) * 0.2);
+	// From facing the road to facing the player.
+	const FRotator Turn(0, FMath::Lerp(NoseYaw, Side > 0 ? 0.0f : -180.0f, Smooth(0, 0.45f, U)), 0);
+	Driver->SetActorRelativeTransform(FTransform(Turn, At - Turn.RotateVector(ClipHips) + FVector(0, 0, -OrbitBodyFall::BodyLow)), false, nullptr, ETeleportType::TeleportPhysics);
+	Driver->GetBody()->Ask.Bow = FVector2f(0.55f * FMath::Sin(Out * UE_PI), 0) * (Door.IsValid() ? 1 : 0);
 }
 
 void FOrbitBoarding::Pull(AOrbitPlayer& Player)
@@ -245,16 +274,9 @@ void FOrbitBoarding::Pull(AOrbitPlayer& Player)
 	const FOrbitClip* Its = Player.Clip(TEXT("dragged_out"));
 	if (!Driver.IsValid() || !Its) { StartSitting(Player); return; }
 	FOrbitBodyAsk& Ask = Player.Body->Ask;
-	const float Out = Smooth(0.12f, 0.80f, U);
 	if (!bThrown)
 	{
-		const FVector Seat = Hips(), ClipHips = Its->HipsAt(0.8f + Time * 1.15f);
-		FVector At(FMath::Lerp(Seat.X, (Flank + 62) * Side, Out), Seat.Y + 10 * Out, 0);
-		At.Z = FMath::Lerp(Seat.Z, Floor + ClipHips.Z, Smooth(0.35f, 0.95f, Out)) + FMath::Sin(Out * UE_PI) * (6 + FMath::Max(Seat.Z - 90, 0.0) * 0.2);
-		// From facing the road to facing the player.
-		const FRotator Turn(0, FMath::Lerp(NoseYaw, Side > 0 ? 0.0f : -180.0f, Smooth(0, 0.45f, U)), 0);
-		Driver->SetActorRelativeTransform(FTransform(Turn, At - Turn.RotateVector(ClipHips) + FVector(0, 0, -OrbitBodyFall::BodyLow)), false, nullptr, ETeleportType::TeleportPhysics);
-		Driver->GetBody()->Ask.Bow = FVector2f(0.55f * FMath::Sin(Out * UE_PI), 0) * (Door.IsValid() ? 1 : 0);
+		MoveDriver(U, *Its, DraggedFrom + Time * 1.15f);
 		Ask.Limb(EOrbitLimb::RightHand).Hold(Driver->GetMesh()->GetSocketLocation(TEXT("upperarm_l")), 7);
 		Ask.Limb(EOrbitLimb::LeftHand).Hold(Driver->GetMesh()->GetSocketLocation(TEXT("lowerarm_r")), 7);
 		Ask.Grip = 0.8f;
@@ -361,8 +383,8 @@ void FOrbitBoarding::Ride(float Dt, AOrbitPlayer& Player, AOrbitVehicle& V)
 	}
 	HoldWheel(Dt, Ask, Shut > 0 ? 0 : 1);
 	for (const bool bLeft : {true, false}) { Ask.Limb(bLeft ? EOrbitLimb::LeftFoot : EOrbitLimb::RightFoot).Go(World(RestOf(bLeft)), 8); }
-	Ask.Grip = 1;
-	Ask.Fists = 0;
+	Ask.Grip = 0;
+	Ask.Fists = 0.72f;                                                                              // closed as far as a bar lets them
 	// The body gives way in bends and under the brakes. On two wheels it leans with the machine, which the seat does already.
 	const FVector Speed = V.GetVelocity(), Pull = V.GetActorTransform().InverseTransformVectorNoScale((Speed - SpeedWas) / FMath::Max(Dt, 0.004f)) * 0.01;
 	SpeedWas = Speed;
@@ -383,14 +405,16 @@ void FOrbitBoarding::HoldWheel(float Dt, FOrbitBodyAsk& Ask, float Right)
 		for (const bool bLeft : {true, false})
 		{
 			if (!bLeft && Right <= 0) { continue; }
-			FVector At(Facts->Bars.X * (bLeft ? -1 : 1), Facts->Bars.Y, Facts->Bars.Z);
+			FVector At = Facts->Bars[bLeft ? 0 : 1], Along = Facts->BarsIn[bLeft ? 0 : 1] - At;
 			// The bars turn with the front wheel.
 			if (Wheel.IsValid())
 			{
 				const FVector Axis = Wheel->GetRelativeRotation().Quaternion().GetUpVector(), Middle = Wheel->GetRelativeLocation();
-				At = Middle + FQuat(Axis, Car->State.steer).RotateVector(At - Middle);
+				const FQuat Turn(Axis, Car->State.steer);
+				At = Middle + Turn.RotateVector(At - Middle);
+				Along = Turn.RotateVector(Along);
 			}
-			Ask.Limb(bLeft ? EOrbitLimb::LeftHand : EOrbitLimb::RightHand).Hold(World(At), 6);
+			Ask.Limb(bLeft ? EOrbitLimb::LeftHand : EOrbitLimb::RightHand).Grasp(World(At), Car->GetActorTransform().TransformVectorNoScale(Along), 6);
 		}
 		return;
 	}
@@ -418,7 +442,9 @@ void FOrbitBoarding::HoldWheel(float Dt, FOrbitBodyAsk& Ask, float Right)
 			if (G.Moves >= 1) { G.Moves = -1; }
 		}
 		const float A = FMath::DegreesToRadians(Angle);
-		Ask.Limb(N == 0 ? EOrbitLimb::LeftHand : EOrbitLimb::RightHand).Hold(Wheel->GetComponentTransform().TransformPosition(FVector(FMath::Cos(A) * Rim, FMath::Sin(A) * Rim, Lift)), 6);
+		const FTransform& On = Wheel->GetComponentTransform();
+		const FVector ToThumb = FVector(-FMath::Sin(A), FMath::Cos(A), 0) * (N == 0 ? 1 : -1);                 // upwards on both sides
+		Ask.Limb(N == 0 ? EOrbitLimb::LeftHand : EOrbitLimb::RightHand).Grasp(On.TransformPosition(FVector(FMath::Cos(A) * Rim, FMath::Sin(A) * Rim, Lift)), On.TransformVectorNoScale(ToThumb), 6);
 	}
 }
 
@@ -437,7 +463,7 @@ void FOrbitBoarding::Leave(AOrbitPlayer& Player, AOrbitVehicle& V)
 	Player.OnNoise.Broadcast(EOrbitNoise::Door, HandleNow(), 0.6f);
 	FOrbitBodyAsk& Ask = Player.Body->Ask;
 	Ask.Limb(EOrbitLimb::LeftHand).Free(4);
-	Ask.Grip = 0;
+	Ask.Grip = Ask.Fists = 0;
 	Ask.bLook = false;
 	const FOrbitClip* Clip = Player.Clip(TEXT("stand_to_right"));
 	if (!Clip) { return; }

@@ -44,7 +44,11 @@ private:
 	void Walk(float DeltaSeconds, AOrbitPlayer& Player);
 	void Arrive(AOrbitPlayer& Player);
 	void AfterDoor(AOrbitPlayer& Player);
+	/** Whoever drives becomes a person of their own, still in the seat. */
+	void SeatDriver(AOrbitPlayer& Player);
 	void Pull(AOrbitPlayer& Player);
+	/** How far out of the seat: from 0 to 1 of the whole pull. */
+	void MoveDriver(float U, const FOrbitClip& Clip, float ClipTime);
 	void StartSitting(AOrbitPlayer& Player);
 	/** Hips and feet between the road and the seat: 0 beside the vehicle, 1 on the seat. */
 	void Between(AOrbitPlayer& Player, float U, const FOrbitClip& Clip, float ClipTime, float Yaw);
@@ -60,6 +64,7 @@ private:
 	TWeakObjectPtr<AOrbitVehicle> Car;
 	TWeakObjectPtr<UStaticMeshComponent> Door, Wheel;
 	TWeakObjectPtr<AOrbitFightBody> Driver;
+	uint32 DriverLook = 0;                       // TrafficCar::look
 	const FOrbitSeat* Facts = nullptr;
 	EStep Doing = EStep::None;
 	float Time = 0, Side = 1, Flank = 90, Floor = 0, Stuck = 0, Shut = 0;

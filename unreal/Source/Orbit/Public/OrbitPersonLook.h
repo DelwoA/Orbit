@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "OrbitCore/Crowd.h"
+#include "OrbitCore/Vehicle.h"
 
 class USkeletalMesh;
 class USkeletalMeshComponent;
@@ -40,8 +41,14 @@ namespace OrbitPersonLook
 {
 	/** Loads all of them in the background; true when that is done. Until then nobody is shown, because loading one body while playing takes a second. */
 	bool Loaded();
+	/** Every body of a person there is, once they are loaded. */
+	TConstArrayView<USkeletalMesh*> Models();
+	/** Everything they carry, and the birds. */
+	TConstArrayView<UStaticMesh*> Things();
 	/** The same person for the same numbers. */
 	ORBIT_API FOrbitPersonLook Make(orbit::PersonKind Kind, orbit::Dress Dress, orbit::Carry Carry, uint32 Seed, float Size);
+	/** Who sits in a vehicle with this TrafficCar::look; seat 0 drives. */
+	ORBIT_API FOrbitPersonLook Rider(orbit::vehicle::Kind In, uint32 Seed, int32 Seat);
 	ORBIT_API UStaticMesh* Thing(const TCHAR* Name);
 	/** What goes on the head of somebody on a motorbike. */
 	FOrbitPersonThing Helmet(uint32 Seed);

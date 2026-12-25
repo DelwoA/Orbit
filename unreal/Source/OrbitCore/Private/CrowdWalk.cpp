@@ -161,6 +161,10 @@ void Crowd::Sim::walkVerge(Walker& w, float speed, float dt)
 {
 	const RoadNet::Edge& e = net.edges()[at_(w.on.edge)];
 	act(w, speed > 2.2f ? Act::Run : Act::Walk);
+	// No way through, for example where several people meet at the corner of a bus that waits: turn back.
+	const Vec2 at = w.p.at.flat();
+	if (length(at - w.since) > 2.5f) { w.since = at; w.tried = 0; }
+	else if ((w.tried += dt) > 8 && w.plan == Plan::Stroll) { w.tried = 0; w.joins = false; w.on.up = !w.on.up; }
 	if (w.joins)
 	{
 		if (go(w, point(w.on, w.lane).flat(), speed, dt) < 0.3f) { w.joins = false; }

@@ -66,6 +66,8 @@ struct Walker
 	float blow = 1;                                           // seconds to the next one
 	float circle = 1;
 	float round = 0, rounds = 0;                              // counts down after touching something solid, and for how long it has been so
+	Vec2 since;                                               // where they were `tried` seconds ago, and have not come away from
+	float tried = 0;
 
 	// Animals
 	Vec3 home;

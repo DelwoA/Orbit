@@ -87,10 +87,10 @@ def village_cow(v, w, bones, rest):
     """Small and bony, with the hump and the hanging skin at the throat of the cattle here."""
     x, y, z = v.T
     out = v.copy()
-    hump = np.exp(-((y + 0.62) / 0.17) ** 2 - (x / 0.13) ** 2) * np.clip((z - 1.12) / 0.10, 0, 1)
-    out[:, 2] += hump * 0.17
+    hump = np.exp(-((y + 0.62) / 0.24) ** 2 - (x / 0.19) ** 2) * np.clip((z - 1.06) / 0.16, 0, 1)      # wide enough to take several points along
+    out[:, 2] += hump * 0.12
     under = np.exp(-((y + 0.95) / 0.22) ** 2 - (x / 0.07) ** 2) * np.clip((0.95 - z) / 0.15, 0, 1) * np.clip((z - 0.55) / 0.1, 0, 1)
-    out[:, 2] -= under * 0.12
+    out[:, 2] -= under * 0.08
     trunk = np.exp(-((y - 0.0) / 0.42) ** 2)
     out[:, 0] = x * (1 - 0.13 * trunk)
     out[:, 2] += trunk * np.clip((0.75 - z) / 0.2, 0, 1) * np.clip((z - 0.42) / 0.1, 0, 1) * 0.07

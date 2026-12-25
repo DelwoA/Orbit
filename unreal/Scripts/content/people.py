@@ -128,7 +128,14 @@ const float Damp = Wet * (1 - Skinned) * 0.8;
 Look *= lerp(1, 0.62, Damp);
 Rough = clamp(lerp(Shine, Shine - 0.10 + Fine.b * 0.08, Skinned) - Damp * 0.25, 0.05, 1);
 Spec = lerp(0.28, 0.42, Skinned);
-if (Shine < 0.15) { Skinned = 0; Spec = 0.5; Rough = 0.06; }                              // the eyes
+if (Shine < 0.15)
+{
+	// The eyes: brown for everybody, with the light that was painted into the picture taken out. Everything round the iris is in the shade of the lids.
+	const float R = length(Uv - float2(0.2637, 0.9325));
+	const float3 Iris = lerp(float3(0.040, 0.016, 0.007), float3(0.10, 0.045, 0.018), saturate(Light * 2) * smoothstep(0.004, 0.014, R)) * smoothstep(0.018, 0.0145, R);
+	Look = lerp(min(C.rgb, 0.42) * 0.62, lerp(0.004, Iris, smoothstep(0.0055, 0.0070, R)), smoothstep(0.0180, 0.0160, R));
+	Skinned = 0; Spec = 0.35; Rough = 0.12;
+}
 // Pores, and the weave of cloth, only seen from near.
 const float2 Weave = (Fine2.Sample(Fine2Sampler, Uv * lerp(34, 60, Skinned)).rg - 0.5) * 0.22 * saturate(1 - Depth / 500);
 Normal = normalize(float3(N.xy + Weave * step(0.15, Shine), N.z));
@@ -173,16 +180,30 @@ def used(g):
 
 
 BEAST = """
+struct FN
+{
+	static float Point(float3 I) { I = frac(I * 0.3183099 + 0.1) * 17; return frac(I.x * I.y * I.z * (I.x + I.y + I.z)); }
+	/** Soft lumps, one in a unit, that do not stretch on any side of the body. */
+	static float Lumps(float3 X)
+	{
+		const float3 I = floor(X); float3 F = frac(X); F = F * F * (3 - 2 * F);
+		return lerp(lerp(lerp(Point(I), Point(I + float3(1, 0, 0)), F.x), lerp(Point(I + float3(0, 1, 0)), Point(I + float3(1, 1, 0)), F.x), F.y),
+			lerp(lerp(Point(I + float3(0, 0, 1)), Point(I + float3(1, 0, 1)), F.x), lerp(Point(I + float3(0, 1, 1)), Point(I + float3(1, 1, 1)), F.x), F.y), F.z);
+	}
+};
+FN L;
 const float4 C = Color.Sample(ColorSampler, Uv);
 const float3 P = Rest * 0.01 / Has.x;                        // 1 is the height of its back
-const float4 Slow = Noise.Sample(NoiseSampler, P.yz * 0.16 + P.x * 0.11 + Paint.a), Fine = Noise.Sample(NoiseSampler, Uv * 11);
-float3 Coat = lerp(Paint.rgb, Second.rgb, smoothstep(0, 0.10, Second.a - 1 + Slow.r));
+const float3 Own = P + 20 + Paint.a * 5;
+const float4 Fine = Noise.Sample(NoiseSampler, Uv * 11);
+const float Patch = saturate((L.Lumps(Own * 2.3) * 0.72 + L.Lumps(Own * 5.1) * 0.28 - 0.5) * 1.5 + 0.5) + (Fine.r - 0.5) * 0.05;
+float3 Coat = lerp(Paint.rgb, Second.rgb, smoothstep(0, 0.05, Second.a - 1 + Patch));
 // White socks, belly and chest, with an uneven edge.
 Coat = lerp(Coat, float3(0.60, 0.57, 0.50), Face.r * smoothstep(0.50, 0.36, P.z + (Fine.r - 0.5) * 0.12));
 Coat = lerp(Coat, float3(0.60, 0.57, 0.50), Face.g * smoothstep(0.42, 0.60, P.y) * smoothstep(0.95, 0.80, P.z + (Fine.g - 0.5) * 0.10));
 Coat = lerp(Coat, Coat * 0.45, Face.b * smoothstep(0.92, 1.05, P.y));                    // a dark muzzle
 Rough = lerp(0.35, 0.86, C.a);
-return saturate(lerp(C.rgb, Coat * C.rgb * 2 * lerp(0.82, 1.10, Slow.g), C.a) * lerp(1, 0.65, Wet * C.a));"""
+return saturate(lerp(C.rgb, Coat * C.rgb * 2 * lerp(0.86, 1.10, L.Lumps(Own * 3.7)), C.a) * lerp(1, 0.65, Wet * C.a));"""
 
 
 def beast():
@@ -203,7 +224,7 @@ def outputs(g, c, pins):
 
 
 def person():
-    g = Graph(FOLDER, "M_Person", shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+    g = Graph(FOLDER, "M_Person", two_sided=True, shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)          # one looks into collars and sleeves
     white, flat = oc.blank()
     c = g.custom(PERSON, dict(Uv=g.node("TextureCoordinate"), Rest=rest(g), N=g.node("TextureSampleParameter2D", parameter_name="Relief", texture=flat, sampler_type=SAMPLER.SAMPLERTYPE_NORMAL),
                               Color=g.texture("Color", white, SAMPLER.SAMPLERTYPE_COLOR), Mask=g.texture("Mask", white, SAMPLER.SAMPLERTYPE_COLOR), Has=g.vector("Has", (0.3, 0.3, 0, 0)),
@@ -324,28 +345,6 @@ def face_roots():
     return [b for b, up in zip(d["bones"], d["parents"]) if up == "Head" or (isinstance(up, int) and up >= 0 and d["bones"][up] == "Head")]
 
 
-def bring_in(file, name, skeleton):
-    how = unreal.FbxImportUI()
-    for key, value in (("automated_import_should_detect_type", False), ("mesh_type_to_import", unreal.FBXImportType.FBXIT_SKELETAL_MESH), ("original_import_type", unreal.FBXImportType.FBXIT_SKELETAL_MESH),
-                       ("import_as_skeletal", True), ("import_mesh", True), ("import_materials", False), ("import_textures", False), ("import_animations", False), ("create_physics_asset", False)):
-        how.set_editor_property(key, value)
-    if skeleton:
-        how.set_editor_property("skeleton", skeleton)
-    d = how.get_editor_property("skeletal_mesh_import_data")
-    for key, value in (("normal_import_method", unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS), ("convert_scene", True), ("force_front_x_axis", False), ("import_morph_targets", False),
-                       ("update_skeleton_reference_pose", False), ("preserve_smoothing_groups", False)):
-        d.set_editor_property(key, value)
-    task = unreal.AssetImportTask()
-    for key, value in (("filename", str(file)), ("destination_path", f"/Game/{FOLDER}/Bodies"), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False),
-                       ("factory", unreal.FbxFactory()), ("options", how)):
-        task.set_editor_property(key, value)
-    oc.tools.import_asset_tasks([task])
-    mesh = oc.assets.load_asset(f"/Game/{FOLDER}/Bodies/{name}")
-    if not isinstance(mesh, unreal.SkeletalMesh):
-        raise RuntimeError(f"{file} was not imported")
-    return mesh
-
-
 def meshes(words):
     names = sorted((p.stem for p in (SOURCE / "meshes").glob("*.fbx")), key=lambda n: (n != FIRST, n))
     lods, made = levels(), 0
@@ -354,9 +353,11 @@ def meshes(words):
     for n in names:
         file, path = SOURCE / "meshes" / f"{n}.fbx", f"/Game/{FOLDER}/Bodies/{n}"
         if (skeleton and words and not any(w in n for w in words)) or (skeleton and not words and oc.unchanged(path, file)):
+            if oc.assets.does_asset_exist(path):
+                oc.wear(oc.assets.load_asset(path))
             continue
         beast_ = n.startswith("x_")
-        mesh = bring_in(file, n, None if beast_ else skeleton)
+        mesh = oc.body(file, f"{FOLDER}/Bodies", n, None if beast_ else skeleton)
         if not skeleton:
             old = mesh.get_editor_property("skeleton").get_path_name()
             oc.assets.save_loaded_asset(mesh)
@@ -364,13 +365,7 @@ def meshes(words):
                 raise RuntimeError(f"{old} was not renamed")
             skeleton = oc.assets.load_asset(SKELETON)
             oc.assets.save_loaded_asset(skeleton)
-        slots = mesh.get_editor_property("materials")
-        for s in slots:
-            m = oc.assets.load_asset(f"/Game/{FOLDER}/Materials/MI_{s.get_editor_property('material_slot_name')}")
-            if not m:
-                raise RuntimeError(f"{n}: no material {s.get_editor_property('material_slot_name')}")
-            s.set_editor_property("material_interface", m)
-        mesh.set_editor_property("materials", slots)
+        slots = oc.wear(mesh)
         if not beast_:
             mesh.set_editor_property("lod_settings", lods)
         if not unreal.EditorSkeletalMeshLibrary.regenerate_lod(mesh, 4, True, False):

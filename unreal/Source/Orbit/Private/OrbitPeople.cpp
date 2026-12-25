@@ -12,28 +12,88 @@
 #include "HAL/IConsoleManager.h"
 #include "OrbitLog.h"
 #include "OrbitMap.h"
+#include "OrbitPeopleFloor.h"
 #include "OrbitPersonAnim.h"
 #include "OrbitPersonClips.h"
 #include "OrbitPlayer.h"
 #include "OrbitTraffic.h"
 #include "OrbitVehicle.h"
 #include "OrbitWorld.h"
+#include "OrbitSigns.h"
+#include "OrbitSquare.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "UObject/UObjectIterator.h"
+
+#if PLATFORM_MAC
+#include <libproc.h>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 using orbit::Act;
 using orbit::CrowdPerson;
 
 static TAutoConsoleVariable<int32> CVarPeople(TEXT("orbit.People"), 80, TEXT("People on foot at the busiest hour at a busy place"), ECVF_Scalability);
-static TAutoConsoleVariable<float> CVarReach(TEXT("orbit.PeopleMetres"), 130, TEXT("How far from the camera there are people"), ECVF_Scalability);
+static TAutoConsoleVariable<float> CVarReach(TEXT("orbit.PeopleMetres"), 100, TEXT("How far from the camera there are people"), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarFeet(TEXT("orbit.PeopleFeet"), 0, TEXT("1: looks every second whether somebody is sunk in the floor, and writes it to the log"));
 static TAutoConsoleVariable<int32> CVarRiders(TEXT("orbit.Riders"), 60, TEXT("People that are drawn in vehicles"), ECVF_Scalability);
 
 namespace
 {
-constexpr int32 NewInOneFrame = 3;               // making or changing a body takes about a third of a millisecond
+constexpr int32 SquaresInOneFrame = 1;           // the rules look at every wall and shop of a new one
 constexpr double ShadowCm = 4500, NearCm = 1800, FloorCm = 6000, RidersCm = 7000;
 constexpr int32 MostDown = 8;                    // ragdolls that move at the same time
+constexpr int32 AtHand = 2;                      // bodies of each kind that wait for somebody
 
 float YawOf(float Heading) { return FMath::RadiansToDegrees(Heading) - 90; }                    // the bodies face +y
+
+/** People whom the rules do not know: those in shops, and those of a row. */
+constexpr uint32 ShopIds = 0x40000000u, RowIds = 0x80000000u;
+bool IsOfRules(uint32 Id) { return Id < ShopIds; }
+
+/** Writes down which step took long, with the time the processor really worked on it: the rest was waiting for something, or for other programs. */
+struct FSteps
+{
+	explicit FSteps(const FString& InWhat) : What(InWhat) {}
+	~FSteps() { if (!Text.IsEmpty()) { UE_LOG(LogOrbit, Display, TEXT("People: slow steps, %s:%s"), *What, *Text); } }
+	void Done(const TCHAR* Name)
+	{
+		const double Now = FPlatformTime::Seconds(), Work = Cpu();
+		if (Now - Last > 0.003) { Text += FString::Printf(TEXT(" %s %.1f ms (%.1f worked),"), Name, (Now - Last) * 1000, (Work - Worked) * 1000); }
+		Last = Now;
+		Worked = Work;
+	}
+	static double Cpu()
+	{
+#if PLATFORM_MAC
+		return double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)) * 1e-9;
+#else
+		return 0;
+#endif
+	}
+	FString What, Text;
+	double Last = FPlatformTime::Seconds(), Worked = Cpu();
+};
+
+/** What the whole game waited for: pages that had to come back from the disk, and seconds in which its threads were ready but no processor was free. */
+struct FWaits
+{
+	uint64 Pages = 0;
+	double Queued = 0;
+	static FWaits Now()
+	{
+		FWaits Out;
+#if PLATFORM_MAC
+		rusage_info_v4 Info;
+		if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, reinterpret_cast<rusage_info_t*>(&Info)) == 0)
+		{
+			Out.Pages = Info.ri_pageins;
+			Out.Queued = FPlatformTime::ToSeconds64(Info.ri_runnable_time);
+		}
+#endif
+		return Out;
+	}
+};
 
 /** Seconds the game thread spent here, for the log. */
 struct FSpent { double Sum = 0, Worst = 0; int32 Frames = 0; };
@@ -69,24 +129,128 @@ void AOrbitPeople::EndPlay(const EEndPlayReason::Type Reason)
 
 FVector AOrbitPeople::Eye() const { return Traffic ? OrbitMap::ToUnreal(Traffic->Scene().eye) : FVector::ZeroVector; }
 
+namespace
+{
+orbit::Vec3 CornerOf(FIntPoint At) { return {float(At.X) * orbit::ChunkSize, 0, float(At.Y) * orbit::ChunkSize}; }
+/** +z of something that is turned by this, on the map. */
+orbit::Vec2 AheadOf(float Yaw) { return {-FMath::Sin(Yaw), FMath::Cos(Yaw)}; }
+
+const FOrbitSigns::FShop* SignOf(const FOrbitSquareData& S, int32 Sign)
+{
+	const TConstArrayView<FOrbitSigns::FShop> All = FOrbitSigns::Get().ShopsOf(S.At);
+	return All.IsValidIndex(Sign) ? &All[Sign] : nullptr;
+}
+
+/** Where people go. The table of buildings knows one place for each building; the storefronts know every single shop, so a row of shops gets the people of a row of shops. */
+std::vector<orbit::Place> PlacesOf(const FOrbitSquareData& S)
+{
+	using K = orbit::Place::Kind;
+	std::vector<orbit::Place> Out = orbit::placesOf(S.Arrays);
+	if (S.Buildings.shops.empty()) { return Out; }
+	std::erase_if(Out, [](const orbit::Place& P) { return P.kind == K::Shop || P.kind == K::Stall || P.kind == K::TeaShop; });
+	uint32 N = 0;
+	for (const orbit::BuildingInfo::Shop& Shop : S.Buildings.shops)
+	{
+		orbit::Place P;
+		P.at = Shop.foot + CornerOf(S.At);
+		P.out = AheadOf(Shop.yaw);
+		P.width = Shop.width;
+		P.space = Shop.room;
+		P.seed = HashCombineFast(GetTypeHash(S.At), ++N * 2654435761u);
+		const FOrbitSigns::FShop* Sign = SignOf(S, Shop.sign);
+		P.kind = !Sign ? K::Shop : Sign->Room == orbit::ShopKind::EatingHouse || Sign->Room == orbit::ShopKind::Bakery ? K::TeaShop : Sign->Room == orbit::ShopKind::Vegetables ? K::Stall : K::Shop;
+		Out.push_back(P);
+	}
+	return Out;
+}
+}
+
+void AOrbitPeople::KnowShops(const FOrbitSquareData& S)
+{
+	const orbit::BuildingInfo& B = S.Buildings;
+	int32 Index = 0;
+	const auto Add = [&](const orbit::InsideInfo::Spot& Spot, bool bKeeper)
+	{
+		++Index;
+		for (const orbit::BuildingInfo::Shop& Shop : B.shops)
+		{
+			if (Shop.inside < 0) { continue; }
+			const orbit::BuildingInfo::Room& Room = B.rooms[size_t(Shop.inside)];
+			const orbit::Vec3 In = Spot.at - Room.at;
+			const float C = FMath::Cos(Room.yaw), D = FMath::Sin(Room.yaw);
+			if (FMath::Abs(In.x * C + In.z * D) > Room.half.x + 0.1f || FMath::Abs(In.z * C - In.x * D) > Room.half.z + 0.1f || In.y < -0.5f || In.y > Room.half.y * 2) { continue; }
+			FShopSpot Q;
+			Q.Square = S.At;
+			if (const FOrbitSigns::FShop* Sign = SignOf(S, Shop.sign)) { Q.Hours = Sign->Hours; }
+			Q.bKeeper = bKeeper;
+			Q.bSits = Spot.sits;
+			CrowdPerson& P = Q.Who;
+			P.look = HashCombineFast(GetTypeHash(S.At), uint32(Index) * 7919u);
+			P.id = ShopIds | (P.look & (ShopIds - 1));
+			P.at = Spot.at + CornerOf(S.At);
+			P.at.y = CornerOf(S.At).y + Room.at.y;                                           // of a chair the place is its seat
+			const orbit::Vec2 Looks = AheadOf(Spot.yaw);
+			P.heading = FMath::Atan2(Looks.y, Looks.x);
+			FRandomStream R(int32(P.look));
+			P.kind = R.FRand() < 0.5f ? orbit::PersonKind::Woman : orbit::PersonKind::Man;
+			P.size = R.FRandRange(0.95f, 1.04f);
+			P.carry = !bKeeper && !Q.bSits && R.FRand() < 0.4f ? orbit::Carry::Bag : orbit::Carry::Nothing;
+			P.act = Q.bSits ? Act::Sit : bKeeper ? (R.FRand() < 0.2f ? Act::Phone : Act::Stand) : R.FRand() < 0.5f ? Act::Buy : Act::Stand;
+			P.actTime = R.FRandRange(0.0f, 20.0f);
+			ShopSpots.Add(MoveTemp(Q));
+			return;
+		}
+	};
+	for (const orbit::InsideInfo::Spot& K : S.Inside.keepers) { Add(K, true); }
+	for (const orbit::InsideInfo::Spot& K : S.Inside.customers) { Add(K, false); }
+}
+
+/** A keeper in each open shop near the camera, and sometimes a customer. Who is there is decided while nobody can see it: when the shop comes near. */
+void AOrbitPeople::ShowShops(TSet<uint32>& Here, float DeltaSeconds)
+{
+	constexpr float Comes = 32, Goes = 38, Notices = 4;
+	const orbit::Scene& Scene = Traffic->Scene();
+	for (FShopSpot& Q : ShopSpots)
+	{
+		const float Far = orbit::length((Q.Who.at - Scene.eye).flat());
+		if (Far > (Q.bNear ? Goes : Comes)) { Q.bNear = false; continue; }
+		if (!Q.bNear)
+		{
+			Q.bNear = true;
+			const uint32 Hour = uint32(Scene.day * 24 + int32(Scene.hour));
+			Q.bHere = Q.bKeeper || HashCombineFast(Q.Who.look, Hour * 2654435761u) % 100 < 35;
+		}
+		if (!Q.bHere || !orbit::isOpen(Q.Hours, Scene.day, Scene.hour)) { continue; }
+		Q.Who.actTime += DeltaSeconds;
+		Q.Who.watches = Q.bKeeper && Q.Who.act != Act::Phone && Far < Notices;
+		Q.Who.eyes = Scene.eye;
+		Here.Add(Q.Who.id);
+		Show(Q.Who, DeltaSeconds);
+	}
+}
+
 void AOrbitPeople::Squares()
 {
 	const AOrbitWorld* World = AOrbitWorld::Get(GetWorld());
 	if (!World) { return; }
 	TSet<FIntPoint> There;
-	World->ForEachSquare([this, &There](const FOrbitSquareData& S)
+	int32 New = 0;
+	World->ForEachSquare([this, &There, &New](const FOrbitSquareData& S)
 	{
 		if (!S.bNear) { return; }
+		if (Known.Contains(S.At)) { There.Add(S.At); return; }
+		if (New++ >= SquaresInOneFrame) { return; }
 		There.Add(S.At);
-		if (Known.Contains(S.At)) { return; }
-		Crowd->addSquare(S.At.X, S.At.Y, orbit::placesOf(S.Arrays), S.Solids, orbit::fieldsOf(S.At.X, S.At.Y, S.Arrays));
+		Crowd->addSquare(S.At.X, S.At.Y, PlacesOf(S), S.Solids, orbit::fieldsOf(S.At.X, S.At.Y, S.Arrays));
 		Cats(S);
+		KnowShops(S);
 	});
 	for (const FIntPoint& At : Known)
 	{
 		if (There.Contains(At)) { continue; }
 		Crowd->removeSquare(At.X, At.Y);
 		TObjectPtr<UStaticMeshComponent> Cat;
+		ShopSpots.RemoveAllSwap([&At](const FShopSpot& Q) { return Q.Square == At; });
 		if (CatsOf.RemoveAndCopyValue(At, Cat) && Cat) { Own.Remove(Cat); Cat->DestroyComponent(); }
 	}
 	Known = MoveTemp(There);
@@ -96,7 +260,8 @@ void AOrbitPeople::Tick(float DeltaSeconds)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AOrbitPeople_Tick);
 	Super::Tick(DeltaSeconds);
-	const double Began = FPlatformTime::Seconds();
+	const FWaits WaitsBegan = FWaits::Now();
+	const double Began = FPlatformTime::Seconds(), WorkBegan = FSteps::Cpu();
 	if (!Traffic)
 	{
 		Traffic = AOrbitTraffic::Get(GetWorld());
@@ -104,10 +269,22 @@ void AOrbitPeople::Tick(float DeltaSeconds)
 		AddTickPrerequisiteActor(Traffic);
 	}
 	if (!Traffic->Cars() || !OrbitPersonLook::Loaded()) { return; }
-	if (!Crowd) { Crowd = MakeUnique<orbit::Crowd>(Traffic->Net()); }
+	if (!Crowd)
+	{
+		Crowd = MakeUnique<orbit::Crowd>(Traffic->Net());
+		UOrbitPersonClips::Get(this);                                                            // reads their table, before anybody needs it
+	}
+	for (int32 N = 0; N < Later.Num(); ++N)
+	{
+		if (--Later[N].Key > 0) { continue; }
+		const TFunction<void()> Do = MoveTemp(Later[N].Value);
+		Later.RemoveAt(N--);
+		Do();
+	}
 	Now += DeltaSeconds;
-	NewNow = 0;
+	MadeFor = 0;
 	Squares();
+	const double Squared = FPlatformTime::Seconds();
 
 	orbit::CrowdSettings How;
 	How.most = CVarPeople.GetValueOnGameThread();
@@ -124,18 +301,19 @@ void AOrbitPeople::Tick(float DeltaSeconds)
 
 	TSet<uint32> Here;
 	Here.Reserve(int32(Crowd->people().size()));
-	for (const CrowdPerson& P : Crowd->people())
-	{
-		Here.Add(P.id);
-		if (orbit::isAnimal(P.kind)) { ShowBeast(P, DeltaSeconds); } else { Show(P, DeltaSeconds); }
-	}
-	for (CrowdPerson& P : Posed)
+	for (CrowdPerson& P : Posed)                                                                // before the others, who may take the last body of a kind
 	{
 		P.actTime += DeltaSeconds;
 		P.phase = FMath::Frac(P.phase + P.speed * DeltaSeconds / (0.62f + 0.55f * P.speed));
 		Here.Add(P.id);
 		if (orbit::isAnimal(P.kind)) { ShowBeast(P, DeltaSeconds); } else { Show(P, DeltaSeconds); }
 	}
+	for (const CrowdPerson& P : Crowd->people())
+	{
+		Here.Add(P.id);
+		if (orbit::isAnimal(P.kind)) { ShowBeast(P, DeltaSeconds); } else { Show(P, DeltaSeconds); }
+	}
+	ShowShops(Here, DeltaSeconds);
 	for (auto It = Bodies.CreateIterator(); It; ++It)
 	{
 		if (Here.Contains(It.Key())) { continue; }
@@ -143,67 +321,128 @@ void AOrbitPeople::Tick(float DeltaSeconds)
 		It.RemoveCurrent();
 	}
 	DropBeasts(Here);
-	Drivers();
+	const double Shown = FPlatformTime::Seconds();
+	Drivers(DeltaSeconds);
+	const double Filled = FPlatformTime::Seconds();
+	FillPool();
 
 	static FSpent Rules, All;
 	const double End = FPlatformTime::Seconds();
 	Rules.Sum += Ruled - Began;
 	All.Sum += End - Began;
 	All.Worst = FMath::Max(All.Worst, End - Began);
+	const double WorkEnd = FSteps::Cpu();
+	if (End - Began > 0.004)
+	{
+		const FWaits Waits = FWaits::Now();
+		UE_LOG(LogOrbit, Display, TEXT("People: a slow frame, %.1f ms (%.1f worked): squares %.1f, rules %.1f, on foot %.1f, in vehicles %.1f, pool %.1f; the game read %llu pages from the disk and queued %.1f ms for a processor"), (End - Began) * 1000, (WorkEnd - WorkBegan) * 1000,
+			(Squared - Began) * 1000, (Ruled - Squared) * 1000, (Shown - Ruled) * 1000, (Filled - Shown) * 1000, (End - Filled) * 1000, Waits.Pages - WaitsBegan.Pages, (Waits.Queued - WaitsBegan.Queued) * 1000);
+	}
 	if (++All.Frames == 600)
 	{
 		int32 Sitting = 0;
 		for (const auto& R : Riders) { Sitting += R.Value.Bodies.Num(); }
-		UE_LOG(LogOrbit, Display, TEXT("People: %d on foot, %d in vehicles, %.2f ms for each frame (rules %.2f), at worst %.2f"), Bodies.Num(), Sitting, All.Sum / 0.6, Rules.Sum / 0.6, All.Worst * 1000);
+		UE_LOG(LogOrbit, Display, TEXT("People: %d on foot, %d in vehicles, %.2f ms for each frame (rules %.2f), at worst %.2f; %d bodies made, %d wait"), Bodies.Num(), Sitting, All.Sum / 0.6, Rules.Sum / 0.6, All.Worst * 1000, Made, Spare.Num());
+		Made = 0;
 		Rules = All = FSpent();
 	}
+	if (CVarFeet.GetValueOnGameThread() && Now - FeetAt > 1) { FeetAt = Now; CheckFeet(); }
 }
 
 // ---- Bodies ----------------------------------------------------------------------------------------------------------------------------
 
-TUniquePtr<AOrbitPeople::FBody> AOrbitPeople::TakeBody(const FOrbitPersonLook& Look, uint32 Seed)
+TUniquePtr<AOrbitPeople::FBody> AOrbitPeople::MakeBody(USkeletalMesh* Model)
 {
-	if (!Look.Mesh || NewNow >= NewInOneFrame) { return nullptr; }
-	++NewNow;
-	// One that wears the same is the cheapest: nothing but colours changes.
-	int32 Pick = Spare.IndexOfByPredicate([&Look](const TUniquePtr<FBody>& B) { return B->Look.Mesh == Look.Mesh; });
-	if (Pick == INDEX_NONE && Spare.Num() > 24) { Pick = 0; }
-	TUniquePtr<FBody> B;
-	if (Pick != INDEX_NONE) { B = MoveTemp(Spare[Pick]); Spare.RemoveAt(Pick); }
+	FSteps Steps(TEXT("new ") + Model->GetName());
+	TUniquePtr<FBody> B = MakeUnique<FBody>();
+	USkeletalMeshComponent* M = NewObject<USkeletalMeshComponent>(this);
+	B->Mesh = M;
+	Own.Add(M);
+	M->SetupAttachment(RootComponent);
+	M->SetUsingAbsoluteLocation(true);
+	M->SetUsingAbsoluteRotation(true);
+	M->SetUsingAbsoluteScale(true);
+	M->SetRelativeLocation(Eye() - FVector(0, 0, 20000));                                       // where nobody looks
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	M->SetGenerateOverlapEvents(false);
+	M->SetCanEverAffectNavigation(false);
+	M->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	M->bEnableUpdateRateOptimizations = true;
+	M->bUseAttachParentBound = false;
+	M->bReceivesDecals = false;
+	M->bSkipBoundsUpdateWhenInterpolating = true;
+	M->PrimaryComponentTick.TickGroup = TG_PrePhysics;
+	M->OnAnimUpdateRateParamsCreated.BindLambda([](FAnimUpdateRateParameters* Rate)
+	{
+		// Whole, without a face, without fingers, far away: how many frames are left out.
+		Rate->bShouldUseLodMap = true;
+		Rate->LODToFrameSkipMap = {{0, 0}, {1, 0}, {2, 2}, {3, 4}};
+		Rate->MaxEvalRateForInterpolation = 6;
+		Rate->BaseNonRenderedUpdateRate = 8;
+	});
+	Steps.Done(TEXT("component"));
+	M->SetSkeletalMesh(Model);
+	Steps.Done(TEXT("mesh"));
+	M->SetAnimInstanceClass(UOrbitPersonAnim::StaticClass());
+	Steps.Done(TEXT("movements"));
+	M->RegisterComponent();
+	Steps.Done(TEXT("register"));
+	M->AddTickPrerequisiteActor(this);
+	B->Look.Mesh = Model;
+	B->Anim = Cast<UOrbitPersonAnim>(M->GetAnimInstance());
+	if (!B->Anim) { UE_LOG(LogOrbit, Error, TEXT("A person has no movements")); return nullptr; }
+	B->Things.Add(NewThing(M));                                                                // most carry something
+	Steps.Done(TEXT("thing"));
+	++Made;
+	return B;
+}
+
+void AOrbitPeople::FillPool()
+{
+	for (; Fresh > 0; --Fresh)
+	{
+		USkeletalMeshComponent* M = Spare[Spare.Num() - Fresh]->Mesh;
+		M->SetVisibility(false);
+		M->SetComponentTickEnabled(false);
+	}
+	if (!MayMake()) { return; }
+	USkeletalMesh* Next = nullptr;
+	if (!Orders.IsEmpty()) { Next = Orders[0]; Orders.RemoveAt(0); }
 	else
 	{
-		B = MakeUnique<FBody>();
-		B->Mesh = NewObject<USkeletalMeshComponent>(this);
-		Own.Add(B->Mesh);
-		B->Mesh->SetupAttachment(RootComponent);
-		B->Mesh->SetUsingAbsoluteLocation(true);
-		B->Mesh->SetUsingAbsoluteRotation(true);
-		B->Mesh->SetUsingAbsoluteScale(true);
-		B->Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		B->Mesh->SetGenerateOverlapEvents(false);
-		B->Mesh->SetCanEverAffectNavigation(false);
-		B->Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
-		B->Mesh->bEnableUpdateRateOptimizations = true;
-		B->Mesh->bUseAttachParentBound = false;
-		B->Mesh->bReceivesDecals = false;
-		B->Mesh->bSkipBoundsUpdateWhenInterpolating = true;
-		B->Mesh->PrimaryComponentTick.TickGroup = TG_PrePhysics;
-		B->Mesh->OnAnimUpdateRateParamsCreated.BindLambda([](FAnimUpdateRateParameters* Rate)
+		for (USkeletalMesh* M : OrbitPersonLook::Models())
 		{
-			// Whole, without a face, without fingers, far away: how many frames are left out.
-			Rate->bShouldUseLodMap = true;
-			Rate->LODToFrameSkipMap = {{0, 0}, {1, 0}, {2, 2}, {3, 4}};
-			Rate->MaxEvalRateForInterpolation = 6;
-			Rate->BaseNonRenderedUpdateRate = 8;
-		});
-		B->Mesh->SetSkeletalMesh(Look.Mesh);
-		B->Mesh->SetAnimInstanceClass(UOrbitPersonAnim::StaticClass());
-		B->Mesh->RegisterComponent();
-		B->Mesh->AddTickPrerequisiteActor(this);
+			int32 Wait = 0;
+			for (const TUniquePtr<FBody>& B : Spare) { Wait += B->Look.Mesh == M; }
+			if (Wait < AtHand) { Next = M; break; }
+		}
 	}
-	if (B->Mesh->GetSkeletalMeshAsset() != Look.Mesh) { B->Mesh->SetSkeletalMesh(Look.Mesh); }
-	B->Anim = Cast<UOrbitPersonAnim>(B->Mesh->GetAnimInstance());
-	if (!B->Anim) { UE_LOG(LogOrbit, Error, TEXT("A person has no movements")); return nullptr; }
+	const FMaking Making(*this);
+	if (!Next)
+	{
+		// Everything they carry is drawn once before somebody takes it.
+		const TConstArrayView<UStaticMesh*> Things = OrbitPersonLook::Things();
+		if (!Things.IsValidIndex(ThingsMade)) { return; }
+		FSteps Steps(TEXT("first ") + Things[ThingsMade]->GetName());
+		UStaticMeshComponent* C = NewStill();
+		C->SetWorldLocation(Eye() - FVector(0, 0, 20000));
+		C->SetStaticMesh(Things[ThingsMade++]);
+		Steps.Done(TEXT("thing"));
+		return;
+	}
+	if (TUniquePtr<FBody> B = MakeBody(Next)) { Spare.Add(MoveTemp(B)); Fresh = 1; }
+}
+
+TUniquePtr<AOrbitPeople::FBody> AOrbitPeople::TakeBody(const FOrbitPersonLook& Look, uint32 Seed)
+{
+	if (!Look.Mesh || !MayMake()) { return nullptr; }
+	const int32 Pick = Spare.IndexOfByPredicate([&Look](const TUniquePtr<FBody>& B) { return B->Look.Mesh == Look.Mesh; });
+	if (Pick == INDEX_NONE) { Orders.AddUnique(Look.Mesh); return nullptr; }
+	const FMaking Making(*this);
+	FSteps Steps(TEXT("dress ") + Look.Mesh->GetName());
+	if (Pick >= Spare.Num() - Fresh) { Fresh = 0; }
+	TUniquePtr<FBody> B = MoveTemp(Spare[Pick]);
+	Spare.RemoveAt(Pick);
 	B->Look = Look;
 	B->Seed = Seed;
 	B->FloorAt = -1;
@@ -212,9 +451,12 @@ TUniquePtr<AOrbitPeople::FBody> AOrbitPeople::TakeBody(const FOrbitPersonLook& L
 	B->Anim->Restart();
 	B->Mesh->SetRelativeScale3D(FVector(Look.Scale));
 	Look.Dress(*B->Mesh);
+	Steps.Done(TEXT("colours"));
 	B->Mesh->SetVisibility(true);
 	B->Mesh->SetComponentTickEnabled(true);
+	Steps.Done(TEXT("show"));
 	SetThings(*B, Look.Things);
+	Steps.Done(TEXT("things"));
 	return B;
 }
 
@@ -228,7 +470,19 @@ void AOrbitPeople::PutBody(TUniquePtr<FBody> Body)
 	Body->Mesh->SetUsingAbsoluteRotation(true);
 	Body->Mesh->SetVisibility(false);
 	Body->Mesh->SetComponentTickEnabled(false);
-	Spare.Add(MoveTemp(Body));
+	Spare.Insert(MoveTemp(Body), 0);                                                            // the end is for fresh ones
+}
+
+UStaticMeshComponent* AOrbitPeople::NewThing(USkeletalMeshComponent* On)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	Own.Add(C);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetGenerateOverlapEvents(false);
+	C->bReceivesDecals = false;
+	C->SetupAttachment(On);
+	C->RegisterComponent();
+	return C;
 }
 
 void AOrbitPeople::SetThings(FBody& Body, TConstArrayView<FOrbitPersonThing> Holds)
@@ -240,17 +494,7 @@ void AOrbitPeople::SetThings(FBody& Body, TConstArrayView<FOrbitPersonThing> Hol
 		UStaticMesh* Model = OrbitPersonLook::Thing(H.Mesh);
 		const int32 Bone = Body.Mesh->GetBoneIndex(H.Bone);
 		if (!Model || Bone == INDEX_NONE) { continue; }
-		if (!Body.Things.IsValidIndex(N))
-		{
-			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-			Own.Add(C);
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetGenerateOverlapEvents(false);
-			C->bReceivesDecals = false;
-			C->SetupAttachment(Body.Mesh);
-			C->RegisterComponent();
-			Body.Things.Add(C);
-		}
+		if (!Body.Things.IsValidIndex(N)) { Body.Things.Add(NewThing(Body.Mesh)); }
 		UStaticMeshComponent* C = Body.Things[N];
 		C->SetStaticMesh(Model);
 		C->AttachToComponent(Body.Mesh, FAttachmentTransformRules::KeepRelativeTransform, H.Bone);
@@ -284,19 +528,70 @@ void AOrbitPeople::PlaceThings(FBody& Body, float Distance)
 /** The rules know the land and the road; a pavement or a step is a little higher. */
 void AOrbitPeople::Floor(FBody& Body, const FVector& At, float Distance)
 {
-	const float Again = Distance < NearCm ? 0.05f : 0.3f;
+	const float Again = Distance < NearCm ? 0.05f : 0.15f;
 	const bool bFirst = Body.FloorAt < 0;
 	if (Distance > FloorCm) { if (bFirst) { Body.FloorZ = float(At.Z); } else { Body.FloorZ = FMath::Lerp(Body.FloorZ, float(At.Z), 0.1f); } Body.FloorNormal = FVector::UpVector; Body.FloorAt = float(Now); return; }
 	if (!bFirst && Now - Body.FloorAt < Again) { return; }
 	Body.FloorAt = float(Now);
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitPeopleFloor), false, this);
-	if (GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, 55), At - FVector(0, 0, 60), FCollisionObjectQueryParams(ECC_WorldStatic), Params) && !Hit.bStartPenetrating && Hit.ImpactNormal.Z > 0.6)
+	float Z = 0;
+	FVector Normal;
+	if (!Under(At, Z, Normal) && !bFirst) { return; }                                           // brushing through the end of a wall they stay as high as they were
+	Body.FloorZ = Z;
+	Body.FloorNormal = Normal;
+}
+
+bool AOrbitPeople::Under(const FVector& Rule, float& Z, FVector& Normal) const
+{
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitPeopleFloor), false, this);
+	FVector Middle = FVector::UpVector;                                                         // the normal under the feet themselves
+	const auto Down = [&](float X, float Y, float From, float To)
 	{
-		Body.FloorZ = float(Hit.ImpactPoint.Z);
-		Body.FloorNormal = Hit.ImpactNormal;
+		FHitResult Hit;
+		OrbitPeopleFloor::FDown Out;
+		const FVector At(Rule.X + X * 100, Rule.Y + Y * 100, 0);
+		Out.bHit = GetWorld()->LineTraceSingleByObjectType(Hit, At + FVector(0, 0, From * 100), At + FVector(0, 0, To * 100), FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+		Out.bInside = Hit.bStartPenetrating;
+		Out.Y = float(Hit.ImpactPoint.Z * 0.01);
+		Out.Up = float(Hit.ImpactNormal.Z);
+		if (X == 0 && Y == 0) { Middle = Hit.ImpactNormal; }
+		return Out;
+	};
+	OrbitPeopleFloor::FDown Found;
+	const bool bFound = OrbitPeopleFloor::Find(float(Rule.Z * 0.01), Down, Found);
+	Z = bFound ? Found.Y * 100 : float(Rule.Z);
+	Normal = bFound ? Middle : FVector::UpVector;
+	return bFound || !Found.bInside;
+}
+
+void AOrbitPeople::CheckFeet()
+{
+	// Does not ask Under(): it looks at the bodies as they are shown. A ball at the shins touches nothing, and there is a floor close under the feet.
+	int32 Looked = 0, Sunk = 0, Hang = 0, Walled = 0;
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitPeopleFeet), false, this);
+	const FCollisionObjectQueryParams Still(ECC_WorldStatic);
+	const auto Look = [&](const FVector& Feet, uint32 Id, int32 What)
+	{
+		++Looked;
+		FHitResult Hit;
+		const auto Solid = [&](float High) { return GetWorld()->OverlapAnyTestByObjectType(Feet + FVector(0, 0, High), FQuat::Identity, Still, FCollisionShape::MakeSphere(3), Params); };
+		const bool bTouches = Solid(32), bWall = bTouches && Solid(120) && Solid(210), bSunk = bTouches && !bWall;           // a wall is solid all the way up
+		Walled += bWall;
+		const bool bHangs = !bTouches && !GetWorld()->LineTraceSingleByObjectType(Hit, Feet + FVector(0, 0, 30), Feet - FVector(0, 0, 25), Still, Params);
+		Sunk += bSunk;
+		Hang += bHangs;
+		if (bSunk || bHangs) { UE_LOG(LogOrbit, Display, TEXT("People: %u %s at %.1f, %.1f, height %.2f, act %d"), Id, bSunk ? TEXT("is sunk") : TEXT("hangs"), Feet.X * 0.01, Feet.Y * 0.01, Feet.Z * 0.01, What); }
+	};
+	for (const auto& Entry : Bodies)
+	{
+		const FBody& B = *Entry.Value;
+		if (!B.bDown && B.Act != Act::Rise && B.Act != Act::Sit &&                                  // who sits has a chair at the shins
+			 FVector::Dist(B.At, Eye()) < FloorCm * 0.9) { Look(B.At, Entry.Key, int32(B.Act)); }
 	}
-	else { Body.FloorZ = float(At.Z); Body.FloorNormal = FVector::UpVector; }
+	for (const auto& Entry : Beasts)
+	{
+		if (!Entry.Value->bFlies && Entry.Value->FloorAt >= 0 && FVector::Dist(Entry.Value->At, Eye()) < FloorCm * 0.9) { Look(Entry.Value->At, Entry.Key, -1); }
+	}
+	UE_LOG(LogOrbit, Display, TEXT("People: feet of %d looked at, %d sunk, %d in the air, %d in a wall"), Looked, Sunk, Hang, Walled);
 }
 
 void AOrbitPeople::Show(const CrowdPerson& P, float DeltaSeconds)
@@ -312,6 +607,7 @@ void AOrbitPeople::Show(const CrowdPerson& P, float DeltaSeconds)
 		Found = &Bodies.Add(P.id, MoveTemp(New));
 	}
 	FBody& B = **Found;
+	FSteps Steps(FString::Printf(TEXT("somebody with act %d"), int32(P.act)));
 	if (P.act == Act::Lie && !B.bDown) { Fall(P.id, B, FVector::ZeroVector); }
 	if (B.bDown)
 	{
@@ -321,7 +617,9 @@ void AOrbitPeople::Show(const CrowdPerson& P, float DeltaSeconds)
 	}
 
 	const float Distance = float(FVector::Dist(Rule, Eye()));
-	Floor(B, Rule, Distance);
+	const bool bInShop = P.id >= ShopIds && P.id < RowIds;
+	if (bInShop) { B.FloorZ = float(Rule.Z); B.FloorNormal = FVector::UpVector; } else { Floor(B, Rule, Distance); }
+	Steps.Done(TEXT("floor"));
 	// The rules move those who are far away only now and then.
 	const FVector2D Speed = FVector2D(FMath::Cos(P.heading), FMath::Sin(P.heading)) * P.speed * 100 + FVector2D(FMath::Sin(P.heading), -FMath::Cos(P.heading)) * P.sideways * 100;
 	const double Share = 1 - FMath::Exp(-DeltaSeconds * 14.0);
@@ -367,21 +665,23 @@ void AOrbitPeople::Show(const CrowdPerson& P, float DeltaSeconds)
 
 	// Hands and the head: only when something changes.
 	const bool bPhone = P.act == Act::Phone, bUmbrella = P.carry == orbit::Carry::Umbrella;
-	const int32 Wants = B.Look.Things.Num() + (bUmbrella ? 1 : 0) + (bPhone ? 1 : 0) + (P.act == Act::Sit ? 1 : 0);
+	const int32 Wants = B.Look.Things.Num() + (bUmbrella ? 1 : 0) + (bPhone ? 1 : 0) + (P.act == Act::Sit && !bInShop ? 1 : 0);                       // a shop has its own chairs
 	if (B.Holds.Num() != Wants || B.bOpen != P.open)
 	{
-		if (NewNow < NewInOneFrame || B.bOpen != P.open)
+		if (MayMake() || B.bOpen != P.open)
 		{
+			const FMaking Making(*this);
 			B.bOpen = P.open;
 			TArray<FOrbitPersonThing, TInlineAllocator<4>> Holds(B.Look.Things);
 			if (bUmbrella) { Holds.Add(OrbitPersonLook::Umbrella(P.look, P.open)); }
 			if (bPhone) { Holds.Add(OrbitPersonLook::Phone()); }
-			if (P.act == Act::Sit) { Holds.Add({TEXT("chair"), TEXT("root"), EOrbitPersonHang::Upright, FTransform::Identity, P.look % 3 ? FLinearColor(0.55f, 0.55f, 0.52f) : FLinearColor(0.10f, 0.16f, 0.36f)}); }
+			if (P.act == Act::Sit && !bInShop) { Holds.Add({TEXT("chair"), TEXT("root"), EOrbitPersonHang::Upright, FTransform::Identity, P.look % 3 ? FLinearColor(0.55f, 0.55f, 0.52f) : FLinearColor(0.10f, 0.16f, 0.36f)}); }
 			SetThings(B, Holds);
-			++NewNow;
 		}
 	}
+	Steps.Done(TEXT("holds"));
 	B.Mesh->SetWorldLocationAndRotation(At, FRotator(0, B.Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+	Steps.Done(TEXT("move"));
 	PlaceThings(B, Distance);
 	const bool bFar = Distance > (B.bFar ? ShadowCm : ShadowCm * 1.1);
 	if (bFar != B.bFar) { B.bFar = bFar; B.Mesh->SetCastShadow(!bFar); for (UStaticMeshComponent* T : B.Things) { T->SetCastShadow(!bFar); } }
@@ -420,7 +720,7 @@ FName SeatPose(orbit::vehicle::Kind Kind, bool bDriver)
 }
 }
 
-void AOrbitPeople::Drivers()
+void AOrbitPeople::Drivers(float DeltaSeconds)
 {
 	const FVector From = Eye();
 	const int32 Most = CVarRiders.GetValueOnGameThread();
@@ -435,7 +735,6 @@ void AOrbitPeople::Drivers()
 		if (Distance > (Known_ ? RidersCm * 1.1 : RidersCm)) { continue; }
 		Here.Add(C.id);
 		const orbit::vehicle::VehicleShape& Shape = V->Shape();
-		const bool bTwoWheels = C.kind == orbit::vehicle::Kind::Pulsar || C.kind == orbit::vehicle::Kind::Scooter;
 		if (Known_ && (Known_->In != V || Known_->People != C.people))
 		{
 			for (TUniquePtr<FBody>& B : Known_->Bodies) { PutBody(MoveTemp(B)); }
@@ -446,7 +745,6 @@ void AOrbitPeople::Drivers()
 		{
 			Known_ = &Riders.Add(C.id);
 			Known_->In = V;
-			Known_->Look = C.look;
 			Known_->People = C.people;
 		}
 		const int32 Seats = FMath::Min(int32(C.people), 1 + int32(Shape.passengers.size()));
@@ -454,16 +752,8 @@ void AOrbitPeople::Drivers()
 		while (Known_->Bodies.Num() < Seats && Count < Most)
 		{
 			const int32 N = Known_->Bodies.Num();
-			FRandomStream R(int32(C.look * 31u + uint32(N) * 977u));
-			const bool bDriver = N == 0;
-			const float Dice = R.FRand();
-			const bool bBus = C.kind == orbit::vehicle::Kind::Bus;
-			// Nobody whose skirt or robe would stand through a seat.
-			const orbit::PersonKind Kind = bDriver ? (C.kind == orbit::vehicle::Kind::Scooter && Dice < 0.45f ? orbit::PersonKind::Woman : orbit::PersonKind::Man) : Dice < 0.5f ? orbit::PersonKind::Woman : orbit::PersonKind::Man;
-			const orbit::Dress Wears = R.FRand() < 0.25f && !bDriver ? orbit::Dress::Office : orbit::Dress::Everyday;
-			FOrbitPersonLook Look = OrbitPersonLook::Make(Kind, Wears, orbit::Carry::Nothing, C.look + uint32(N) * 101u, R.FRandRange(0.95f, 1.03f));
-			Look.Things.Reset();
-			if (bTwoWheels) { Look.Things.Add(OrbitPersonLook::Helmet(C.look / 3 + uint32(N))); }
+			const bool bDriver = N == 0, bBus = C.kind == orbit::vehicle::Kind::Bus;
+			const FOrbitPersonLook Look = OrbitPersonLook::Rider(C.kind, C.look, N);
 			TUniquePtr<FBody> B = TakeBody(Look, C.look + uint32(N));
 			if (!B) { break; }
 			// In a bus the seats fill from anywhere.
@@ -493,23 +783,75 @@ void AOrbitPeople::Drivers()
 	}
 	for (auto It = Riders.CreateIterator(); It; ++It)
 	{
-		if (Here.Contains(It.Key())) { continue; }
-		// Taken by the player or hit: the driver is somebody else's from now on, and the passengers get out and run.
-		const AOrbitVehicle* V = It.Value().In.Get();
-		const bool bTaken = V && Traffic->LooseVehicles().Contains(V);
-		for (int32 N = 0; N < It.Value().Bodies.Num(); ++N)
-		{
-			TUniquePtr<FBody>& B = It.Value().Bodies[N];
-			if (bTaken && N > 0 && N < 4)
-			{
-				const FVector Out = V->GetActorLocation() - V->Right() * (V->Shape().size.x * 50 + 60) + V->Nose() * (60 - 70 * N);
-				const float Nose = FMath::DegreesToRadians(OrbitVehicleAxes::NoseYaw(V->GetActorRotation()));
-				Crowd->adopt(B->Look.bWoman ? orbit::PersonKind::Woman : orbit::PersonKind::Man, It.Value().Look + uint32(N) * 101u, OrbitMap::FromUnreal(Out), Nose, orbit::Temper::Flees);
-			}
-			PutBody(MoveTemp(B));
-		}
+		if (Here.Contains(It.Key()) || StaySeated(It.Value(), DeltaSeconds)) { continue; }
+		for (TUniquePtr<FBody>& B : It.Value().Bodies) { PutBody(MoveTemp(B)); }
 		It.RemoveCurrent();
 	}
+}
+
+int32 AOrbitPeople::Aboard(const AOrbitVehicle* Vehicle) const
+{
+	for (const auto& R : Riders) { if (Vehicle && R.Value.In == Vehicle) { return R.Value.Bodies.Num(); } }
+	return 0;
+}
+
+/** For a vehicle that is no longer part of the traffic. False: nobody is left in it. */
+bool AOrbitPeople::StaySeated(FRiders& R, float DeltaSeconds)
+{
+	AOrbitVehicle* V = R.In.Get();
+	if (!V || !Traffic->LooseVehicles().Contains(V) || FVector::Dist(V->GetActorLocation(), Eye()) > RidersCm * 1.1) { return false; }
+	const APlayerController* C = GetWorld()->GetFirstPlayerController();
+	const APawn* Me = C ? C->GetPawn() : nullptr;
+	const bool bPlayers = V->bDriven || (Me && Me->GetAttachParentActor() == V);
+	const FVector Speed = V->GetVelocity();
+	if (!bPlayers)
+	{
+		// It was hit. Off a motorbike they fall; in anything else they stay until it stands.
+		if (!R.bHit) { Alarm(V->GetActorLocation(), 14); }
+		R.bHit = true;
+		if (V->Model().twoWheels)
+		{
+			for (TUniquePtr<FBody>& B : R.Bodies)
+			{
+				const FVector At = B->Mesh->GetComponentLocation();                               // before B is given away
+				const uint32 Id = GetOut(MoveTemp(B), At, orbit::Temper::Own);
+				Crowd->knocked(Id, {float(Speed.X), float(Speed.Y)}, float(Speed.Size() * 0.01));
+				Fall(Id, *Bodies[Id], Speed * 0.9 + FVector(0, 0, 120));
+			}
+			return false;
+		}
+		R.StillFor = Speed.SizeSquared() < 60 * 60 ? R.StillFor + DeltaSeconds : 0;
+		if (R.StillFor < 1.2f) { return true; }
+	}
+	// Out on both sides, the driver on the right. Whom the player pulls out is FOrbitBoarding's. Of a full bus only a few come out.
+	const FVector Right = V->Right().GetSafeNormal2D(), Nose = V->Nose().GetSafeNormal2D();
+	for (int32 N = bPlayers && !R.bHit ? 1 : 0; N < R.Bodies.Num() && N < 4; ++N)
+	{
+		if (!R.Bodies[N]) { continue; }
+		const FVector At = V->GetActorLocation() + Right * (V->Shape().size.x * 50 + 60) * (N == 0 ? 1 : -1) + Nose * (60 - 70 * N);
+		GetOut(MoveTemp(R.Bodies[N]), At, R.bHit ? orbit::Temper::Own : orbit::Temper::Flees);
+	}
+	return false;
+}
+
+/** Somebody from a seat becomes one of the people on the street, in the same body and clothes. Gives their number. */
+uint32 AOrbitPeople::GetOut(TUniquePtr<FBody> Body, const FVector& At, orbit::Temper Temper)
+{
+	const float Yaw = Body->Mesh->GetComponentRotation().Yaw;
+	const uint32 Id = Crowd->adopt(Body->Look.bWoman ? orbit::PersonKind::Woman : orbit::PersonKind::Man, Body->Seed, OrbitMap::FromUnreal(At), FMath::DegreesToRadians(Yaw + 90), Temper);
+	Body->Anim->HoldPose();
+	Body->Mesh->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepWorldTransform);
+	Body->Mesh->SetUsingAbsoluteLocation(true);
+	Body->Mesh->SetUsingAbsoluteRotation(true);
+	Body->Mesh->SetWorldLocationAndRotation(At, FRotator(0, Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+	Body->Mesh->SetRelativeScale3D(FVector(Body->Look.Scale));
+	Body->Anim->Ask = FOrbitPersonAsk();
+	Body->Anim->BlendFromPhysics(0.5f);
+	Body->At = At;
+	Body->Yaw = Yaw;
+	Body->FloorAt = -1;
+	Bodies.Add(Id, MoveTemp(Body));
+	return Id;
 }
 
 // ---- What is done to them --------------------------------------------------------------------------------------------------------------
@@ -616,6 +958,7 @@ orbit::Struck AOrbitPeople::TakeBlow(uint32 Id, const FOrbitBlow& Blow)
 {
 	if (!Crowd) { return orbit::Struck::Missed; }
 	const TUniquePtr<FBody>* B = Bodies.Find(Id);
+	if (B) { Alarm((*B)->At, 12); }                                                             // first the others, then the one who is struck
 	switch (Crowd->struck(Id, {float(Blow.Way.X), float(Blow.Way.Y)}, Blow.Facts().harm * 1.25f))
 	{
 	case orbit::Crowd::Blow::Blocked: return orbit::Struck::Blocked;
@@ -645,6 +988,7 @@ uint32 AOrbitPeople::InFront(const FVector& From, const FVector& Ahead, float Re
 	double Least = Reach;
 	for (const auto& Entry : Bodies)
 	{
+		if (!IsOfRules(Entry.Key)) { continue; }
 		const FVector To = Entry.Value->At - From;
 		const double Far = To.Size2D();
 		if (Far < Least && !Entry.Value->bDown && (To.GetSafeNormal2D() | Ahead.GetSafeNormal2D()) > 0.7) { Best = Entry.Key; Least = Far; }
@@ -679,7 +1023,7 @@ void AOrbitPeople::Row(float Metres, int32 Count, Act What, uint32 Seed)
 		const FVector At = From + Way.RotateVector(FVector(Metres * 100, (float(N) - float(Count - 1) * 0.5f) * 85, 0));
 		const FWho& W = Who[(uint32(N) + Seed) % UE_ARRAY_COUNT(Who)];
 		CrowdPerson P;
-		P.id = 0x80000000u + Seed * 64 + uint32(N);
+		P.id = RowIds + Seed * 64 + uint32(N);
 		P.kind = What >= Act::Sleep ? Animals[N % UE_ARRAY_COUNT(Animals)] : W.Kind;
 		P.dress = W.Wears;
 		P.carry = W.Has;
@@ -701,7 +1045,7 @@ static FAutoConsoleCommandWithWorldAndArgs RowCommand(TEXT("orbit.PeopleRow"), T
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
 		const auto Number = [&Args](int32 N, float Else) { return Args.IsValidIndex(N) ? FCString::Atof(*Args[N]) : Else; };
-		if (AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Row(Number(0, 3), int32(Number(1, 0)), Act(int32(Number(2, 0))), uint32(Number(3, 1))); }
+		if (AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Soon([People, M = Number(0, 3), C = int32(Number(1, 0)), A = Act(int32(Number(2, 0))), S = uint32(Number(3, 1))] { People->Row(M, C, A, S); }); }
 	}));
 
 void AOrbitPeople::Knock(float Speed, int32 Count)
@@ -714,7 +1058,7 @@ void AOrbitPeople::Knock(float Speed, int32 Count)
 		const uint32 Id = InFront(From, Way, 4000);
 		TUniquePtr<FBody>* B = Bodies.Find(Id);
 		if (!B) { return; }
-		if (!Crowd->knocked(Id, {float(Way.X), float(Way.Y)}, Speed)) { return; }                    // somebody of a row, whom the rules do not know
+		if (!Crowd->knocked(Id, {float(Way.X), float(Way.Y)}, Speed)) { return; }
 		Fall(Id, **B, Way * Speed * 100 + FVector(0, 0, FMath::Min(Speed * 22, 380.0f)));
 	}
 }
@@ -722,8 +1066,51 @@ void AOrbitPeople::Knock(float Speed, int32 Count)
 static FAutoConsoleCommandWithWorldAndArgs KnockCommand(TEXT("orbit.PeopleKnock"), TEXT("Throws over the people nearest in front of the camera: <metres per second> <how many>"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 	{
-		if (AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Knock(Args.Num() > 0 ? FCString::Atof(*Args[0]) : 6, Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1); }
+		if (AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Soon([People, V = Args.Num() > 0 ? FCString::Atof(*Args[0]) : 6, C = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1] { People->Knock(V, C); }); }
 	}));
+
+void AOrbitPeople::Add(float Metres, int32 Count)
+{
+	const APlayerController* C = GetWorld()->GetFirstPlayerController();
+	if (!Crowd || !C || !C->PlayerCameraManager) { return; }
+	const FRotator Way(0, C->PlayerCameraManager->GetCameraRotation().Yaw, 0);
+	for (int32 N = 0; N < Count; ++N)
+	{
+		const FVector At = C->PlayerCameraManager->GetCameraLocation() + Way.RotateVector(FVector(Metres * 100, (float(N) - float(Count - 1) * 0.5f) * 120, 0));
+		const AOrbitWorld* Land = AOrbitWorld::Get(GetWorld());
+		Crowd->adopt(N % 2 ? orbit::PersonKind::Woman : orbit::PersonKind::Man, uint32(N) * 7919u + 11u, OrbitMap::FromUnreal(FVector(At.X, At.Y, Land ? Land->GroundHeight(At.X, At.Y) : At.Z)),
+			FMath::DegreesToRadians(float(Way.Yaw) + 180), orbit::Temper::Argues);
+	}
+}
+
+static FAutoConsoleCommandWithWorldAndArgs AddCommand(TEXT("orbit.PeopleAdd"), TEXT("Puts people of the crowd in front of the camera: <metres> <how many>"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+	{
+		if (AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Soon([People, M = Args.Num() > 0 ? FCString::Atof(*Args[0]) : 4, C = Args.Num() > 1 ? FCString::Atoi(*Args[1]) : 1] { People->Add(M, C); }); }
+	}));
+
+void AOrbitPeople::Memory() const
+{
+	struct FSum { int32 Num = 0; double Now = 0, Most = 0; };
+	TMap<FString, FSum> Sums;
+	const auto Count = [&Sums](const FString& Of, UObject* O)
+	{
+		FSum& S = Sums.FindOrAdd(Of);
+		++S.Num;
+		S.Now += double(O->GetResourceSizeBytes(EResourceSizeMode::Exclusive)) / (1 << 20);
+		S.Most += double(O->GetResourceSizeBytes(EResourceSizeMode::EstimatedTotal)) / (1 << 20);
+	};
+	for (TObjectIterator<UObject> It; It; ++It)
+	{
+		if (It->IsAsset() && It->GetOutermost()->GetName().StartsWith(TEXT("/Game/People/"))) { Count(It->GetClass()->GetName(), *It); }
+	}
+	for (const TObjectPtr<UActorComponent>& C : Own) { if (C) { Count(TEXT("made: ") + C->GetClass()->GetName(), C); } }
+	for (const auto& S : Sums) { UE_LOG(LogOrbit, Display, TEXT("People: memory, %d of %s: %.1f MB now, %.1f MB with everything loaded"), S.Value.Num, *S.Key, S.Value.Now, S.Value.Most); }
+	UE_LOG(LogOrbit, Display, TEXT("People: memory of the whole game %.0f MB, with %d on foot and %d bodies that wait"), double(FPlatformMemory::GetStats().UsedPhysical) / (1 << 20), Bodies.Num(), Spare.Num());
+}
+
+static FAutoConsoleCommandWithWorldAndArgs MemoryCommand(TEXT("orbit.PeopleMemory"), TEXT("Writes what the people take to the log"),
+	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World) { if (const AOrbitPeople* People = AOrbitPeople::Get(World)) { People->Memory(); } }));
 
 /** Where the people and the stops round the camera are, for whoever wants to take pictures of them. */
 static FAutoConsoleCommandWithWorldAndArgs WhereCommand(TEXT("orbit.PeopleWhere"), TEXT("Writes the nearest bus stops, and what the people do, to the log"),

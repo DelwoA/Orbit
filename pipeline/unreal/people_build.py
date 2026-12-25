@@ -6,6 +6,7 @@ Out: data/work/unreal/people/meshes/<name>.fbx, in centimetres, with one skeleto
 """
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -13,7 +14,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-WORK = Path(__file__).resolve().parents[2] / "data/work/unreal/people"
+ROOT = Path(__file__).resolve().parents[2]
+PEOPLE = ROOT / "data/work/unreal/people"
+WORK = ROOT / os.environ.get("ORBIT_PEOPLE", PEOPLE)              # player_look.py puts the player's body elsewhere
 TINTS = {"cloth_lower": (0.10, 0.03, 0.05), "cloth_upper": (0.75, 0.75, 0.72), "cloth_robe": (0.50, 0.13, 0.02), "vest": (0.45, 0.75, 0.05)}
 
 
@@ -27,7 +30,7 @@ def material(name):
     out, b = tree.nodes.new("ShaderNodeOutputMaterial"), tree.nodes.new("ShaderNodeBsdfPrincipled")
     tree.links.new(b.outputs[0], out.inputs[0])
     b.inputs["Roughness"].default_value = 0.75
-    file = WORK / "textures" / (f"{name}.png" if name.endswith("_hair") else f"{name}_color.png")
+    file = PEOPLE / "textures" / (f"{name}.png" if name.endswith("_hair") else f"{name}_color.png")
     if file.exists():
         t = tree.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(str(file))
@@ -48,8 +51,10 @@ def load(name, scale=1.0):
     bpy.context.scene.collection.objects.link(arm)
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="EDIT")
-    root = data.edit_bones.new("root")
-    root.head, root.tail = (0, 0, 0), (0, 0, 0.1 * scale)
+    root = None
+    if "root" not in bones:                                              # the mannequin of the player brings its own
+        root = data.edit_bones.new("root")
+        root.head, root.tail = (0, 0, 0), (0, 0, 0.1 * scale)
     for b, up, m in zip(bones, parents, d["rest"]):
         e = data.edit_bones.new(b)
         e.head, e.tail = (0, 0, 0), (0, 0.05 * scale, 0)
@@ -119,7 +124,8 @@ def picture(file, names, close=False, stride=0.0, turns=(0,)):
     across = min(max(len(names) * len(turns), 1), 12)
     for i, (name, t) in enumerate((n, t) for n in names for t in turns):
         arm, _ = load(name)
-        pose(arm, stride)
+        if stride:
+            pose(arm, stride)
         arm.location = ((i % across) * 0.85, 0, -(i // across) * 1.95)
         arm.rotation_euler = (0, 0, math.radians(t))
     rows = (len(names) * len(turns) - 1) // across + 1

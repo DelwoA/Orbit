@@ -47,9 +47,11 @@ UStaticMeshComponent* AOrbitPeople::NewStill()
 void AOrbitPeople::ShowBeast(const CrowdPerson& P, float DeltaSeconds)
 {
 	const bool bBird = orbit::isBird(P.kind);
+	if (!Beasts.Contains(P.id) && !MayMake()) { return; }
 	TUniquePtr<FBeast>& Found = Beasts.FindOrAdd(P.id);
 	if (!Found)
 	{
+		const FMaking Making(*this);
 		const int32 Pick = SpareBeasts.IndexOfByPredicate([&P](const TUniquePtr<FBeast>& B) { return B->Kind == P.kind; });
 		if (Pick != INDEX_NONE) { Found = MoveTemp(SpareBeasts[Pick]); SpareBeasts.RemoveAt(Pick); }
 		else
@@ -80,6 +82,7 @@ void AOrbitPeople::ShowBeast(const CrowdPerson& P, float DeltaSeconds)
 		B.At = OrbitMap::ToUnreal(P.at);
 		B.Yaw = FMath::RadiansToDegrees(P.heading) - 90;
 		B.Look = P.look;
+		B.FloorAt = -1;
 		B.bFlies = false;
 		if (B.Mesh)
 		{
@@ -101,7 +104,26 @@ void AOrbitPeople::ShowBeast(const CrowdPerson& P, float DeltaSeconds)
 	}
 
 	FBeast& B = *Found;
-	const FVector Rule = OrbitMap::ToUnreal(P.at);
+	FVector Rule = OrbitMap::ToUnreal(P.at);
+	if (P.act != Act::Fly && FVector::DistSquared(Rule, Eye()) < FMath::Square(6000.0))
+	{
+		if (B.FloorAt < 0 || Now - B.FloorAt > 0.2)
+		{
+			FVector Normal;
+			const bool bRoom = Under(Rule, B.FloorZ, Normal);
+			// The rules strew a flock round a door without looking for walls: whoever is inside one is not shown.
+			if (B.Mesh) { B.Mesh->SetVisibility(bRoom); }
+			else if (B.Parts[0]) { B.Parts[0]->SetVisibility(bRoom); }
+			if (B.FloorAt < 0 && !bBird) { B.At.Z = B.FloorZ; }                                  // a bird comes down by itself
+			B.FloorAt = Now;
+		}
+		Rule.Z = B.FloorZ;
+	}
+	else
+	{
+		B.FloorAt = -1;
+		if (bBird && B.Parts[0]) { B.Parts[0]->SetVisibility(true); }
+	}
 	const double Share = 1 - FMath::Exp(-DeltaSeconds * 12.0);
 	const FVector Speed = FVector(FMath::Cos(P.heading), FMath::Sin(P.heading), 0) * P.speed * 100;
 	B.At += Speed * DeltaSeconds;

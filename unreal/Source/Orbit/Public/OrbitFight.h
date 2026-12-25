@@ -10,6 +10,7 @@
 class UOrbitBody;
 class UOrbitClips;
 class USkeletalMeshComponent;
+struct FOrbitPersonLook;
 
 /** A blow that arrives. */
 struct FOrbitBlow
@@ -97,6 +98,8 @@ public:
 
 	void Fall(const FVector& Speed);
 	bool IsDown() const { return bDown; }
+	/** These clothes, and the body that goes with them if there is one in /Game/Player/Bodies. */
+	void Wear(const FOrbitPersonLook& Look);
 	/** Somebody else moves it, for example out of a vehicle. */
 	void Hold(bool bOn);
 	UOrbitBody* GetBody() const { return Body; }

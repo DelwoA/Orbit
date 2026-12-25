@@ -38,7 +38,7 @@ FColour Tone(FPick& P)
 }
 
 const FColour Shirts[] = {{0.62f, 0.63f, 0.64f}, {0.70f, 0.69f, 0.64f}, {0.30f, 0.42f, 0.58f}, {0.10f, 0.17f, 0.32f}, {0.52f, 0.45f, 0.32f}, {0.20f, 0.05f, 0.05f}, {0.13f, 0.22f, 0.16f}, {0.035f, 0.04f, 0.05f},
-	{0.42f, 0.30f, 0.42f}, {0.58f, 0.36f, 0.20f}, {0.28f, 0.29f, 0.30f}, {0.08f, 0.24f, 0.30f}, {0.55f, 0.52f, 0.20f}, {0.45f, 0.12f, 0.09f}};
+	{0.42f, 0.30f, 0.42f}, {0.10f, 0.20f, 0.42f}, {0.28f, 0.29f, 0.30f}, {0.08f, 0.24f, 0.30f}, {0.55f, 0.52f, 0.20f}, {0.45f, 0.12f, 0.09f}};
 const FColour Trousers[] = {{0.018f, 0.019f, 0.022f}, {0.022f, 0.030f, 0.055f}, {0.11f, 0.085f, 0.055f}, {0.075f, 0.075f, 0.075f}, {0.045f, 0.032f, 0.022f}, {0.24f, 0.19f, 0.12f}};
 const FColour Bright[] = {{0.55f, 0.10f, 0.14f}, {0.60f, 0.25f, 0.05f}, {0.05f, 0.24f, 0.22f}, {0.30f, 0.05f, 0.22f}, {0.62f, 0.46f, 0.10f}, {0.06f, 0.10f, 0.34f}, {0.10f, 0.26f, 0.08f}, {0.60f, 0.30f, 0.32f},
 	{0.18f, 0.03f, 0.05f}, {0.32f, 0.38f, 0.55f}, {0.66f, 0.62f, 0.52f}, {0.08f, 0.32f, 0.38f}};
@@ -77,9 +77,34 @@ FVector4f With(const FColour& C, float W) { return FVector4f(C.X, C.Y, C.Z, W); 
 FLinearColor Linear(const FColour& C) { return FLinearColor(C.X, C.Y, C.Z); }
 }
 
+static TSharedPtr<FStreamableHandle> All;                                                         // keeps them in memory
+
+TConstArrayView<USkeletalMesh*> OrbitPersonLook::Models()
+{
+	static TArray<USkeletalMesh*> Found;
+	if (Found.IsEmpty() && All)
+	{
+		TArray<UObject*> Assets;
+		All->GetLoadedAssets(Assets);
+		for (UObject* A : Assets) { if (USkeletalMesh* M = Cast<USkeletalMesh>(A); M && !M->GetName().StartsWith(TEXT("x_"))) { Found.Add(M); } }          // x_: animals
+	}
+	return Found;
+}
+
+TConstArrayView<UStaticMesh*> OrbitPersonLook::Things()
+{
+	static TArray<UStaticMesh*> Found;
+	if (Found.IsEmpty() && All)
+	{
+		TArray<UObject*> Assets;
+		All->GetLoadedAssets(Assets);
+		for (UObject* A : Assets) { if (UStaticMesh* M = Cast<UStaticMesh>(A)) { Found.Add(M); } }
+	}
+	return Found;
+}
+
 bool OrbitPersonLook::Loaded()
 {
-	static TSharedPtr<FStreamableHandle> All;                                                     // keeps them in memory
 	static bool bAsked = false;
 	if (!bAsked)
 	{
@@ -93,12 +118,31 @@ bool OrbitPersonLook::Loaded()
 		for (const FAssetData& A : Found) { Paths.Add(A.GetSoftObjectPath()); }
 		if (!Paths.IsEmpty()) { All = UAssetManager::GetStreamableManager().RequestAsyncLoad(MoveTemp(Paths)); }
 	}
-	return !All || !All->IsLoadingInProgress();
+	if (!All) { return true; }
+	if (All->IsLoadingInProgress()) { return false; }
+#if WITH_EDITOR
+	// In the editor a mesh is built after it is loaded, and the first one to use it waits for that.
+	static bool bBuilt = false;
+	if (!bBuilt)
+	{
+		TArray<UObject*> Assets;
+		All->GetLoadedAssets(Assets);
+		for (const UObject* A : Assets)
+		{
+			const UStaticMesh* Still = Cast<UStaticMesh>(A);
+			const USkeletalMesh* Body = Cast<USkeletalMesh>(A);
+			if ((Still && Still->IsCompiling()) || (Body && Body->IsCompiling())) { return false; }
+		}
+		bBuilt = true;
+	}
+#endif
+	return true;
 }
 
 UStaticMesh* OrbitPersonLook::Thing(const TCHAR* Name) { return Load<UStaticMesh>(TEXT("Things"), Name); }
 
-FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, uint32 Seed, float Size)
+/** `Only`: this body and no other, for those who drive. */
+static FOrbitPersonLook Build(PersonKind Kind, Dress Wears, Carry Has, uint32 Seed, float Size, const TCHAR* Only = nullptr)
 {
 	FPick P(Seed);
 	FOrbitPersonLook L;
@@ -140,6 +184,7 @@ FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, 
 		case Dress::Traditional: Name = P.Of(MenSarong); break;
 		default: Name = bOld ? P.Of(OldMen) : P.Chance(0.03f) ? TEXT("m_kufi") : P.Of(MenEveryday); break;
 		}
+		if (Only) { Name = Only; }
 		const bool bSarong = FCString::Strstr(Name, TEXT("sarong")) != nullptr;
 		if (bSarong && Wears != Dress::White)
 		{
@@ -165,6 +210,7 @@ FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, 
 		case Dress::White: Name = P.Of(WomenWhite); Up = Low = Other = White; break;
 		default: Name = bOld ? P.Of(OldWomen) : P.Chance(0.05f) ? TEXT("f_abaya") : P.Of(WomenEveryday); break;
 		}
+		if (Only) { Name = Only; }
 		const bool bSaree = FCString::Strstr(Name, TEXT("saree")) != nullptr, bLong = FCString::Strstr(Name, TEXT("long")) != nullptr;
 		if ((bSaree || bLong) && Wears != Dress::White)
 		{
@@ -183,7 +229,9 @@ FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, 
 	const float Worn = P.R.FRandRange(0.72f, 1.0f);
 	const float Grey = bOld ? P.R.FRandRange(0.55f, 1.0f) : !bChild && P.Chance(0.18f) ? P.R.FRandRange(0.1f, 0.4f) : 0;
 	const bool bMan = Kind == PersonKind::Man || Kind == PersonKind::OldMan;
-	L.Skin = With(Tone(P), Grey);
+	// The strands of these two heads are cards with black undersides, which only suits black hair.
+	const bool bCards = FCString::Strstr(Name, TEXT("m_tee")) || FCString::Strstr(Name, TEXT("m_worker_b"));
+	L.Skin = With(Tone(P), bCards ? 0 : Grey);
 	L.Upper = With(Up * Worn, UpShare);
 	L.Lower = With(Low * P.R.FRandRange(0.8f, 1.05f), LowShare);
 	L.Second = With(Other, float(OnShirt * 10 + OnSkirt));
@@ -217,10 +265,30 @@ FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, 
 	return L;
 }
 
+FOrbitPersonLook OrbitPersonLook::Make(PersonKind Kind, Dress Wears, Carry Has, uint32 Seed, float Size) { return Build(Kind, Wears, Has, Seed, Size); }
+
+FOrbitPersonLook OrbitPersonLook::Rider(orbit::vehicle::Kind In, uint32 Seed, int32 Seat)
+{
+	using orbit::vehicle::Kind;
+	// DRIVERS in pipeline/unreal/player_look.py makes a second body of each of these, for the moment when the player pulls them out.
+	static const TCHAR* const Men[] = {TEXT("m_shirt_c"), TEXT("m_shirt_a"), TEXT("m_polo"), TEXT("m_tee_a")};
+	static const TCHAR* const Women[] = {TEXT("f_tee"), TEXT("f_salwar")};
+	const uint32 Own = Seed + uint32(Seat) * 101u;
+	FRandomStream R(int32(Seed * 31u + uint32(Seat) * 977u));
+	const float Dice = R.FRand();
+	const bool bDrives = Seat == 0, bWoman = bDrives ? In == Kind::Scooter && Dice < 0.45f : Dice < 0.5f;
+	const orbit::Dress Wears = R.FRand() < 0.25f && !bDrives ? orbit::Dress::Office : orbit::Dress::Everyday;
+	const TCHAR* const Only = !bDrives ? nullptr : bWoman ? Women[Seed % UE_ARRAY_COUNT(Women)] : Men[Seed % UE_ARRAY_COUNT(Men)];
+	FOrbitPersonLook L = Build(bWoman ? PersonKind::Woman : PersonKind::Man, Wears, Carry::Nothing, Own, R.FRandRange(0.95f, 1.03f), Only);
+	L.Things.Reset();
+	if (In == Kind::Pulsar || In == Kind::Scooter) { L.Things.Add(Helmet(Seed / 3 + uint32(Seat))); }
+	return L;
+}
+
 void FOrbitPersonLook::Dress(USkeletalMeshComponent& Body) const
 {
-	const FVector4f All[] = {Skin, Upper, Lower, Second, Face};
-	for (int32 N = 0; N < UE_ARRAY_COUNT(All); ++N) { Body.SetCustomPrimitiveDataVector4(N * 4, FVector4(All[N])); }
+	const FVector4f Colours[] = {Skin, Upper, Lower, Second, Face};
+	for (int32 N = 0; N < UE_ARRAY_COUNT(Colours); ++N) { Body.SetCustomPrimitiveDataVector4(N * 4, FVector4(Colours[N])); }
 }
 
 FOrbitPersonThing OrbitPersonLook::Helmet(uint32 Seed)

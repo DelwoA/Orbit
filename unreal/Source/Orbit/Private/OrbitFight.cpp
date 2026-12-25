@@ -2,6 +2,7 @@
 #include "OrbitFight.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
@@ -9,6 +10,7 @@
 #include "GameFramework/PlayerController.h"
 #include "OrbitBody.h"
 #include "OrbitBodyFall.h"
+#include "OrbitPersonLook.h"
 #include "OrbitPlayer.h"
 
 using orbit::Blow;
@@ -288,13 +290,16 @@ void AOrbitFightBody::BeginPlay()
 {
 	Super::BeginPlay();
 	Clips = UOrbitClips::Get(this);
-	if (USkeletalMesh* Model = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple.SKM_Quinn_Simple")))
-	{
-		GetMesh()->SetSkeletalMesh(Model);
-		GetMesh()->SetAnimInstanceClass(UOrbitBody::StaticClass());
-		Body = Cast<UOrbitBody>(GetMesh()->GetAnimInstance());
-	}
+	Wear(OrbitPersonLook::Rider(orbit::vehicle::Kind::CorollaE80, GetUniqueID(), 0));
 	if (UOrbitFights* All = UOrbitFights::Get(this)) { All->Join(this, this); }
+}
+
+void AOrbitFightBody::Wear(const FOrbitPersonLook& Look)
+{
+	const FString Name = TEXT("fighter_") + GetNameSafe(Look.Mesh);
+	const USkeletalMesh* Now = GetMesh()->GetSkeletalMeshAsset();
+	if (!Now || Now->GetName() != Name) { Body = UOrbitBody::Wear(*GetMesh(), *Name); }
+	Look.Dress(*GetMesh());
 }
 
 void AOrbitFightBody::EndPlay(const EEndPlayReason::Type Reason)
@@ -357,6 +362,9 @@ void AOrbitFightBody::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
+	// Whoever was left behind is forgotten where nobody sees it.
+	const APlayerController* C = GetWorld()->GetFirstPlayerController();
+	if (!bHeld && C && C->PlayerCameraManager && !GetMesh()->WasRecentlyRendered(2) && FVector::Dist(C->PlayerCameraManager->GetCameraLocation(), GetActorLocation()) > 6000) { Destroy(); return; }
 	if (bDown)
 	{
 		DownFor += Dt;

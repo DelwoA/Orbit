@@ -279,7 +279,12 @@ Contact AOrbitVehicle::Touch(orbit::Vec3 From, orbit::Vec3 Direction, float Reac
 	Out.normal = {float(Hit.ImpactNormal.X), float(Hit.ImpactNormal.Z), float(Hit.ImpactNormal.Y)};
 	if (const UPrimitiveComponent* C = Hit.GetComponent(); C && C->IsSimulatingPhysics())
 	{
-		Out.speed = OrbitMap::FromUnreal(C->GetPhysicsLinearVelocityAtPoint(Hit.ImpactPoint));
+		// As the physics has it in this step: this runs on its thread.
+		if (FBodyInstanceAsyncPhysicsTickHandle On = C->GetBodyInstanceAsyncPhysicsTickHandle(Hit.BoneName))
+		{
+			const FVector Middle = On->GetX() + FQuat(On->GetR()).RotateVector(FVector(On->CenterOfMass()));
+			Out.speed = OrbitMap::FromUnreal(FVector(On->GetV()) + (FVector(On->GetW()) ^ (Hit.ImpactPoint - Middle)));
+		}
 	}
 	if (const AOrbitWorld* World = AOrbitWorld::Get(GetWorld()))
 	{
