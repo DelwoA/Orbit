@@ -167,6 +167,24 @@ TEST(street_a_bus_shelter_opens_to_the_road_and_its_sign_faces_the_buses)
 	CHECK(place(*sign, {0, 0, 1}).x > sign->at.x + 0.9f);
 }
 
+TEST(street_junctions_in_a_row_are_announced_once)
+{
+	StreetTown t;
+	for (int i = 0; i < 65 * 65; ++i) { t.height.push_back(10); }
+	const std::vector<float> x = {-60, 150, 170, 190, 316};        // three side roads, 20 m apart
+	for (size_t i = 0; i + 1 < x.size(); ++i) { t.road({{x[i], 100}, {x[i + 1], 100}}, 5, 9.6f); }
+	for (size_t i = 1; i + 1 < x.size(); ++i) { t.road({{x[i], 100}, {x[i], 316}}, 3, 6); }
+	const StreetPlaced s = t.build();
+	int east = 0, west = 0;
+	for (const Part& p : s.parts)
+	{
+		const P id = static_cast<P>(p.id);
+		if (id < P::SignCrossroads || id > P::SignSideRoadRight || std::abs(p.at.z - 100) > 8) { continue; }
+		(place(p, {0, 0, 1}).x < p.at.x ? east : west) += 1;       // it faces those who go east, or west
+	}
+	CHECK(east == 1 && west == 1);
+}
+
 TEST(street_drains_and_kerbs_follow_the_slope_beside_the_road)
 {
 	StreetTown t = town(0.08f);

@@ -99,6 +99,7 @@ private:
 	struct Run { std::vector<Vec2> p; int style; float h; int seed; };
 	struct Gate { Vec2 at; float yaw, h; int seed; float half; bool opens; };
 	struct Pole { Vec2 at; float y, yaw, h; bool lamp; Vec2 onMap; };
+	struct Stood { P face; Vec2 at, travel; };
 
 	const StreetInput& in;
 	const bool far;
@@ -108,6 +109,7 @@ private:
 	std::vector<Gate> gates_;
 	std::vector<Vec2> pillars, crossings, stops_;
 	std::vector<Flat> pavement;
+	std::vector<Stood> signs_;                                       // the road signs put up so far
 
 	int put(P id, Vec3 at, float yaw, Range range, Vec3 size = {1, 1, 1}, Color colour = White, float wear = 0.4f, float extra = 0, float pitch = 0)
 	{
@@ -892,8 +894,16 @@ private:
 
 	// Signs
 
+	static bool aboutJunction(P face) { return face >= P::SignCrossroads && face <= P::SignSideRoadRight; }
+
 	bool sign(P face, Vec2 roadEdge, Vec2 travel, Vec2 outwards)
 	{
+		// Junctions close to each other: a driver gets one warning for all of them, not a row of signs.
+		for (const Stood& o : signs_)
+		{
+			const bool same = o.face == face || (aboutJunction(o.face) && aboutJunction(face));
+			if (same && length(o.at - roadEdge) < 60 && dot(o.travel, travel) > 0.5f) { return false; }
+		}
 		for (const float off : {0.42f, 0.55f, 1.2f, 1.6f})
 		{
 			const Vec2 at = roadEdge + outwards * off;
@@ -903,6 +913,7 @@ private:
 			put(face, up(at + travel * -0.04f, y + 2.25f), yaw, Range::Middle, {1, 1, 1}, White, wear);
 			block(up(at, y + 1.3f), {0.04f, 1.3f, 0.04f}, yaw);
 			site.take({at, {0.3f, 0.3f}, yaw});
+			signs_.push_back({face, roadEdge, travel});
 			return true;
 		}
 		return false;
