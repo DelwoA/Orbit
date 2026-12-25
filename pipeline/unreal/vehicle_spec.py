@@ -7,7 +7,7 @@ the right. slots: the first pattern that fits the source's material gives the sl
 door: outline of the driver's door from the side (front, up). steer: middle of the steering wheel. grip: the handle. seat: the driver's hips.
 rim_share: where the rim ends, as a share of the tyre's radius, for sources that draw tyre and rim in one. kit: (scale, right, front, up) of
 the borrowed cabin. centre: how far a lopsided source moves to the right. fair: rounds of evening out dents in the paint. rims: a slot for the wheels
-of a source that has one picture for all. stretch: width and height, for sources with wrong proportions. plates: (up, front, lean back).
+of a source that has one picture for all. fused_wheel: the source's steering wheel hangs together with its column. stretch: width and height, for sources with wrong proportions. plates: (up, front, lean back).
 """
 
 def rows(seat, back, more=()):
@@ -62,7 +62,7 @@ SPEC = {
         length=4.18, front=(0, -1), stretch=(1, 1.09), wheels=4, refine=1, refine_slots=["car_paint", "window_glass", "plastic_dark"], tread="old", tyre_width=(0.165, 0.165), discs="front", clearance=0.18,
         slots={"car_paint": "^body", "alloy": "velg", "chrome": "chrome|mirror", "lamp_front": "bohlam", "lamp_glass": "headlights", "lamp_brake": "stoplamp", "lamp_turn": "^sign", "window_glass": "^glass",
                "plastic_dark": "black|underbody", "rubber": "^material", "trim": "^interior"}, red_behind=True, cabin_split="trim",
-        floor=0.27, steer=(0.33, 0.34, 0.87), old_wheel=True, dials=(0.19, 0.05, 0.29), seat=(0.33, 0.05, 0.49), grip=(-0.09, 0.75),
+        floor=0.27, steer=(0.33, 0.34, 0.87), old_wheel=True, dials=(0.14, 0.05, 0.29), seat=(0.33, 0.05, 0.49), grip=(-0.09, 0.75),
         door=[(-0.19, 0.28), (-0.185, 0.5), (-0.2, 0.68), (-0.225, 0.86), (-0.265, 1.0), (-0.325, 1.222), (0.22, 1.222), (0.27, 1.19), (0.5, 0.99), (0.7, 0.81), (0.77, 0.76), (0.8, 0.6), (0.805, 0.46), (0.8, 0.28)],
         passengers=rows((0.33, 0.05, 0.49), 0.80), plates={"front": (0.43, 2.095, 0.0), "back": (0.62, -1.987, 0.0)},
         lamps=[("front", 0.50, 1.97, 0.64, -1), ("turn", 0.68, -2.0, 0.66, 1), ("reverse", 0.45, -2.0, 0.66, 1)]),
@@ -70,7 +70,7 @@ SPEC = {
         length=4.23, front=(0, 1), mirror=True, wheels=4, tread="old", tyre_width=(0.170, 0.170), discs="front", clearance=0.18, live_axle=True, rim_share=0.70,
         slots={"corolla_e70_body": "Material_83", "alloy": "Aluminium", "corolla_e70_lamp_front": "Glass_Clear|Material_57", "corolla_e70_lamp_brake": "Material_54", "window_glass": "Material_53", "rubber": "Plane007",
                "plastic_dark": "Acrylic|Material_56", "chrome": "Material_55"},
-        steer=(0.39, 0.46, 0.9), old_wheel=True, dials=(0.19, 0.05, 0.29), seat=(0.37, 0.07, 0.52), grip=(0.02, 0.79),
+        steer=(0.39, 0.46, 0.9), old_wheel=True, dials=(0.12, 0.05, 0.29), seat=(0.37, 0.07, 0.52), grip=(0.02, 0.79),
         door=[(-0.14, 0.36), (-0.13, 0.62), (-0.145, 0.85), (-0.165, 1.1), (-0.18, 1.313), (0.31, 1.313), (0.52, 1.11), (0.7, 0.97), (0.79, 0.9), (0.83, 0.8), (0.835, 0.6), (0.825, 0.45), (0.8, 0.36)],
         passengers=rows((0.37, 0.07, 0.52), 0.80), plates={"front": (0.45, 2.102, 0.0), "back": (0.69, -1.942, 0.0)},
         lamps=[("turn", 0.62, 2.10, 0.45, -1), ("turn", 0.70, -2.0, 0.72, 1), ("reverse", 0.45, -2.0, 0.72, 1)]),
@@ -93,21 +93,21 @@ SPEC = {
         length=4.44, front=(0, -1), wheels=4, refine=1, rim_share=0.715, tread="car", tyre_width=(0.225, 0.225), discs="all", clearance=0.20,
         slots={"car_paint": "ethihad_gold|DoorFrRigh", "lamp_brake": "Translucent_Glass_Gray$", "lamp_glass": "Translucent_Glass_Gray_1|Glass_lights", "lamp_front": "lamp__car", "window_glass": "window_glass",
                "alloy_dark": "DARK", "alloy": "matte1|^Wheel", "chrome": "chrome", "trim": "Interior", "rubber": "wheel_rb", "metal_dark": "motor", "plastic_dark": "."},
-        floor=0.42, kit=(1.0, 0.02, -0.12, 0.13), steer=(0.34, 0.26, 1.02), dials=(0.17, 0.05, 0.28), seat=(0.36, -0.07, 0.69), grip=(-0.09, 1.0),
+        floor=0.42, kit=(1.0, 0.02, -0.12, 0.13), steer=(0.34, 0.25, 1.05), dials=(0.17, 0.05, 0.28), seat=(0.37, -0.12, 0.69), grip=(-0.09, 1.0),
         door=[(-0.275, 0.41), (-0.25, 0.65), (-0.25, 0.9), (-0.265, 1.1), (-0.305, 1.51), (0.0, 1.5), (0.17, 1.46), (0.33, 1.4), (0.5, 1.29), (0.66, 1.19), (0.82, 1.1), (0.84, 1.0), (0.845, 0.75), (0.83, 0.55), (0.81, 0.41)],
-        passengers=rows((0.36, -0.07, 0.69), 0.82), plates={"front": (0.47, 2.22, 0.0), "back": (0.68, -2.188, 0.0)},
+        passengers=rows((0.37, -0.12, 0.69), 0.77), plates={"front": (0.47, 2.22, 0.0), "back": (0.68, -2.188, 0.0)},
         lamps=[("turn", 0.72, 2.05, 0.90, -1), ("turn", 0.72, -2.1, 1.0, 1), ("reverse", 0.62, -2.1, 1.0, 1)]),
     "chr": dict(
         length=4.39, front=(0, -1), mirror=True, wheels=4, refine=1, tread="car", tyre_width=(0.225, 0.225), discs="all", clearance=0.18,
         slots={"car_paint": "carpaint", "chrome": "chrome|mirror|logo", "alloy_dark": "rim_second", "brake_metal": "brakedisk", "alloy": "^material|mattemetal", "trim": "interior", "lamp_glass": "clearglass", "lamp_brake": "redglass",
                "lamp_turn": "orangeglass", "rubber": "^tire", "window_glass": "windowglass", "plastic_dark": "^black"},
-        steer=(0.38, 0.33, 1.1), dials=(0.17, 0.05, 0.28), seat=(0.4, -0.04, 0.68), deep=0.34, grip=(-0.16, 1.0),
+        steer=(0.337, 0.287, 1.046), column=(0, -0.938, 0.347), fused_wheel=True, dials=(0.177, 0.09, 0.28), seat=(0.37, -0.04, 0.68), deep=0.34, grip=(-0.16, 1.0),
         door=[(-0.36, 0.54), (-0.36, 0.9), (-0.37, 1.15), (-0.42, 1.46), (-0.1, 1.465), (0.1, 1.43), (0.3, 1.36), (0.55, 1.24), (0.75, 1.13), (0.8, 1.08), (0.84, 0.95), (0.8, 0.75), (0.72, 0.6), (0.66, 0.46)],
-        passengers=rows((0.4, -0.04, 0.68), 0.80), plates={"front": (0.46, 2.175, 0.0), "back": (0.96, -2.111, 0.16)}, lamps=[("front", 0.68, 2.0, 0.85, -1), ("reverse", 0.62, -2.05, 0.55, 1), ("turn", 0.75, -2.0, 1.05, 1)]),
+        passengers=rows((0.37, -0.04, 0.68), 0.80), plates={"front": (0.46, 2.175, 0.0), "back": (0.96, -2.111, 0.16)}, lamps=[("front", 0.68, 2.0, 0.85, -1), ("reverse", 0.62, -2.05, 0.55, 1), ("turn", 0.75, -2.0, 1.05, 1)]),
     "sedan": dict(
         length=4.40, front=(0, -1), wheels=4, refine=2, fair=6, tread="car", tyre_width=(0.205, 0.205), discs="all", clearance=0.17,
         slots={"car_paint": "Clearcoat", "alloy": "Alloy", "rubber": "Tires", "trim_gloss": "Metallic_Black", "plastic_dark": "Black", "lamp_brake": "Chrome_Red", "chrome": "Chrome|Mirror", "window_glass": "Windows", "sedan_grille": "Grill"},
-        floor=0.3, strip=(0.8, 1.06), kit=(0.98, 0.0, -0.02, -0.08), steer=(0.32, 0.36, 0.79), dials=(0.17, 0.05, 0.27), seat=(0.36, -0.02, 0.47), grip=(-0.04, 0.81),
+        floor=0.3, strip=(0.8, 1.06), kit=(0.98, 0.0, -0.02, -0.08), steer=(0.31, 0.33, 0.82), dials=(0.17, 0.05, 0.27), seat=(0.36, -0.02, 0.47), grip=(-0.04, 0.81),
         door=[(-0.16, 0.3), (-0.14, 0.37), (-0.17, 0.6), (-0.2, 0.85), (-0.235, 1.0), (-0.3, 1.3), (0.0, 1.265), (0.16, 1.22), (0.4, 1.12), (0.6, 1.02), (0.79, 0.915), (0.825, 0.8), (0.835, 0.6), (0.82, 0.4), (0.8, 0.3)],
         passengers=rows((0.36, -0.02, 0.47), 0.80), plates={"front": (0.33, 2.157, 0.0), "back": (0.53, -2.194, 0.26)},
         lamps=[("front", 0.66, 2.0, 0.68, -1), ("turn", 0.72, 1.95, 0.66, -1), ("turn", 0.75, -2.05, 0.85, 1), ("reverse", 0.60, -2.1, 0.80, 1)]),

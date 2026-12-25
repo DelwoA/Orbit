@@ -75,11 +75,14 @@ def glass():
     c = g.custom("""
 const float3 P = Own * 0.01;
 const float4 Slow = Noise.Sample(NoiseSampler, P.xy * 0.4 + P.z * 0.3), Fine = Noise.Sample(NoiseSampler, (P.xy + P.z * float2(0.6, 0.8)) * 2.7);
-const float Dust = saturate(Dirt * (0.10 + 0.30 * Slow.r * Fine.g));
-const float Edge = pow(1 - saturate(dot(normalize(N), normalize(LWCToFloat(Eye) - LWCToFloat(World)))), 3);
-Opacity = saturate(lerp(Tint.a, 0.9, Dust * 0.6) + Edge * 0.35);
+const float3 To = LWCToFloat(Eye) - LWCToFloat(World);
+// Nobody looks at the pane from the driver's seat, but through it. Tint and dust that are near would glow in the light of lamps at night.
+const float Out = smoothstep(160, 350, length(To));
+const float Dust = saturate(Dirt * (0.10 + 0.30 * Slow.r * Fine.g)) * Out;
+const float Edge = pow(1 - saturate(dot(normalize(N), normalize(To))), 3) * Out;
+Opacity = saturate(lerp(Tint.a * lerp(0.2, 1, Out), 0.9, Dust * 0.6) + Edge * 0.35);
 Rough = lerp(0.03, 0.5, Dust);
-return lerp(Tint.rgb, float3(0.19, 0.13, 0.09), Dust);""",
+return lerp(Tint.rgb * lerp(0.1, 1, Out), float3(0.19, 0.13, 0.09), Dust);""",
                  dict(Own=g.node("LocalPosition"), World=g.node("WorldPosition"), Eye=g.node("CameraPositionWS"), N=g.node("VertexNormalWS"), Noise=noise, Dirt=data["Dirt"],
                       Tint=g.vector("Tint", (0.03, 0.04, 0.038, 0.38))), F3, dict(Opacity=F1, Rough=F1), name="Glass")
     for pin, prop in (("", "BASE_COLOR"), ("Opacity", "OPACITY"), ("Rough", "ROUGHNESS")):

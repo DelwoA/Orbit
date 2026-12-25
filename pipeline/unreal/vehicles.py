@@ -448,6 +448,11 @@ def driver_place(o, spec):
             pick[idx] = True
     faces = pick[np.array([p.vertices[0] for p in o.data.polygons])]
     axis = Vector(spec.get("column", (0, -0.90, 0.44))).normalized()
+    if spec.get("fused_wheel"):
+        from_middle = coords(o) - at
+        along = from_middle @ np.array(axis)
+        disc = (np.abs(along) < 0.055) & (np.linalg.norm(from_middle - np.outer(along, axis), axis=1) < 0.215)
+        faces |= np.array([all(disc[i] for i in p.vertices) for p in o.data.polygons]) & (face_slots(o) != "trim")
     remove_faces(o, faces)
     wheel = made.steering_wheel(spec.get("rim", 0.185), spec.get("old_wheel", False))
     turn = Vector((0, 0, 1)).rotation_difference(axis).to_matrix().to_4x4()
