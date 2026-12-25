@@ -104,7 +104,8 @@ def checkout(m, k):
         m.put(carton(name, 0.12, 0.05)[0], x, 0.876, z, m.r.uniform(-1, 1))
     m.put(drink(1)[0], -0.22, 0.876, 0.13)
     for i in range(6):
-        m.sheet("satin", np.stack([np.stack([np.linspace(-0.13, 0.13, 7), np.full(7, 0.62 - 0.05 * j), 0.300 + i * 0.004 + 0.006 * np.sin(np.linspace(0, 9, 7) + j + i)], -1) for j in range(7)]) + (0.45, 0, 0), None, (0.62, 0.62, 0.60), True)
+        bag = np.stack([np.stack([np.linspace(-0.13, 0.13, 7), np.full(7, 0.62 - 0.05 * j), 0.300 + i * 0.004 + 0.006 * np.sin(np.linspace(0, 9, 7) + j + i)], -1) for j in range(7)]) + (0.45, 0, 0)
+        m.sheet("satin", bag, None, (0.62, 0.62, 0.60)), m.sheet("satin", bag, None, (0.62, 0.62, 0.60), True)
     m.bar("steel", (0.30, 0.63, 0.31), (0.60, 0.63, 0.31), 0.008, 0.008, 0.002, CHROME)
 
 
@@ -234,7 +235,7 @@ def snack(kind, made={}):
         v = edge[None] * (1 - s) + middle * s
         v[..., 1] = 0.004 + (middle[1] - 0.004) * np.sin(s[..., 0] * math.pi / 2) ** 0.8
         c = np.array((0.50, 0.29, 0.09)) * (1 - 0.25 * s) * np.ones((7, len(edge), 1))
-        m.sheet("skin", v, None, c, True)
+        m.sheet("skin", v, None, c, kind == "samosa")
         if kind == "patty":
             for i in range(n):                                  # the pressed edge
                 m.bar("skin", edge[i] * (0.93, 1, 0.93) + (0, 0.003, 0), edge[i] * (1.08, 1, 1.08), 0.008, 0.005, 0.0015, (0.42, 0.22, 0.06))
@@ -253,14 +254,14 @@ def snack(kind, made={}):
         c = np.array((0.34, 0.15, 0.03) if kind == "vadai" else (0.42, 0.22, 0.07)) * np.ones((11, 21, 1))
         if kind == "doughnut":
             c = np.where((np.sin(b)[:, None, None] > 0.25), np.array((0.70, 0.64, 0.58)), c)
-        m.sheet("skin", v, None, c, True)
+        m.sheet("skin", v, None, c)
         size = (0.085, 0.034, 0.085)
     elif kind == "fishbun":                                     # the three-cornered malu paan
         t, a = np.linspace(0, 1, 8), np.linspace(0, TAU, 31)
         out = 0.058 / (0.70 + 0.30 * np.abs(np.cos(1.5 * (a - math.pi / 2))) ** 0.8)
         v = np.stack([out * np.cos(t * 1.57)[:, None] ** 0.6 * np.cos(a), 0.002 + 0.042 * np.repeat(np.sin(t * 1.57)[:, None], 31, 1), out * np.cos(t * 1.57)[:, None] ** 0.6 * np.sin(a)], -1)
         c = np.array([blend((0.50, 0.28, 0.09), (0.30, 0.11, 0.02), min(1, s * 1.6)) for s in t])[:, None] * np.ones((8, 31, 1))
-        m.sheet("skin", v, None, c, True)
+        m.sheet("skin", v, None, c)
         size = (0.12, 0.044, 0.11)
     elif kind == "cupcake":
         m.lathe("matt", [(0.020, 0), (0.028, 0.026)], 24, (0.55, 0.10, 0.10)), m.ball("skin", 0.029, (0.46, 0.26, 0.07), 14, 0.55, 6, 0.06, 5, 0.026)
@@ -371,18 +372,18 @@ def sacks(m, k):
     v = np.stack([rr * np.cos(a), np.repeat(h * t[:, None], 49, 1), rr * np.sin(a)], -1)
     uv = np.stack([np.broadcast_to(a * r0, (17, 49)), np.repeat(t[:, None] * h, 49, 1)], -1)
     dirt = 1 - 0.35 * np.exp(-t / 0.08)[:, None, None] * np.ones((17, 49, 1))
-    m.sheet(slot, v, uv, np.asarray(tone, float) * dirt * np.ones(3), True)
+    m.sheet(slot, v, uv, np.asarray(tone, float) * dirt * np.ones(3))
     b = np.linspace(0, TAU, 9)                                  # the rolled edge
     top = rr[-1]
     ring = np.stack([np.stack([(top + 0.016 * np.cos(q) + 0.004 * np.sin(a * 9 + p[0])) * np.cos(a), h - 0.012 + 0.030 * np.sin(q) + 0.006 * np.sin(a * 3 + p[1]), (top + 0.016 * np.cos(q)) * np.sin(a)], -1) for q in b])
-    m.sheet(slot, ring, np.stack([np.broadcast_to(a * r0, (9, 49)), np.repeat(b[:, None] * 0.02, 49, 1)], -1), tone, True)
+    m.sheet(slot, ring, np.stack([np.broadcast_to(a * r0, (9, 49)), np.repeat(b[:, None] * 0.02, 49, 1)], -1), tone)
     if white:                                                   # a printed name on the woven sack
         name = ("ricebag2", None, "ricebag0", "ricebag3")[k]
         q = np.linspace(-0.55, 0.55, 13)
         rows = np.linspace(0.12, 0.82, 9)
         rad2 = np.array([np.interp(math.pi / 2 - q, a, np.array([np.interp(s, t, rr[:, j]) for j in range(49)])) for s in rows]) + 0.0025
         v = np.stack([rad2 * np.sin(q), np.repeat(h * rows[:, None], 13, 1), rad2 * np.cos(q)], -1)
-        m.sheet("packets", v, at(name, np.stack(np.meshgrid(np.linspace(0.04, 0.96, 13), np.linspace(0.96, 0.04, 9)), -1).reshape(-1, 2)).reshape(9, 13, 2), 0.95, False)
+        m.sheet("packets", v, at(name, np.stack(np.meshgrid(np.linspace(0.04, 0.96, 13), np.linspace(0.96, 0.04, 9)), -1).reshape(-1, 2)).reshape(9, 13, 2), 0.95, True)
     if k < 5:
         grain_top(m, ("rice_white", "rice_red", "dhal", "gram", "chilli")[k], r0 * 0.99, h - 0.035, (0.055, 0.05, 0.05, 0.04, 0.09)[k], n=36)
         with m.at(0.05, h + 0.022, 0.02, rx=0.35, ry=m.r.uniform(-1, 1)):                                   # an aluminium scoop
@@ -598,7 +599,7 @@ def torso(m, tone, high=0.78):
     wide = np.interp(t, [0, 0.12, 0.42, 0.68, 0.82, 0.90, 0.94, 1.0], [0.165, 0.175, 0.125, 0.160, 0.185, 0.115, 0.060, 0.055])
     deep = np.interp(t, [0, 0.12, 0.42, 0.68, 0.82, 0.90, 0.94, 1.0], [0.110, 0.120, 0.095, 0.120, 0.085, 0.065, 0.055, 0.050])
     v = np.stack([wide[:, None] * np.cos(a), np.repeat((high + 0.70 * t)[:, None], 33, 1), deep[:, None] * np.sin(a)], -1)
-    m.sheet("satin", v, None, tone, True)
+    m.sheet("satin", v, None, tone)
     with m.at(0, high + 0.70, 0):
         m.lathe("steel", [(0.056, 0), (0.050, 0.006), (0.016, 0.010), (0.012, 0.03), (0, 0.034)], 20, CHROME)
     m.tube("steel", [(0, 0.02, 0), (0, high + 0.05, 0)], 0.014, 12, c=CHROME)
@@ -865,7 +866,7 @@ def wash_basin(m, k):
         def oval(w, d, z, y):
             return np.column_stack([w * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.7, np.full(33, y), z + d * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.7])
         rings = [oval(0.09, 0.08, 0.17, 0.62), oval(0.17, 0.15, 0.19, 0.68), oval(0.235, 0.195, 0.20, 0.78), oval(0.245, 0.20, 0.205, 0.815), oval(0.235, 0.19, 0.205, 0.822), oval(0.20, 0.135, 0.225, 0.818), oval(0.17, 0.11, 0.225, 0.74), oval(0.05, 0.04, 0.22, 0.700)]
-        m.sheet("gloss", np.array(rings), None, WHITE, True), m.add("gloss", rings[-1], [(0, j, j + 1) for j in range(1, 32)], np.tile((0, 1.0, 0), (33, 1)), None, GREY)
+        m.sheet("gloss", np.array(rings), None, WHITE), m.add("gloss", rings[-1], [(0, j, j + 1) for j in range(1, 32)], np.tile((0, 1.0, 0), (33, 1)), None, GREY)
         with m.at(0, 0, 0.15):
             m.lathe("gloss", [(0.088, 0), (0.078, 0.05), (0.066, 0.5), (0.088, 0.64)], 26, WHITE)
         m.tube("steel", [(0, 0.82, 0.055), (0, 0.93, 0.055), (0, 0.96, 0.08), (0, 0.955, 0.14), (0, 0.93, 0.15)], 0.010, 9, c=CHROME), m.bar("steel", (-0.03, 0.975, 0.055), (0.03, 0.975, 0.055), 0.012, 0.012, 0.003, CHROME)

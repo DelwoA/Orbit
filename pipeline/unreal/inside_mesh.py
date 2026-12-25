@@ -96,7 +96,8 @@ class Mesh(kit.Mesh):
     # ------------------------------------------------------------ shapes with a picture
 
     def sheet(self, slot, v, uv=None, c=1.0, flip=False):
-        """A smooth surface through a grid of points, its normals from the neighbours."""
+        """A smooth surface through a grid of points, its normals from the neighbours. It is seen from the side on which the columns run to the right
+        and the rows run down, as in a picture; with `flip` from the side on which the rows run up. inside_test.py finds a body that is inside out."""
         v = np.asarray(v, float)
         n = np.cross(np.gradient(v, axis=1), np.gradient(v, axis=0))
         self.grid(slot, v, unit(n) * (1 if flip else -1), uv, c)
@@ -168,17 +169,19 @@ class Mesh(kit.Mesh):
         y = r * squash if y is None else y
         v = np.stack([r * k * np.cos(t)[:, None] * np.cos(a), y + r * squash * k * np.sin(t)[:, None], r * k * np.cos(t)[:, None] * np.sin(a)], -1)
         c = np.asarray(c, float)
-        self.sheet(slot, v, None, np.broadcast_to(c[:, None] if c.ndim == 2 else c, v.shape), True)
+        self.sheet(slot, v, None, np.broadcast_to(c[:, None] if c.ndim == 2 else c, v.shape))
 
     def cushion(self, slot, x0, y0, z0, x1, y1, z1, c=1.0, r=0.03, name=None, power=6.0, n=10):
         """A soft block: a box with edges as round as those of a cushion or a full sack."""
-        a, t = np.linspace(0, TAU, 4 * n + 1), np.linspace(-math.pi / 2, math.pi / 2, 2 * n + 1)
+        t = np.linspace(-math.pi / 2, math.pi / 2, 2 * n + 1)
         f = lambda q: np.sign(q) * np.abs(q) ** (2 / power)
-        x, y, z = f(np.cos(t))[:, None] * f(np.sin(a)), np.repeat(f(np.sin(t))[:, None], len(a), 1), f(np.cos(t))[:, None] * f(np.cos(a))
         lo, hi = np.array((x0, y0, z0), float), np.array((x1, y1, z1), float)
-        v = (lo + hi) / 2 + np.stack([x, y, z], -1) * (hi - lo) / 2
-        uv = None if name is None else at(name, np.stack([(x + 1) / 2, (1 - y) / 2], -1).reshape(-1, 2) * 0.96 + 0.02).reshape(*x.shape, 2)
-        self.sheet(slot, v, uv, c)
+        for turned in (0, math.pi):                             # the front and the back, so that a print reads from left to right on both
+            a = np.linspace(-math.pi / 2, math.pi / 2, 2 * n + 1) + turned
+            x, y, z = f(np.cos(t))[:, None] * f(np.sin(a)), np.repeat(f(np.sin(t))[:, None], len(a), 1), f(np.cos(t))[:, None] * f(np.cos(a))
+            across = -x if turned else x
+            uv = None if name is None else at(name, np.stack([(across + 1) / 2, (1 - y) / 2], -1).reshape(-1, 2) * 0.96 + 0.02).reshape(*x.shape, 2)
+            self.sheet(slot, (lo + hi) / 2 + np.stack([x, y, z], -1) * (hi - lo) / 2, uv, c, True)
 
     # ------------------------------------------------------------ furniture
 
@@ -245,7 +248,7 @@ def pillow(m, name, w, d):
     for s in (1, -1):
         v = np.stack([(x - 0.5) * wide, y * h, s * (full * d / 2 + crease * full + 0.0006) + crimp], -1)
         uv = at(name, np.stack([x if s > 0 else 1 - x, 1 - y], -1).reshape(-1, 2)).reshape(rows, cols, 2)
-        m.sheet(slot, v, uv, 1.0, s < 0)
+        m.sheet(slot, v, uv, 1.0, s > 0)
     return w, h, d
 
 
@@ -378,7 +381,7 @@ def roll(m, name, r, long):
         wave = r * (1 + 0.02 * np.sin(a * 3))
         v = np.stack([np.repeat((wave * np.cos(a))[:, None], 5, 1), np.broadcast_to(ys, (25, 5)), np.repeat((wave * np.sin(a))[:, None], 5, 1)], -1)
         uv = at(name, np.stack(np.meshgrid(np.linspace(0.02, 0.98, 5), np.abs(np.mod(a / TAU * 1.6, 2) - 1) * 0.96 + 0.02), -1).reshape(-1, 2)).reshape(25, 5, 2)
-        m.sheet("cloth", v, uv, 1.0)
+        m.sheet("cloth", v, uv, 1.0, True)
         for s in (-1, 1):
             for k in range(6):                                  # the turns of the cloth and the card tube in the middle
                 r0, r1 = r * (0.20 + 0.133 * k), r * (0.20 + 0.133 * (k + 1))

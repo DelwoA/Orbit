@@ -511,7 +511,7 @@ def loaf(k, made={}):
             side = np.array(blend((0.52, 0.32, 0.13), (0.40, 0.20, 0.06), 0.4))
             c[i] = side * (1 - crown[:, None]) + np.array((0.20, 0.070, 0.016)) * crown[:, None]
             c[i] *= (1 + 0.10 * r.normal(size=(37, 1)))
-        m.sheet("skin", v, None, np.clip(c, 0, 1), False)
+        m.sheet("skin", v, None, np.clip(c, 0, 1), True)
     return made[k]
 
 

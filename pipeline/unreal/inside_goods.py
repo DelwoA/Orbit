@@ -175,7 +175,7 @@ def book(name, w, h, d):
     m.box("matt", -w / 2 + 0.0016, h - 0.002, -d / 2, w / 2 - 0.0016, h + 0.0004, d / 2 - 0.004, 0, (0.60, 0.56, 0.45))
     x0, y0, x1, y1 = SHEETS[name]["box"]
     v = np.array([(-w / 2 + 0.001, h * 0.05, d / 2 + 0.0006), (w / 2 - 0.001, h * 0.05, d / 2 + 0.0006), (w / 2 - 0.001, h * 0.95, d / 2 + 0.0006), (-w / 2 + 0.001, h * 0.95, d / 2 + 0.0006)])
-    m.add(slot, v, [(0, 1, 2), (0, 2, 3)], np.tile((0, 0, 1.0), (4, 1)), at(name, [(0.06, 0.95), (0.06, 0.05), (0.40, 0.05), (0.40, 0.95)]))        # the title runs along the back
+    m.add(slot, v, [(0, 1, 2), (0, 2, 3)], np.tile((0, 0, 1.0), (4, 1)), at(name, [(0.40, 0.95), (0.40, 0.05), (0.06, 0.05), (0.06, 0.95)]))        # the title runs down the back
     return m, (w, h, d)
 
 
@@ -259,7 +259,7 @@ def round_veg(m, kind):
         rr = 0.13 * (np.cos(t)[:, None] ** 0.75) * rib
         v = np.stack([rr * np.cos(a), 0.078 + 0.078 * np.sin(t)[:, None] * np.ones(61) - 0.02 * np.exp(-(rr / 0.035) ** 2) * np.sign(np.sin(t))[:, None], rr * np.sin(a)], -1)
         c = np.array(blend((0.09, 0.12, 0.03), (0.36, 0.20, 0.05), 0.35))[None, None] * (0.75 + 0.5 * rib[None, :, None]) * np.ones((13, 61, 1))
-        m.sheet("skin", v, None, c, True)
+        m.sheet("skin", v, None, c)
         m.tube("matt", [(0, 0.13, 0), (0.004, 0.155, 0), (0.014, 0.175, 0.004)], 0.010, 7, c=(0.16, 0.13, 0.06))
         return 0.26, 0.175, 0.26
     if kind == "coconut":
@@ -286,7 +286,7 @@ def round_veg(m, kind):
         a, t = np.linspace(0, TAU, 49), np.linspace(-math.pi / 2, math.pi / 2, 13)
         v = np.stack([0.115 * np.cos(t)[:, None] * np.cos(a), 0.125 + 0.125 * np.repeat(np.sin(t)[:, None], 49, 1), 0.115 * np.cos(t)[:, None] * np.sin(a)], -1)
         dark = (np.sin(a * 9)[None] + 0.35 * np.sin(t * 14 + 2)[:, None] > 0.15)[..., None]
-        m.sheet("skin", v, None, np.where(dark, (0.02, 0.07, 0.02), (0.22, 0.34, 0.10)), True)
+        m.sheet("skin", v, None, np.where(dark, (0.02, 0.07, 0.02), (0.22, 0.34, 0.10)))
         return 0.23, 0.25, 0.23
     raise KeyError(kind)
 
@@ -418,7 +418,7 @@ def garment(m, cloth, kind, full):
         z = thick * np.sin(a) * fold
         v[i] = np.column_stack([x, np.full(n + 1, top - d * small) + 0.003 * np.sin(a * 3 + phase[2]) * body, z])
         uv[i] = np.column_stack([wrapped(x / 0.5 + 0.5), np.full(n + 1, wrapped(d / 0.5))])
-    m.sheet("cloth", v, at(cloth, uv.reshape(-1, 2)).reshape(rows, n + 1, 2), c)
+    m.sheet("cloth", v, at(cloth, uv.reshape(-1, 2)).reshape(rows, n + 1, 2), c, True)
     f = [(0, j, j + 1) for j in range(1, n)]                    # closed below by its own shade
     m.add("cloth", v[-1] + (0, 0.02, 0), f, np.tile((0, -1.0, 0), (n + 1, 1)), at(cloth, np.tile((0.5, 0.5), (n + 1, 1))), 0.25)
     if kind != "saree":
@@ -428,7 +428,7 @@ def garment(m, cloth, kind, full):
             across = np.array([0.78, s * 0.62, 0])
             start = np.array([s * (0.165 * small), top - 0.075 * small, 0])
             sleeve = np.array([start + way * reach * q + np.outer(np.cos(b), across) * (0.055 + 0.018 * q) * small + np.outer(np.sin(b) * full * 0.75, (0, 0, 1)) for q in t])
-            m.sheet("cloth", sleeve, at(cloth, np.stack(np.meshgrid(np.linspace(0.1, 0.8, 13), np.linspace(0.1, 0.5, 5)), -1).reshape(-1, 2)).reshape(5, 13, 2), c * 0.96, s > 0)
+            m.sheet("cloth", sleeve, at(cloth, np.stack(np.meshgrid(np.linspace(0.1, 0.8, 13), np.linspace(0.1, 0.5, 5)), -1).reshape(-1, 2)).reshape(5, 13, 2), c * 0.96, True)
             m.add("cloth", sleeve[-1], [(0, j, j + 1) for j in range(1, 12)], np.tile(way, (13, 1)), at(cloth, np.tile((0.5, 0.5), (13, 1))), 0.25)
         if kind == "shirt":                                     # collar and buttons
             for s in (-1, 1):
@@ -458,7 +458,7 @@ def shoe(m, kind, tone):
     a = np.linspace(0, TAU, 17)
     ring = lambda k, y0, y1, out=1.0: np.column_stack([lean[k] + half[k] * out * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.7, (y0 + y1) / 2 + (y1 - y0) / 2 * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.4, np.full(17, z[k])])
     sole = np.array([ring(k, lift[k], lift[k] + thick) for k in range(15)])
-    m.sheet("matt", sole, None, WHITE if kind == "sport" else dark if kind != "slipper" else tone)
+    m.sheet("matt", sole, None, WHITE if kind == "sport" else dark if kind != "slipper" else tone, True)
     for k, s in ((0, -1), (14, 1)):
         m.add("matt", sole[k], [(0, j, j + 1) for j in range(1, 16)], np.tile((0, 0, float(s)), (17, 1)), None, dark)
     top = lift + thick
@@ -500,7 +500,7 @@ def shoe(m, kind, tone):
             c = (np.array(tone) * (1 - stripe) + np.array(WHITE) * stripe).reshape(-1, 3)
             m.add("satin" if kind != "sport" else "matt", p, f, n, None, c), m.add("matt", p * (0.96, 0.985, 0.99), f, -n, None, shade(tone, 0.3) if kind != "sport" else GREY)
     inner = np.array([[(lean[k] - half[k] * 0.8, top[k] + 0.003, z[k]), (lean[k], top[k] + 0.003, z[k]), (lean[k] + half[k] * 0.8, top[k] + 0.003, z[k])] for k in range(12)])
-    m.sheet("matt", inner, None, (0.25, 0.18, 0.12) if kind != "sport" else GREY, True)
+    m.sheet("matt", inner, None, (0.25, 0.18, 0.12) if kind != "sport" else GREY)
     if kind != "court":
         for k in range(4):
             i = 7 + k * 0.6
