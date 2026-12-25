@@ -10,6 +10,7 @@
 #include "LandscapeComponent.h"
 #include "LandscapeProxy.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CoreDelegates.h"
 #include "OrbitLog.h"
 #include "OrbitParts.h"
 #include "OrbitSigns.h"
@@ -93,6 +94,7 @@ void AOrbitWorld::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	Choose(Eye());
 	Advance(CVarBudget.GetValueOnGameThread() * 0.001);
+	Economise(DeltaSeconds);
 	if (const AOrbitSky* Sky = AOrbitSky::Get(GetWorld()))
 	{
 		// The camera hangs behind the player, so it can still be in the street when the player is in a shop.
@@ -108,6 +110,26 @@ void AOrbitWorld::Tick(float DeltaSeconds)
 			bGatesMade |= Square->SetGates(Sky->Day, Sky->Hour, Player, bGatesMade);
 		}
 	}
+}
+
+void AOrbitWorld::Economise(float DeltaSeconds)
+{
+	SinceMemory += DeltaSeconds;
+	if (SinceMemory < 1) { return; }
+	using EStatus = FGenericPlatformMemoryStats::EMemoryPressureStatus;
+	const EStatus Mac = FPlatformMemory::GetStats().GetMemoryPressureStatus();
+	const orbit::MemoryState State = Mac == EStatus::Critical ? orbit::MemoryState::Critical : Mac == EStatus::Warning ? orbit::MemoryState::Short : orbit::MemoryState::Calm;
+	const bool bChanged = Thrift.step(SinceMemory, State);
+	SinceMemory = 0;
+	IConsoleVariable* Pool = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Streaming.PoolSize"));
+	if (!Pool || (!bChanged && Thrift.share() == 1)) { return; }
+	if (Pool->GetInt() != PoolGiven) { PoolWanted = Pool->GetInt(); }       // the player chose another preset
+	PoolGiven = FMath::RoundToInt32(PoolWanted * Thrift.share());
+	// With the rank it has already, so that the next change of the preset still counts.
+	if (Pool->GetInt() != PoolGiven) { Pool->Set(PoolGiven, EConsoleVariableFlags(Pool->GetFlags() & ECVF_SetByMask)); }
+	if (!bChanged) { return; }
+	UE_LOG(LogOrbit, Display, TEXT("The Mac is %s: %d of %d MB for textures"), State == orbit::MemoryState::Calm ? TEXT("calm") : State == orbit::MemoryState::Short ? TEXT("short of memory") : TEXT("out of memory"), PoolGiven, PoolWanted);
+	if (State == orbit::MemoryState::Critical) { FCoreDelegates::GetMemoryTrimDelegate().Broadcast(); }
 }
 
 FIntPoint AOrbitWorld::WantedRings() const

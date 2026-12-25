@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "OrbitCore/Thrift.h"
 #include "OrbitCore/VehicleTyre.h"
 #include "OrbitMap.h"
 #include "OrbitSquare.h"
@@ -97,4 +98,10 @@ private:
 	// What the last complete pass of Choose was for. It has nothing to do as long as this is the same.
 	FIntPoint LastSquare{MAX_int32, 0}, LastRings{0, 0};
 	FVector3f LastDistances = FVector3f::ZeroVector;
+
+	/** Keeps the textures small while the Mac is short of memory. */
+	void Economise(float DeltaSeconds);
+	orbit::Thrift Thrift;
+	float SinceMemory = 0;                                       // seconds since the last look at it
+	int32 PoolWanted = 0, PoolGiven = 0;                         // MB for textures: by the graphics preset, and now
 };
