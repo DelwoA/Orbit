@@ -35,7 +35,7 @@ def surface():
     g = Graph(FOLDER, "M_Surface")
     load = lambda n: oc.assets.load_asset(f"/Game/Land/{n}")
     shared = load("MPC_Weather")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.blank()
     world, uv = g.node("WorldPosition"), g.node("TextureCoordinate")
     slope = {}
     for name, source in (("World", world), ("Uv", uv)):

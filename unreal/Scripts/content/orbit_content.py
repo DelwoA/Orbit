@@ -37,6 +37,11 @@ def import_texture(path, folder, name, srgb, compression=None, group=unreal.Text
     return texture
 
 
+def blank():
+    """A white picture and a flat relief, for a material whose instances bring their own. EditorAssetLibrary does not find the second one."""
+    return assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+
+
 def fresh(folder, name, kind, factory):
     """An asset to fill in. An older one with that name is used again: others may point at it, and then the editor refuses to delete it."""
     path = f"/Game/{folder}/{name}"

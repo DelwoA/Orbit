@@ -20,7 +20,7 @@ def material():
     """Its code is in Shaders/Sign.ush."""
     g = Graph(FOLDER, "M_Sign")
     shared = oc.assets.load_asset("/Game/Land/MPC_Weather")
-    white, flat = oc.assets.load_asset("/Engine/EngineResources/WhiteSquareTexture"), unreal.load_asset("/Engine/EngineMaterials/DefaultNormal")
+    white, flat = oc.blank()
     uv = g.node("TextureCoordinate")
     dx, dy = g.node("DDX"), g.node("DDY")
     for n in (dx, dy):
