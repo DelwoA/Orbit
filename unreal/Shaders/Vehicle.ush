@@ -33,13 +33,15 @@ FOrbitCarLook OrbitCar(FOrbitCar V, float4 Skin, float4 Shine, float4 Glow, floa
 
 	// Old lacquer: fine scratches, and the clear coat of roofs and bonnets gone dull in the sun.
 	const float4 Slow = Noise.Sample(NoiseSampler, Own.xy * 0.43 + Own.z * 0.31), Fine = Noise.Sample(NoiseSampler, (Own.xy + Own.z * float2(0.6, 0.8)) * 3.1);
-	const float Dull = Painted * V.Dirt * smoothstep(0.5, 0.95, VertexN.z) * smoothstep(0.35, 0.7, Slow.r);
+	// Without its grain, for what lies on roofs: there the sun is a mirror image, and each speck of the noise made a blot in it.
+	const float4 Soft = Noise.SampleLevel(NoiseSampler, Own.xy * 0.43 + Own.z * 0.31, 5);
+	const float Dull = Painted * V.Dirt * smoothstep(0.5, 0.95, VertexN.z) * smoothstep(0.35, 0.7, Soft.r);
 	L.Color = lerp(L.Color, L.Color * 0.85 + 0.03, Dull);
 	L.CoatRough += Dull * 0.35 + Fine.r * 0.03;
 
 	// Red dust and road dirt from below, thickest behind the wheels, and dust that settles on top.
 	const float Low = saturate(1.15 - Own.z / 0.75);
-	const float Dirty = saturate(V.Dirt * (Low * (0.5 + Slow.g) + smoothstep(0.4, 0.9, VertexN.z) * 0.35 * Slow.b) * (0.6 + Fine.g * 0.8)) * (Glow.a > 0.5 ? 0.35 : 1);
+	const float Dirty = saturate(V.Dirt * (Low * (0.5 + Slow.g) * (0.6 + Fine.g * 0.8) + smoothstep(0.4, 0.9, VertexN.z) * 0.35 * Soft.b)) * (Glow.a > 0.5 ? 0.35 : 1);
 	const float3 Dust = lerp(float3(0.19, 0.115, 0.072), float3(0.085, 0.05, 0.034), Wet);
 	L.Color = lerp(L.Color, Dust, Dirty * 0.85);
 	L.Rough = lerp(L.Rough, 0.9, Dirty);
