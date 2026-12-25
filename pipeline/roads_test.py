@@ -26,6 +26,16 @@ def far_from(line, p):
 
 
 class Roads(unittest.TestCase):
+    def test_lights_from_street_photos_stay_out_when_they_are_not_wanted(self):
+        x, z = rd.SEEN_LIGHTS[0]
+        arms = [road([[x + dx, z + dz], [x, z]], [k, 9]) for k, (dx, dz) in enumerate(((80, 0), (-80, 0), (0, 80), (0, -80)))]
+        for arm in arms:
+            arm.rank = 3
+        _, edges = rd.traffic_graph(arms, flat)
+        self.assertEqual(len(rd.traffic_lights(edges, [])[1]), 4)
+        self.assertEqual(len(rd.traffic_lights(edges, [], ())[1]), 0)
+        self.assertEqual(len(rd.traffic_lights(edges, [(x, z)], ())[1]), 4)
+
     def test_a_street_that_is_one_way_against_its_line_is_turned_round(self):
         def way(number, oneway):
             return {"id": number, "nodes": [1, 2, 3], "tags": {"highway": "residential", "oneway": oneway},
