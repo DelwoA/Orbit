@@ -18,10 +18,14 @@ def import_texture(path, folder, name, srgb, compression=None, group=unreal.Text
     task = unreal.AssetImportTask()
     task.filename, task.destination_path, task.destination_name = str(path), f"/Game/{folder}", name
     task.automated, task.replace_existing, task.save = True, True, False
+    # Every setting below would compress it again, for up to a minute at 4096 pixels. So it waits until the texture is saved.
+    task.factory = unreal.TextureFactory()
+    task.factory.set_editor_property("defer_compression", True)
     tools.import_asset_tasks([task])
     texture = assets.load_asset(f"/Game/{folder}/{name}")
     if not texture:
         raise RuntimeError(f"{path} was not imported")
+    texture.set_editor_property("defer_compression", True)
     texture.set_editor_property("srgb", srgb)
     if compression is not None:
         texture.set_editor_property("compression_settings", compression)
