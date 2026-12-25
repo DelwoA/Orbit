@@ -1,0 +1,6 @@
+[
+	{"name": "main_road", "x": -2720, "z": 900, "up": 2.4, "hour": 9.5, "weather": "clear", "settle": 8, "speed": 14, "ride_to": [-2291, -649]},
+	{"name": "lanes", "x": -2291, "z": -649, "up": 2.4, "settle": 6, "speed": 9, "ride_to": [-354, 103]},
+	{"name": "rain", "x": -2720, "z": 900, "up": 2.4, "weather": "rain", "settle": 8, "speed": 14, "ride_to": [-2291, -649]},
+	{"name": "night", "x": -2720, "z": 900, "up": 2.4, "hour": 19.8, "weather": "clear", "settle": 8, "speed": 14, "ride_to": [-2291, -649]}
+]

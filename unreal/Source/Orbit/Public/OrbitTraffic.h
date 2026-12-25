@@ -38,7 +38,7 @@ public:
 	/** The player or the physics takes a vehicle from the traffic. Does nothing when it is not part of it. */
 	void Release(AOrbitVehicle* Vehicle);
 	/** The vehicle of a game that is being loaded: it stays although the player only arrives with the next frame. */
-	void Expect(AOrbitVehicle* Vehicle) { Release(Vehicle); Expected = Vehicle; }
+	void Expect(AOrbitVehicle* Vehicle);
 	/** After a jump to another place. */
 	void Clear();
 	/** Puts a parked vehicle there, for a test. Gives its number in the rules, or 0 when there is no room. `NoseYaw` is in degrees. */

@@ -276,6 +276,12 @@ void AOrbitTraffic::Release(AOrbitVehicle* Vehicle)
 	Loose.AddUnique(Vehicle);
 }
 
+void AOrbitTraffic::Expect(AOrbitVehicle* Vehicle)
+{
+	Release(Vehicle);
+	Expected = Vehicle;
+}
+
 uint32 AOrbitTraffic::Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw)
 {
 	if (!Rules) { return 0; }
