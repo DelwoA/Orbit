@@ -4,6 +4,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "ContentStreaming.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
@@ -490,9 +491,13 @@ void UOrbitUi::StepCover(float Dt)
 		CoverThen();
 		CoverThen = nullptr;
 		CoverStep = ECover::Opening;
+		CoverHeld = 0;
 		break;
 	case ECover::Opening:
 		if (!IsReady()) { break; }
+		// The boards and walls of the new place are blurred until their pictures have come from the disk. Not for ever: with little memory some never come.
+		CoverHeld += FMath::Min(Dt, 0.1f);
+		if (CoverHeld < 0.5f || (CoverHeld < 5 && CoverNow >= 1 && IStreamingManager::Get().GetNumWantingResources() > 0)) { break; }
 		CoverNow = FMath::Max(CoverNow - Dt / 0.6f, 0.0f);
 		if (CoverNow <= 0) { bCovering = false; }
 		break;

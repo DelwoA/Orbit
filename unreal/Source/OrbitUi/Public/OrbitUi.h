@@ -174,6 +174,7 @@ private:
 	float CoverNow = 0;                          // 0 clear, 1 covered
 	enum class ECover : uint8 { Closing, Closed, Opening } CoverStep = ECover::Closing;
 	int32 CoverFrames = 0;
+	float CoverHeld = 0;                         // seconds since the place has been there
 	FText CoverTitle;
 	TFunction<void()> CoverThen;
 
