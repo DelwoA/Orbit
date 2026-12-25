@@ -1,9 +1,12 @@
 #pragma once
 // Rules of the map and the display that need no Unreal, so that Tests/Core/test_ui.cpp can check them in a second.
 // Map places are metres, x to the east and y here is z of the world, to the south. Screen places are pixels, y down.
+#include "OrbitCore/Area.h"
 #include "OrbitCore/Math.h"
 
+#include <cstdio>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -52,6 +55,27 @@ inline Vec2 kept(Vec2 middle, Vec2 half, const Box& whole)
 {
 	const auto one = [](float at, float reach, float from, float to) { return to - from <= reach * 2 ? (from + to) / 2 : std::clamp(at, from + reach, to - reach); };
 	return {one(middle.x, half.x, whole.from.x, whole.to.x), one(middle.y, half.y, whole.from.y, whole.to.y)};
+}
+
+/** Where a place of the map is on the earth, in degrees. The same map as `to_lonlat` in pipeline/config.py, to a few centimetres. */
+struct Degrees { double north, east; };
+inline Degrees onEarth(Vec2 p)
+{
+	using namespace area;
+	constexpr double Rad = 3.14159265358979323846 / 180;
+	constexpr double A = 6378137, E2 = 0.00669437999014;                                                   // the size of the earth, and how flat it is
+	const double s = std::sin(North * Rad), w = 1 - E2 * s * s, across = A / std::sqrt(w), along = across * (1 - E2) / w;
+	const double up = -double(p.y) / along, north = North * Rad + up - double(p.x) * p.x * std::tan(North * Rad + up) / (2 * along * across);
+	return {north / Rad, East + p.x / (across * std::cos(North * Rad + up)) / Rad};
+}
+
+/** The page of Google Maps, or of Street View, for a place. These addresses need no key: developers.google.com/maps/documentation/urls. Nothing comes back into the game. */
+inline std::string earthPage(Vec2 p, bool bStreetView)
+{
+	const Degrees d = onEarth(p);
+	char text[160];
+	std::snprintf(text, sizeof text, bStreetView ? "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=%.6f%%2C%.6f" : "https://www.google.com/maps/search/?api=1&query=%.6f%%2C%.6f", d.north, d.east);
+	return text;
 }
 
 /** Names that are already on the map. A new one is only written where none is in its way. */

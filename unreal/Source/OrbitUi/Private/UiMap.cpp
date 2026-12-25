@@ -544,6 +544,10 @@ private:
 			Add(TXT("map_travel", "Travel there now"), [this] { Ui.Travel(Spot, FText::FromString(SpotName())); });
 		}
 		else { Add(TXT("map_start", "Start a new game here"), [this] { Ui.StartAt(Spot, FText::FromString(SpotName())); }); }
+		// To compare the game with the real place. They open in the browser, and nothing of them is used in the game.
+		const auto Page = [this](bool bStreetView) { FPlatformProcess::LaunchURL(UTF8_TO_TCHAR(orbit::ui::earthPage(Spot, bStreetView).c_str()), nullptr, nullptr); };
+		Add(TXT("map_street_view", "The real place in Street View"), [Page] { Page(true); });
+		Add(TXT("map_google", "The real place in Google Maps"), [Page] { Page(false); });
 	}
 
 	void PaintBottom(FUiPen& Pen)

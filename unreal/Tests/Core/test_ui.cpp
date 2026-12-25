@@ -154,3 +154,17 @@ TEST(each_mac_starts_with_a_preset_that_it_can_show)
 	CHECK(presetFor("", 16) == 0);
 	CHECK(presetFor("Apple M1", 0) == 0);
 }
+
+// The numbers come from to_lonlat in pipeline/config.py. A millionth of a degree is 11 cm.
+TEST(ui_a_place_on_the_map_is_the_same_place_on_the_earth)
+{
+	const struct { Vec2 at; double north, east; } Real[] = {{{0, 0}, 6.7965, 79.944}, {{-2321.1309f, -544.806f}, 6.8014259, 79.9230021}, {{5000, 3000}, 6.7693706, 79.9892290}, {{-5100, -2900}, 6.8227208, 79.8978614}, {{1200, -2500}, 6.8191059, 79.9548561}};
+	for (const auto& R : Real)
+	{
+		const Degrees d = onEarth(R.at);
+		CHECK_NEAR(d.north, R.north, 1e-6);
+		CHECK_NEAR(d.east, R.east, 1e-6);
+	}
+	CHECK(earthPage({-2321.1309f, -544.806f}, true) == "https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=6.801426%2C79.923002");
+	CHECK(earthPage({-2321.1309f, -544.806f}, false) == "https://www.google.com/maps/search/?api=1&query=6.801426%2C79.923002");
+}

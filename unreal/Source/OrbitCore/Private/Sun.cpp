@@ -1,10 +1,12 @@
 #include "OrbitCore/Sun.h"
 
+#include "OrbitCore/Area.h"
+
 namespace orbit
 {
 namespace
 {
-constexpr float Latitude = 6.7965f, Longitude = 79.944f;      // the origin of the map, pipeline/config.py
+constexpr float Latitude = float(area::North), Longitude = float(area::East);
 constexpr float ZoneMeridian = 82.5f;                         // Sri Lanka's clock is 5 h 30 min ahead of Greenwich
 constexpr float Rad = Pi / 180;
 

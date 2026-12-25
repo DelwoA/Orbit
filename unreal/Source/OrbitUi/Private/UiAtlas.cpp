@@ -12,7 +12,7 @@
 
 using orbit::Vec2;
 
-const orbit::ui::Box FUiAtlas::Whole{{-5120, -3072}, {5120, 3072}};
+const orbit::ui::Box FUiAtlas::Whole{{-orbit::area::HalfWide, -orbit::area::HalfLong}, {orbit::area::HalfWide, orbit::area::HalfLong}};
 
 static const FString& InLanguage(const FString& Name, const FString& Sinhala, const FString& Tamil)
 {
