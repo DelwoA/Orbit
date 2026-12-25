@@ -1,6 +1,6 @@
 [
-	{"name": "clock_morning", "x": -2321, "z": -530, "yaw": -150, "pitch": 14, "fov": 25, "hour": 9.5, "weather": "clear", "settle": 6},
-	{"name": "clock_afternoon", "x": -2321, "z": -530, "yaw": -150, "pitch": 14, "fov": 25, "hour": 16.25, "settle": 4},
+	{"name": "clock_morning", "x": -2321, "z": -530, "yaw": -138, "pitch": 30, "fov": 60, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "clock_afternoon", "x": -2321, "z": -530, "yaw": -138, "pitch": 30, "fov": 60, "hour": 16.25, "settle": 4},
 	{"name": "street_clear", "x": -2229, "z": -440, "yaw": 44, "pitch": 0, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6},
 	{"name": "street_cloudy", "x": -2229, "z": -440, "weather": "cloudy", "settle": 6},
 	{"name": "street_rain", "x": -2229, "z": -440, "pitch": -8, "weather": "rain", "settle": 20},

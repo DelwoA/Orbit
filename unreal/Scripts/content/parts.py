@@ -121,6 +121,8 @@ def picture(name, kind):
         if file is None:
             raise RuntimeError(f"no picture {kind} for {name}")
         t = oc.import_texture(file, f"{FOLDER}/Textures", key, kind == "diff", NORMAL if kind == "nor" else BC7)
+        if kind == "arm":                                                   # shade, roughness and metal at half the size: nobody sees it, and it saves 120 MB
+            t.set_editor_property("max_texture_size", 2048 if name.startswith("inside_") else 1024)
         oc.assets.save_loaded_asset(t)
     pictures[key] = t
     return t

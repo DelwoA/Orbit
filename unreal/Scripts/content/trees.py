@@ -56,6 +56,8 @@ def picture(name, kind):
         return oc.assets.load_asset(f"/Game/{FOLDER}/Textures/{key}")
     how = SETTINGS.TC_NORMALMAP if kind == "nor" else SETTINGS.TC_BC7
     t = oc.import_texture(WORK / "trees" / "textures" / name / f"{kind}.jpg", f"{FOLDER}/Textures", key, kind == "diff", how)
+    if kind == "arm":                                                       # as in parts.py
+        t.set_editor_property("max_texture_size", 1024)
     oc.assets.save_loaded_asset(t)
     return t
 
