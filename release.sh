@@ -21,6 +21,10 @@ stop() {
 
 security find-identity -v -p codesigning | grep -F "$IDENTITY" >/dev/null || stop "the certificate \"$IDENTITY\" is not on this Mac."
 xcrun notarytool history --keychain-profile orbit >/dev/null 2>&1 || stop "Apple does not accept the login saved as \"orbit\", or cannot be reached."
+# Without these sheets, which are not in git, Godot builds a game with bare walls and boards and says nothing.
+for sheet in ground_color ground_nra wall_color wall_nra signs rooms tree_color tree_normal far_color far_normal; do
+	[[ -s game/assets/arrays/$sheet.png ]] || stop "game/assets/arrays/$sheet.png is missing. Make the sheets first: cd pipeline && uv run python pack_assets.py"
+done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
