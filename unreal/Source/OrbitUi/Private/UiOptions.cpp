@@ -55,7 +55,7 @@ static FString OptionsPath() { return OrbitFiles::Folder() / TEXT("options.json"
 
 void FUiOptions::Load()
 {
-	const TSharedPtr<FJsonObject> O = OrbitFiles::Read(OptionsPath(), [](const FJsonObject&) { return true; });
+	const TSharedPtr<FJsonObject> O = OrbitFiles::Read(OptionsPath(), [](const FJsonObject&) { return OrbitFiles::EVerdict::Good; });
 	bFirst = !O;
 	if (!O) { return; }
 	// Each value for itself: a wrong one keeps what it was.

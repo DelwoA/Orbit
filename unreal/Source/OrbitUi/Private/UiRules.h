@@ -4,6 +4,8 @@
 #include "OrbitCore/Area.h"
 #include "OrbitCore/Math.h"
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <span>
 #include <string>
@@ -48,6 +50,12 @@ inline Box seen(const View& v, Vec2 size)
 	Box b;
 	for (const Vec2 c : {Vec2{0, 0}, Vec2{size.x, 0}, Vec2{0, size.y}, size}) { b.add(v.toMap(c)); }
 	return b;
+}
+
+/** Whether a table of starts can be followed blindly: `lists` + 1 numbers that never fall, from 0 on, and what they count lies within `size`. */
+inline bool followed(std::span<const int32_t> starts, size_t lists, size_t each, size_t size)
+{
+	return starts.size() == lists + 1 && starts.front() >= 0 && std::is_sorted(starts.begin(), starts.end()) && static_cast<size_t>(starts.back()) * each <= size;
 }
 
 /** The middle of a view that shows as little as it can beyond the edge of the map. `half` is half of what it shows, in metres. */

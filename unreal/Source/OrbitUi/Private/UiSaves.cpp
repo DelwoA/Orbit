@@ -151,7 +151,13 @@ bool OrbitSaves::Write(const FString& Path, const FUiSave& S)
 TOptional<FUiSave> OrbitSaves::Read(const FString& Path)
 {
 	FUiSave S;
-	const TSharedPtr<FJsonObject> Data = OrbitFiles::Read(Path, [&S](const FJsonObject& O) { S = {}; return Parse(O, S); });
+	const TSharedPtr<FJsonObject> Data = OrbitFiles::Read(Path, [&S](const FJsonObject& O)
+	{
+		S = {};
+		int32 Format = 0;
+		if (O.TryGetNumberField(TEXT("version"), Format) && Format > Version) { return OrbitFiles::EVerdict::Newer; }
+		return Parse(O, S) ? OrbitFiles::EVerdict::Good : OrbitFiles::EVerdict::Damaged;
+	});
 	return Data ? TOptional<FUiSave>(MoveTemp(S)) : TOptional<FUiSave>();
 }
 

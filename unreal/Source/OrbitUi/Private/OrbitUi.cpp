@@ -24,7 +24,6 @@
 #include "OrbitUpdates.h"
 #include "OrbitVehicle.h"
 #include "OrbitWorld.h"
-#include "TimerManager.h"
 #include "UiAtlas.h"
 #include "UiHud.h"
 #include "UiInput.h"
@@ -759,12 +758,8 @@ void UOrbitUi::Restore(const FUiSave& S)
 		if (AOrbitVehicle* V = OrbitSaves::MakeVehicle(GetWorld(), S))
 		{
 			Own = V;
-			// A frame later, when the camera has arrived too: the traffic takes away what is far from it.
-			GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this]
-			{
-				AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld());
-				if (Traffic && Own.IsValid()) { Traffic->Release(Own.Get()); }
-			}));
+			// At once: the streets here are filled as soon as the camera arrives, and a car must not appear inside this one.
+			if (AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld())) { Traffic->Expect(V); }
 			if (S.bRiding)
 			{
 				Spot.Ground = Ground + V->Right() * (V->Shape().size.x * 50 + 70);

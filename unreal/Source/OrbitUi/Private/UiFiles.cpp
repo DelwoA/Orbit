@@ -47,12 +47,19 @@ bool OrbitFiles::Write(const FString& Path, const TSharedRef<FJsonObject>& Data)
 	return false;
 }
 
-TSharedPtr<FJsonObject> OrbitFiles::Read(const FString& Path, TFunctionRef<bool(const FJsonObject&)> Good)
+TSharedPtr<FJsonObject> OrbitFiles::Read(const FString& Path, TFunctionRef<EVerdict(const FJsonObject&)> Judge)
 {
 	for (const FString& One : {Path, Before(Path)})
 	{
 		if (!FPaths::FileExists(One)) { continue; }
-		if (const TSharedPtr<FJsonObject> Data = Parse(One); Data && Good(*Data)) { return Data; }
+		const TSharedPtr<FJsonObject> Data = Parse(One);
+		const EVerdict Verdict = Data ? Judge(*Data) : EVerdict::Damaged;
+		if (Verdict == EVerdict::Good) { return Data; }
+		if (Verdict == EVerdict::Newer)
+		{
+			UE_LOG(LogOrbit, Warning, TEXT("%s is from a newer version of Orbit and is left alone"), *One);
+			return nullptr;
+		}
 		UE_LOG(LogOrbit, Warning, TEXT("%s is damaged and is not used"), *One);
 	}
 	return nullptr;

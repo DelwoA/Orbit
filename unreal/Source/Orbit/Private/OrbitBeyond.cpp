@@ -117,6 +117,8 @@ void AOrbitBeyond::AddWalls(const FBox2D& Map)
 		Wall->SetMobility(EComponentMobility::Movable);
 		Wall->SetBoxExtent(FVector(Way.X != 0 ? Thick : Half.X, Way.Y != 0 ? Thick : Half.Y, Tall) * 100);
 		Wall->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		// Not one of the still things: those hide what is behind them, and the traffic would put cars there in plain view.
+		Wall->SetCollisionObjectType(ECC_WorldDynamic);
 		// It stops bodies only: not the camera, not a look, and not the look of the rain for roofs.
 		for (const ECollisionChannel Free : {ECC_Camera, ECC_Visibility, ECC_WorldStatic}) { Wall->SetCollisionResponseToChannel(Free, ECR_Ignore); }
 		Wall->SetupAttachment(RootComponent);

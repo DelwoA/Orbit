@@ -37,8 +37,12 @@ public:
 
 	/** The player or the physics takes a vehicle from the traffic. Does nothing when it is not part of it. */
 	void Release(AOrbitVehicle* Vehicle);
+	/** The vehicle of a game that is being loaded: it stays although the player only arrives with the next frame. */
+	void Expect(AOrbitVehicle* Vehicle) { Release(Vehicle); Expected = Vehicle; }
 	/** After a jump to another place. */
 	void Clear();
+	/** Puts a parked vehicle there, for a test. Gives its number in the rules, or 0 when there is no room. `NoseYaw` is in degrees. */
+	uint32 Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw);
 	/** Somebody wants to get in: the driver waits. */
 	void Hold(const AOrbitVehicle* Vehicle);
 
@@ -56,6 +60,7 @@ private:
 	TSet<FIntPoint> Squares;                     // whose fronts and gates the rules know
 	TSet<FIntPoint> RoadsRead;                   // whose surfaces, pavements and zebra crossings the network knows; it never forgets them
 	TWeakObjectPtr<AOrbitVehicle> Last;          // which the player drove last: it waits for them
+	TWeakObjectPtr<AOrbitVehicle> Expected;      // see Expect; until the player has been near it
 
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<AOrbitVehicle>> Shown;                // by TrafficCar::id
 	UPROPERTY(Transient) TArray<TObjectPtr<AOrbitVehicle>> Loose;                      // left behind or hit: physics has them

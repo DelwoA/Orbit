@@ -1,5 +1,9 @@
 """Tests of the road lines and of the network for traffic. Run: uv run python roads_test.py"""
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -22,6 +26,17 @@ def far_from(line, p):
 
 
 class Roads(unittest.TestCase):
+    def test_a_street_that_is_one_way_against_its_line_is_turned_round(self):
+        def way(number, oneway):
+            return {"id": number, "nodes": [1, 2, 3], "tags": {"highway": "residential", "oneway": oneway},
+                    "geometry": [{"lon": 79.92 + 0.001 * i, "lat": 6.80} for i in range(3)]}
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(rd, "RAW", Path(folder)):
+            (Path(folder) / "osm_roads.json").write_text(json.dumps({"elements": [way(1, "yes"), way(2, "-1"), way(3, "no")]}))
+            along, against, both = rd.load()
+        self.assertEqual([along.oneway, against.oneway, both.oneway], [True, True, False])
+        self.assertEqual([along.nodes, against.nodes, both.nodes], [[1, 2, 3], [3, 2, 1], [1, 2, 3]])
+        self.assertTrue(np.allclose(against.pts, along.pts[::-1]) and np.allclose(both.pts, along.pts))
+
     def test_a_smooth_line_stays_near_its_corners_and_keeps_its_ends(self):
         for bend in ([60, 60], [110, 20], [2, 6], [120, 0]):                  # a right angle, a gentle bend, a hairpin, straight on
             pts = np.array([[0, 0], [60, 0], bend], float)

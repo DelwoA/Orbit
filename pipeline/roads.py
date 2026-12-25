@@ -69,13 +69,16 @@ def load():
         if cls not in CLASSES or t.get("area") == "yes":
             continue
         width, speed, rank = CLASSES[cls]
-        oneway = t.get("oneway") in ("yes", "1", "true") or t.get("junction") == "roundabout"
+        against = t.get("oneway") in ("-1", "reverse")                 # one way, against the order of its points
+        oneway = against or t.get("oneway") in ("yes", "1", "true") or t.get("junction") == "roundabout"
         if oneway and cls in ("primary", "secondary", "trunk"):
             width = 7.4
-        x, z = to_local([p["lon"] for p in w["geometry"]], [p["lat"] for p in w["geometry"]])
+        order = slice(None, None, -1 if against else 1)
+        line, ids = w["geometry"][order], w["nodes"][order]
+        x, z = to_local([p["lon"] for p in line], [p["lat"] for p in line])
         pts = np.column_stack([x, z])
         keep = np.r_[True, np.hypot(*np.diff(pts, axis=0).T) > 0.05]
-        nodes = [n for n, k in zip(w["nodes"], keep) if k]
+        nodes = [n for n, k in zip(ids, keep) if k]
         if keep.sum() < 2:
             continue
         roads.append(Road(w["id"], cls, pts[keep], nodes, width, speed, rank, surface_of(t, cls, w["id"]), oneway,

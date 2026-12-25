@@ -47,7 +47,13 @@ RoadNet::Route RoadNet::route(Vec2 from, Vec2 to, const float* heading) const
 	struct Open { float guess; int way; };
 	const auto later = [](const Open& a, const Open& b) { return a.guess != b.guess ? a.guess > b.guess : a.way > b.way; };
 	std::priority_queue<Open, std::vector<Open>, decltype(later)> open(later);
-	const auto guess = [&](int w) { return length(pointsOf(w).back().at.flat() - to) / Fastest; };
+	// To the place on the road, not to `to`: that may lie far beside it, and a guess that is too long hides the best way.
+	const auto guess = [&](int w)
+	{
+		float least = Never;
+		for (const End& b : goals) { least = std::min(least, length(pointsOf(w).back().at.flat() - spot(b.way, b.s).at.flat())); }
+		return least / Fastest;
+	};
 
 	float best = Never;
 	int lastTurn = -1;

@@ -39,12 +39,20 @@ bool FUiAtlas::Load(bool bOwnNet)
 	if (!Info.Load() || !LoadPlaces()) { return false; }
 	if (OrbitMap::Read(TEXT("ui/map.bin"), Shapes))
 	{
+		// They are followed without a look while drawing. A table that does not fit the map is left out: a map without lakes is better than none.
+		const FIntPoint Size = Info.Bounds.Max - Info.Bounds.Min;
+		const size_t Squares = size_t(Size.X) * size_t(Size.Y);
+		const auto Wrong = [](const char* Name) { UE_LOG(LogOrbit, Warning, TEXT("The %hs of ui/map.bin do not fit this map"), Name); };
 		Houses = Shapes.floats("house");
 		HouseSquares = Shapes.ints("house_s");
-		const auto Take = [this](const char* Name)
+		if (!orbit::ui::followed(HouseSquares, Squares, 6, Houses.size())) { Wrong("houses"); Houses = {}; HouseSquares = {}; }
+		const auto Take = [this, Squares, &Wrong](const char* Name)
 		{
 			const std::string N(Name);
-			return FShape{Shapes.floats(N + "_p"), Shapes.ints(N + "_l"), Shapes.ints(N + "_s")};
+			const FShape S{Shapes.floats(N + "_p"), Shapes.ints(N + "_l"), Shapes.ints(N + "_s")};
+			if (!S.Lines.empty() && orbit::ui::followed(S.Squares, Squares, 1, S.Lines.size() - 1) && orbit::ui::followed(S.Lines, S.Lines.size() - 1, 2, S.Points.size())) { return S; }
+			Wrong(Name);
+			return FShape();
 		};
 		Lake = Take("lake");
 		Shore = Take("shore");

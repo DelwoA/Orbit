@@ -91,6 +91,13 @@ bool FOrbitSavesTest::RunTest(const FString&)
 		TestFalse(FString::Printf(TEXT("%s is not an empty slot"), Bad), OrbitSaves::IsFree(Path));
 	}
 
+	// A game that a newer Orbit went on with: the older one before it must not come up in its place, or the next save would push the newer one out.
+	Files.DeleteDirectory(*Folder, false, true);
+	OrbitSaves::Write(Path, First);
+	OrbitSaves::Write(Path, Second);
+	Spoil(TEXT("{\"version\": 99, \"played\": [1, 2, 3]}"));
+	TestFalse(TEXT("the one before does not stand in for a newer one"), OrbitSaves::Read(Path).IsSet());
+
 	// Somebody who fell out of the world: such a game must not push out the good one, however often it is written.
 	Files.DeleteDirectory(*Folder, false, true);
 	OrbitSaves::Write(Path, First);

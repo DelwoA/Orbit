@@ -119,7 +119,13 @@ void AOrbitTraffic::Look()
 	Loose.RemoveAll([this](const TObjectPtr<AOrbitVehicle>& V)
 	{
 		if (!IsValid(V)) { return true; }
-		if (V->bDriven || FVector::DistSquared(V->GetActorLocation(), OrbitMap::ToUnreal(Now.eye)) < FMath::Square(LooseKeepCm)) { return false; }
+		const bool bNear = FVector::DistSquared(V->GetActorLocation(), OrbitMap::ToUnreal(Now.eye)) < FMath::Square(LooseKeepCm);
+		if (V == Expected)
+		{
+			if (bNear) { Expected = nullptr; }
+			return false;
+		}
+		if (V->bDriven || bNear) { return false; }
 		Put(V);
 		return true;
 	});
@@ -268,6 +274,17 @@ void AOrbitTraffic::Release(AOrbitVehicle* Vehicle)
 		Shown.Remove(uint32(*Id));
 	}
 	Loose.AddUnique(Vehicle);
+}
+
+uint32 AOrbitTraffic::Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw)
+{
+	if (!Rules) { return 0; }
+	orbit::TrafficCar Car;
+	Car.kind = Kind;
+	Car.role = orbit::TrafficRole::Parked;
+	Car.at = OrbitMap::FromUnreal(Ground);
+	Car.heading = FMath::DegreesToRadians(NoseYaw);
+	return Rules->put(Car);
 }
 
 void AOrbitTraffic::Hold(const AOrbitVehicle* Vehicle)

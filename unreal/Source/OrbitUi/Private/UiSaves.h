@@ -36,7 +36,7 @@ namespace OrbitSaves
 	inline constexpr int32 Slots = 3;
 	FString Path(int32 Slot);
 	bool Write(const FString& Path, const FUiSave& From);
-	/** Empty when there is none, or when it and the one before it are both damaged. */
+	/** Empty when there is none, when it and the one before it are both damaged, or when a newer version of Orbit wrote it. */
 	TOptional<FUiSave> Read(const FString& Path);
 	/** Nothing is written there. A game that cannot be read is not nothing: it may be from a newer version of Orbit. */
 	bool IsFree(const FString& Path);

@@ -156,6 +156,15 @@ TEST(each_mac_starts_with_a_preset_that_it_can_show)
 }
 
 // The numbers come from to_lonlat in pipeline/config.py. A millionth of a degree is 11 cm.
+TEST(ui_a_table_that_does_not_fit_the_map_is_found_out)
+{
+	const auto fits = [](std::vector<int32_t> starts, size_t lists, size_t size) { return orbit::ui::followed(starts, lists, 6, size); };
+	CHECK(fits({0, 2, 2, 5}, 3, 30));
+	CHECK(!fits({0, 2, 2, 5}, 3, 29));                        // the last list ends behind what there is
+	CHECK(!fits({0, 2, 2, 5}, 4, 30) && !fits({0, 2, 2, 5}, 2, 30) && !fits({}, 0, 30));      // made for another number of squares, or not there
+	CHECK(!fits({0, 9, 2, 5}, 3, 30) && !fits({-1, 2, 2, 5}, 3, 30));
+}
+
 TEST(ui_a_place_on_the_map_is_the_same_place_on_the_earth)
 {
 	const struct { Vec2 at; double north, east; } Real[] = {{{0, 0}, 6.7965, 79.944}, {{-2321.1309f, -544.806f}, 6.8014259, 79.9230021}, {{5000, 3000}, 6.7693706, 79.9892290}, {{-5100, -2900}, 6.8227208, 79.8978614}, {{1200, -2500}, 6.8191059, 79.9548561}};

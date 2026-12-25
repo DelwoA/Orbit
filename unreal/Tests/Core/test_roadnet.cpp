@@ -84,6 +84,27 @@ TEST(roadnet_routes_obey_one_way_streets_and_say_where_to_turn)
 	CHECK(!n.route({40, 0}, {9000, 9000}).found);
 }
 
+TEST(roadnet_a_goal_far_beside_the_road_gets_the_same_way_as_one_on_it)
+{
+	// Two ways lead to the end of a lane. Which one is quicker changes with the speed of the first, and a goal in the fields behind the lane changes nothing.
+	int first = 0, second = 0;
+	for (float speed = 20; speed <= 90; speed += 1)
+	{
+		Town t;
+		t.road({{-500, -300}, {-300, -300}}, 4, 7, 45);
+		t.road({{-300, -300}, {0, 0}}, 4, 7, speed);
+		t.road({{-300, -300}, {0, -300}}, 4, 7, 45);
+		t.road({{0, -300}, {0, 0}}, 4, 7, 100);
+		t.road({{0, 0}, {0, 40}}, 4, 7, 100);
+		const RoadNet n = t.net();
+		const RoadNet::Route on = n.route({-450, -300}, {0, 40}), beside = n.route({-450, -300}, {0, 430});
+		CHECK(on.found && beside.found);
+		CHECK(std::abs(on.seconds - beside.seconds) < 0.1f);
+		(on.length < 640 ? first : second)++;
+	}
+	CHECK(first > 5 && second > 5);
+}
+
 TEST(roadnet_damaged_tables_give_no_roads)
 {
 	Town t = net_test::cross(false);
