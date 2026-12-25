@@ -10,13 +10,6 @@
 
 namespace
 {
-FString OwnVersion()
-{
-	FString V;
-	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), V, GGameIni);
-	return V;
-}
-
 FText Ago(const FDateTime& Then)
 {
 	const FTimespan T = FDateTime::UtcNow() - Then;
@@ -133,7 +126,7 @@ public:
 		Box.Size.Y -= 62;
 		if (Clear > 0) { PaintRows(Pen, Box); }
 		else { Pen.Text({Box.At.X + Pen.T(18), Box.At.Y + Pen.T(30)}, TXT("title_loading", "Loading the map"), {EUiFont::Text, 24, OrbitStyle::Faded}); }
-		Pen.Text({Pen.Size.X - 64, Pen.Size.Y - 64}, OwnVersion(), FUiType{EUiFont::Text, 20, OrbitStyle::Paper}.WithHalo(2), EUiAlign::Right);
+		Pen.Text({Pen.Size.X - 64, Pen.Size.Y - 64}, IOrbitUpdates::OwnVersion(), FUiType{EUiFont::Text, 20, OrbitStyle::Paper}.WithHalo(2), EUiAlign::Right);
 	}
 
 private:

@@ -22,6 +22,8 @@ class IOrbitUpdates
 public:
 	/** The updater of this game, or null where there is nothing to update: the editor and a tour. The state may be Off. */
 	static ORBITUPDATE_API TSharedPtr<IOrbitUpdates> Get();
+	/** The version of this game. */
+	static ORBITUPDATE_API FString OwnVersion();
 
 	virtual ~IOrbitUpdates() = default;
 	virtual EOrbitUpdate State() const = 0;

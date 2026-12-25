@@ -417,7 +417,8 @@ Exit install(const Job& job)
 		moveFolder(other, w.in.newApp());
 		removeAll(beside);
 		const Exit answer = w.fail(why);
-		if (!ending && !isRunning(job.app) && isVersion(appVersion(job.app))) { startApp(job.app); }     // the player asked for a restart
+		// The player asked for a restart. The game may still be open for somebody else who uses this Mac, but never twice for the same player.
+		if (!ending && (!isRunning(job.app) || !w.wanted()) && isVersion(appVersion(job.app))) { startApp(job.app); }
 		return answer;
 	};
 	if (ending) { return putBack(Why::Stopped); }

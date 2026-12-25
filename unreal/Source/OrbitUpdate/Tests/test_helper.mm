@@ -878,11 +878,27 @@ TEST(install_gives_up_when_the_game_stays_open)
 	CHECK(install(s.job) == Wrong);
 	SAYS(s, Word::Failed, Why::StillOpen);
 	CHECK(s.installed() == "1.0" && s.beside().size() == 1);
+	usleep(500'000);
+	CHECK(s.runs() == "1.0 ");                                    // two games of one player would write the same saves
 	CHECK(look(s.job) == Fine);
 	SAYS(s, Word::Ready, Why::None);                              // nothing has to be downloaded again
 	s.quit();
 	CHECK(install(s.job) == Fine);
 	CHECK(s.installed() == "1.1");
+}
+
+TEST(install_opens_the_game_again_while_somebody_else_plays)
+{
+	Scene s("two_players");
+	s.publish({"1.1"});
+	CHECK(get(s.job) == Fine);
+	s.play();                                                     // in another account of this Mac
+	s.job.patience = 1;
+	s.job.game = 1;                                               // the game that asked has ended: it is not our parent any more
+	CHECK(install(s.job) == Wrong);
+	SAYS(s, Word::Failed, Why::StillOpen);
+	CHECK(until([&] { return s.runs() == "1.0 1.0 "; }, 5));
+	CHECK(s.installed() == "1.0");
 }
 
 TEST(install_checks_again_what_has_waited)

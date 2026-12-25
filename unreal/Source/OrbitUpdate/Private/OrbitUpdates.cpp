@@ -4,6 +4,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/CoreDelegates.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -58,7 +59,8 @@ FText Reason(const Status& S)
 class FOrbitUpdates : public IOrbitUpdates
 {
 public:
-	FOrbitUpdates(const FString& InApp, const FString& InFolder) : App(InApp), Folder(InFolder), Program(InApp / TEXT("Contents/Helpers/OrbitUpdater")), Front(Read())
+	FOrbitUpdates(const FString& InApp, const FString& InFolder) : App(InApp), Folder(InFolder), Program(InApp / TEXT("Contents/Helpers/OrbitUpdater")),
+		Front(Read(), TCHAR_TO_UTF8(*OwnVersion()))
 	{
 		if (!FPaths::FileExists(Program)) { Program.Empty(); }
 	}
@@ -146,6 +148,13 @@ private:
 };
 
 TSharedPtr<FOrbitUpdates> Updates;
+}
+
+FString IOrbitUpdates::OwnVersion()
+{
+	FString V;
+	GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), V, GGameIni);
+	return V;
 }
 
 TSharedPtr<IOrbitUpdates> IOrbitUpdates::Get() { return Updates; }

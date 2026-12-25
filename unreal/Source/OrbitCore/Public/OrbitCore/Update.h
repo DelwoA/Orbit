@@ -181,8 +181,8 @@ enum class Do : uint8_t { Nothing, Look, Get, Install };
 class ORBITCORE_API Front
 {
 public:
-	/** `last` is what the helper said before the game started. */
-	explicit Front(const Status& last);
+	/** `last` is what the helper said before the game started, and `own` the version of this game. */
+	Front(const Status& last, std::string_view own);
 
 	/** What to start the helper for now. To be asked every moment or so, with the time in seconds. */
 	Do next(double now);

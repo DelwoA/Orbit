@@ -183,7 +183,7 @@ static Status says(Word word, const std::string& version = {}, Why why = Why::No
 /** A game that has run for a while and was told about version 2. */
 static Front frontWith(const Status& found)
 {
-	Front f{Status()};
+	Front f{Status(), "1"};
 	f.next(0);
 	CHECK(f.next(10) == Do::Look);
 	f.ended(found.word == Word::Failed ? Wrong : Fine, found, 11);
@@ -192,7 +192,7 @@ static Front frontWith(const Status& found)
 
 TEST(update_the_game_looks_soon_after_the_start_and_every_few_hours)
 {
-	Front f{Status()};
+	Front f{Status(), "1"};
 	CHECK(f.next(100) == Do::Nothing);                            // not while the game is still loading
 	CHECK(f.next(106) == Do::Look);
 	CHECK(f.next(107) == Do::Nothing);                            // one helper at a time
@@ -292,7 +292,7 @@ TEST(update_later_hides_one_version_and_not_the_next)
 
 TEST(update_a_version_that_did_not_start_is_told_once_and_offered_only_when_asked)
 {
-	Front f(says(Word::Failed, "2", Why::NotStarted));
+	Front f(says(Word::Failed, "2", Why::NotStarted), "1");
 	CHECK(f.shown() == Word::Failed);
 	f.next(0);
 	CHECK(f.next(10) == Do::Look && !f.isAgain());
@@ -314,22 +314,32 @@ TEST(update_a_version_that_did_not_start_is_told_once_and_offered_only_when_aske
 	CHECK(f.next(12) == Do::Look && !f.isAgain());
 
 	// Where the old app lies is said until the player has asked for something, and looks do not take it away.
-	f = Front(says(Word::Failed, "2", Why::NotPutBack));
+	f = Front(says(Word::Failed, "2", Why::NotPutBack), "1");
 	f.next(0);
 	CHECK(f.next(10) == Do::Look);
 	f.ended(Wrong, says(Word::Failed, "2", Why::NotStarted), 11);
 	CHECK(f.shown() == Word::Failed && f.status().why == Why::NotPutBack);
 
-	CHECK(Front(says(Word::Failed, "2", Why::BrokeOff)).shown() == Word::Current);    // old news
-	CHECK(Front(says(Word::Loading, "2")).shown() == Word::Current);
-	CHECK(Front(says(Word::Quit, "2")).shown() == Word::Current && !Front(says(Word::Quit, "2")).hasToQuit());
+	CHECK(Front(says(Word::Failed, "2", Why::BrokeOff), "1").shown() == Word::Current);    // old news
+	CHECK(Front(says(Word::Loading, "2"), "1").shown() == Word::Current);
+	CHECK(Front(says(Word::Quit, "2"), "1").shown() == Word::Current && !Front(says(Word::Quit, "2"), "1").hasToQuit());
+}
+
+TEST(update_a_version_that_came_by_hand_ends_the_old_message)
+{
+	for (const Why why : {Why::StillOpen, Why::NotStarted})
+	{
+		CHECK(Front(says(Word::Failed, "2", why), "2").shown() == Word::Current);        // it runs, although it "is not installed yet"
+		CHECK(Front(says(Word::Failed, "2", why), "2.1").shown() == Word::Current);
+		CHECK(Front(says(Word::Failed, "2", why), "1.9").shown() == Word::Failed);
+	}
 }
 
 TEST(update_a_failed_installation_is_told_until_the_player_acts)
 {
 	for (const Why why : {Why::NotReplaced, Why::StillOpen})
 	{
-		Front f(says(Word::Failed, "2", why));
+		Front f(says(Word::Failed, "2", why), "1");
 		f.next(0);
 		CHECK(f.next(10) == Do::Look);
 		f.ended(Fine, says(Word::Ready, "2"), 11);                    // the download is still there, which is no news
@@ -341,7 +351,7 @@ TEST(update_a_failed_installation_is_told_until_the_player_acts)
 		// But a newer version is news, and so is that there is nothing left to install.
 		for (const Status& news : {says(Word::Found, "3"), says(Word::Current)})
 		{
-			Front g(says(Word::Failed, "2", why));
+			Front g(says(Word::Failed, "2", why), "1");
 			g.next(0);
 			g.next(10);
 			g.ended(Fine, news, 11);

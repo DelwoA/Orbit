@@ -303,8 +303,10 @@ bool isRefusal(Why why) { return why == Why::NotStarted || why == Why::NotPutBac
 bool isHindrance(Why why) { return why == Why::NotReplaced || why == Why::StillOpen; }
 }
 
-Front::Front(const Status& last)
+Front::Front(const Status& last, std::string_view own)
 {
+	// The player may have installed that very version by hand since then.
+	if (isVersion(own) && isVersion(last.version) && compare(last.version, own) <= 0) { return; }
 	// What went wrong while the game was closed. All else is old news, and the first look brings it up to date.
 	if (last.word == Word::Failed && (isRefusal(last.why) || isHindrance(last.why))) { seen = last; }
 }
