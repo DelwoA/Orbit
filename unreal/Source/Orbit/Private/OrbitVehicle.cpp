@@ -131,6 +131,8 @@ void UOrbitVehicleBody::OnCreatePhysicsState()
 		});
 	}
 	Super::OnCreatePhysicsState();
+	// One that begins inside a wall or a hedge is moved out at this speed, in cm/s. Without a limit it is shot into the air.
+	BodyInstance.SetMaxDepenetrationVelocity(150);
 }
 
 FBoxSphereBounds UOrbitVehicleBody::CalcBounds(const FTransform& ToWorld) const

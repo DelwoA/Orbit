@@ -63,4 +63,19 @@ film stops 8 2.5
 wait 21
 expect felled 0
 clear
+
+# A bus that begins inside a wall and a hedge is moved out of them and not thrown into the air.
+place 4881.4 -1312.6 28.4
+look 28.4 -4
+wait 1
+go 1.2
+car bus 9 -1 90
+film in_the_hedge 6 0.6
+wait 0.7
+expect low 1.5
+wait 1
+expect low 1.5
+wait 2
+expect low 1.5
+clear
 quit

@@ -165,6 +165,19 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 	else if (What == TEXT("speed")) { bRight = (P.GetRiding() ? FMath::Abs(P.GetRiding()->SpeedKmh()) : float(P.GetVelocity().Size()) * 0.036f) > Than; }
 	else if (What == TEXT("engine")) { bRight = P.GetRiding() && P.GetRiding()->State.running == (W.IsValidIndex(2) && W[2] == TEXT("on")); }
 	else if (What == TEXT("upright")) { bRight = P.GetRiding() && P.GetRiding()->GetActorUpVector().Z > 0.9; }
+	else if (What == TEXT("low"))
+	{
+		// expect low <metres>: no vehicle that "car" made is higher than that above the land, and there is one
+		float Most = -1;
+		for (const AActor* A : Made)
+		{
+			if (!Cast<AOrbitVehicle>(A)) { continue; }
+			const FVector At = A->GetActorLocation();
+			Most = FMath::Max(Most, float(At.Z - AOrbitWorld::Get(GetWorld())->GroundHeight(At.X, At.Y)) * 0.01f);
+		}
+		bRight = Most >= -0.5f && Most < Than;
+		UE_LOG(LogOrbit, Display, TEXT("Do: the highest vehicle is %.2f m above the land"), Most);
+	}
 	else if (What == TEXT("pushed"))
 	{
 		// expect pushed <more metres than> <fewer metres than>
