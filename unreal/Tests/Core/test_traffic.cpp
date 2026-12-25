@@ -4,6 +4,7 @@
 #include <map>
 
 using namespace orbit;
+using net_test::Town;
 
 namespace
 {
@@ -243,6 +244,29 @@ TEST(traffic_is_thin_at_night)
 	for (const TrafficCar& c : traffic.cars()) { CHECK(c.lamps || c.role == TrafficRole::Parked || c.role == TrafficRole::Waiting); }
 }
 
+TEST(traffic_turns_round_in_a_dead_end_shorter_than_a_vehicle)
+{
+	Town t;
+	for (int k = -4; k < 4; ++k)
+	{
+		const float x = static_cast<float>(k) * 40;
+		t.road({{x, 0}, {x + 40, 0}}, 2, 5.4f, 40);
+		t.road({{x, 0}, {x, k % 2 ? 4.0f : -6.0f}}, 2, 5.4f, 40);
+	}
+	const RoadNet net = t.net();
+	for (uint64_t seed = 1; seed <= 4; ++seed)
+	{
+		TrafficSettings settings;
+		settings.most = 30;
+		settings.parked = 0;
+		settings.seed = seed;
+		Traffic traffic(net, settings);
+		Scene scene = noon();
+		for (int i = 0; i < 6000; ++i) { scene.clock = static_cast<float>(i) * 0.05f; traffic.step(0.05f, scene, {}); }
+		CHECK(traffic.figures().driving > 0 && traffic.figures().longestStill < 60);
+	}
+}
+
 /** An hour at the busiest junction of the real map: a quarter of an hour at each of four times of the day. */
 TEST(traffic_an_hour_at_the_clock_tower)
 {
@@ -255,9 +279,10 @@ TEST(traffic_an_hour_at_the_clock_tower)
 	settings.radius = 320;
 	const auto cell = [](float v) { return static_cast<int>(std::floor(v / ChunkSize)); };
 	int touching = 0;
-	for (const float hour : {7.5f, 12.0f, 17.5f, 21.0f})
+	// In the last one two stood nose to nose for 14 minutes at the mouth of a narrow road, until whoever came in could back out over the junction again.
+	for (const auto& [hour, seed] : {std::pair{7.5f, 7}, {12.0f, 12}, {17.5f, 17}, {21.0f, 21}, {17.5f, 24}})
 	{
-		settings.seed = static_cast<uint64_t>(hour);
+		settings.seed = static_cast<uint64_t>(seed);
 		Traffic traffic(net, settings);
 		for (int cz = cell(eye.y - 420); cz <= cell(eye.y + 420); ++cz) { for (int cx = cell(eye.x - 420); cx <= cell(eye.x + 420); ++cx) { traffic.addSquare(cx, cz, placesOf(net_test::square(cx, cz))); } }
 		Scene scene;

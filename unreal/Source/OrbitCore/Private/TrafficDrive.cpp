@@ -347,6 +347,7 @@ void Traffic::Sim::letPass(int i, int turn, float start)
 	for (const Claim& c : claims)
 	{
 		if (c.junction != t.junction || c.driver == i || c.turn == turn || (d.squeeze && c.speed < 0.3f)) { continue; }
+		if (c.speed < 0.3f && drivers[at_(c.driver)].leader == i && drivers[at_(c.driver)].still > 1) { continue; }        // it cannot go first: I stand in its way
 		for (const RoadNet::Clash& clash : net.clashes(t))
 		{
 			if (clash.turn != c.turn) { continue; }
@@ -567,7 +568,8 @@ void Traffic::Sim::choosePlace(int i, const Scene& scene)
 	float hi = q.left - half + (edge.rank >= 3 ? 0.10f : 0.25f), lo = -(q.right - half - 0.12f);
 	if (lo > hi) { lo = hi = std::min(lo, hi + 0.45f); }        // too wide for its half: over the edge of the road rather than into the others
 
-	if (net.isTurn(d.path[0]) && d.still > 1.5f) { lo -= 2.2f; hi += 1.5f; }                // there is more room on a junction than its lines show
+	// There is more room on a junction than its lines show, but not where the next road begins: who comes out of it could not get past.
+	if (net.isTurn(d.path[0]) && d.still > 1.5f && net.piece(d.path[0]).length - d.s > 5) { lo -= 2.2f; hi += 1.5f; }
 	d.lo = lo;
 	d.hi = hi;
 
@@ -780,15 +782,14 @@ void Traffic::Sim::ahead(int i, float ds, float)
 {
 	Driver& d = drivers[at_(i)];
 	const float steep = steepest(d), aim = std::clamp((d.want - d.off) / std::max(2.5f, d.speed * 1.1f), -steep, steep);
-	const float turn = ds * (d.half.y < 0.5f ? 0.25f : 0.12f);
-	const float s0 = d.s + ds, slow = std::max(steep, d.half.y < 0.5f ? 0.9f : 0.5f);
+	const float turn = ds * (d.half.y < 0.5f ? 0.25f : 0.12f), slow = std::max(steep, d.half.y < 0.5f ? 0.9f : 0.5f);
 	float slope = d.slope + std::clamp(aim - d.slope, -turn, turn), off = 0, s = 0;
-	int k = 0, by = -1;
+	int k = 0;
 	Vec2 to, nose;
 	float height = 0;
 	const auto pose = [&](float aside)
 	{
-		s = s0;
+		s = d.s + ds;
 		k = 0;
 		off = d.off + aside * ds;
 		while (s > net.piece(d.path[at_(k)]).length && k + 1 < d.pieces) { s -= net.piece(d.path[at_(k)]).length; ++k; }
@@ -799,13 +800,16 @@ void Traffic::Sim::ahead(int i, float ds, float)
 		return blocker(i, to, nose, d.squeeze || d.still > 20 ? 0.01f : 0.10f, -1);        // the slack is what lets the first of a jam get out
 	};
 	const int first = pose(slope);
-	by = first;
+	int by = first;
 	if (by >= 0 && d.speed < 3)
 	{
+		// Shorter steps than this get lost in the rounding, two kilometres from the middle of the map.
+		ds = std::max(ds, 0.02f);
 		// Straight on, then away from whoever is too close, then the other way. At last along its own nose: that swings no corner out.
 		const float side = cross(d.nose, bodies[at_(by)].at - (d.axle - d.nose * d.ahead)) > 0 ? 1.0f : -1.0f;
-		const Vec2 line = net.spot(d.path[0], d.s, d.off).along;
-		const float own = std::clamp(dot(d.nose, leftOf(line)) / std::max(dot(d.nose, line), 0.5f), -0.8f, 0.8f);
+		pose(0);
+		const Vec2 left = leftOf(net.spot(d.path[at_(k)], s, d.off).along);
+		const float own = std::clamp(cross(d.nose, to - d.axle) / (std::max(-cross(d.nose, left), 0.4f) * ds), -2.0f, 2.0f);
 		for (const float aside : {0.0f, side * steep, side * slow, -side * steep, own})
 		{
 			const float y = d.off + aside * ds;
@@ -838,7 +842,7 @@ void Traffic::Sim::ahead(int i, float ds, float)
 	d.tailGone += ds;
 	for (; k > 0; --k)
 	{
-		if (net.isTurn(d.path[0])) { d.tail = net.turnOf(d.path[0]); d.tailGone = s; }
+		if (net.isTurn(d.path[0])) { d.tail = d.cameBy = net.turnOf(d.path[0]); d.tailGone = s; }
 		for (int n = 0; n + 1 < d.pieces; ++n) { d.path[at_(n)] = d.path[at_(n + 1)]; d.granted[at_(n)] = d.granted[at_(n + 1)]; }
 		--d.pieces;
 	}
@@ -857,7 +861,9 @@ int Traffic::Sim::blocker(int i, Vec2 axle, Vec2 nose, float room, float roomFor
 		const float least = walks(o.kind) ? roomForPeople : room;
 		if (least < 0) { continue; }
 		const float gap = boxGap(at, nose, d.half, o.at, o.along, o.half);
-		if (gap < least && gap < boxGap(old, d.nose, d.half, o.at, o.along, o.half) - 1e-5f) { return d.close[at_(k)]; }
+		// Two kilometres from the middle of the map a place is only known to a quarter of a millimetre: who drives past somebody seems to come closer now and then.
+		const float blur = gap > 0.005f ? 5e-4f : 1e-5f;
+		if (gap < least && gap < boxGap(old, d.nose, d.half, o.at, o.along, o.half) - blur) { return d.close[at_(k)]; }
 	}
 	return -1;
 }
@@ -896,7 +902,7 @@ bool Traffic::Sim::inRing(int i, bool& lowest) const
 	{
 		if (k < 0 || k >= static_cast<int>(drivers.size()) || many == ways.size()) { return; }
 		const Driver& o = drivers[at_(k)];
-		if (k != i && (o.speed > 0.2f || std::any_of(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(many), [&](const auto& w) { return w.first == k; }))) { return; }
+		if (k != i && (o.still <= 0 || o.speed > 0.8f || std::any_of(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(many), [&](const auto& w) { return w.first == k; }))) { return; }
 		ways[many++] = {k, younger && (k == i || o.car.id > drivers[at_(i)].car.id)};
 	};
 	add(drivers[at_(i)].leader, true);
@@ -915,7 +921,13 @@ void Traffic::Sim::unstick(int i, const Scene& scene)
 {
 	Driver& d = drivers[at_(i)];
 	const float line = d.stopAt - d.gone;
-	if (d.why == Driver::Why::Turning && line < 1.5f) { startTurn(i, d.path[0] ^ 1); return; }
+	if (d.why == Driver::Why::Turning && line < 1.5f)
+	{
+		// The front may still be on the junction before a road that is shorter than the vehicle.
+		const int p = d.path[0];
+		startTurn(i, (net.isTurn(p) ? net.turns()[at_(net.turnOf(p))].to : p) ^ 1);
+		return;
+	}
 	if (d.asked > 0 && d.backIn <= 0 && d.still > 2 && (!d.queue || net.isTurn(d.path[0]))) { startBack(i, 3.5f); return; }
 	const int by = d.leader >= 0 ? d.leader : d.yields;
 	if (d.queue || by < 0) { return; }
@@ -1012,18 +1024,21 @@ void Traffic::Sim::turnRound(int i, float dt, const Scene& scene)
 		const float on = dot(axle - d.axle, q.along);
 		if (d.s + on < 0.2f)
 		{
-			// Off the junction again, on to the road it came from, but never from a road back into a junction.
-			const int from = net.isTurn(d.path[0]) ? net.turns()[at_(net.turnOf(d.path[0]))].from : -1;
-			if (from < 0 || d.pieces == MostPieces) { d.moveLeft = 0; return; }
+			// Off the junction again, on to the road it came from, or on to the junction it came over.
+			const bool onTurn = net.isTurn(d.path[0]);
+			const int from = onTurn ? net.turns()[at_(net.turnOf(d.path[0]))].from : d.cameBy >= 0 ? net.pieceOfTurn(d.cameBy) : -1;
+			if (from < 0) { d.moveLeft = 0; return; }
+			d.pieces = std::min(d.pieces, MostPieces - 1);              // the far end is chosen again
 			for (int n = d.pieces; n > 0; --n) { d.path[at_(n)] = d.path[at_(n - 1)]; d.granted[at_(n)] = d.granted[at_(n - 1)]; }
 			++d.pieces;
 			d.path[0] = from;
-			d.granted[0] = false;
-			d.granted[1] = true;
+			d.granted[0] = !onTurn;
+			if (onTurn) { d.granted[1] = true; } else { d.tail = d.cameBy = -1; }
 			d.s += net.piece(from).length;
 		}
 		d.axle = axle; d.nose = nose;
 		d.s += on;
+		d.tailGone += on;
 		const RoadNet::Spot now = net.spot(d.path[0], d.s);
 		d.off = dot(d.axle - now.at.flat(), leftOf(now.along));
 		settle(d, scene);
@@ -1051,7 +1066,7 @@ void Traffic::Sim::turnRound(int i, float dt, const Scene& scene)
 		d.s = s;
 		d.off = d.want = off;
 		d.slope = 0;
-		d.tail = -1;
+		d.tail = d.cameBy = -1;
 		d.speed = 0;
 		d.nextLook = 0;
 		d.still = 0;

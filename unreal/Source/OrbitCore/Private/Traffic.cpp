@@ -403,7 +403,7 @@ bool Traffic::Sim::add(K kind, TrafficRole role, int way, float s, const Scene& 
 	d.nextLook = 0;
 	settle(d, scene);
 	drivers.push_back(d);
-	bodies.insert(bodies.begin() + static_cast<std::ptrdiff_t>(drivers.size()) - 1, bodyOf(d));
+	bodies.insert(bodies.begin() + static_cast<std::ptrdiff_t>(drivers.size() - 1), bodyOf(d));
 	return true;
 }
 

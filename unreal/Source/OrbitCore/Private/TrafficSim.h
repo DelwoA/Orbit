@@ -49,6 +49,7 @@ struct Driver
 	float speed = 0;
 	int tail = -1;                                            // the turn that the rear is still on
 	float tailGone = 0;
+	int cameBy = -1;                                          // the last turn it took, to back over it
 
 	// What was seen at the last look, and how old that is
 	std::array<Seen, 16> seen{};
