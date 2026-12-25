@@ -460,6 +460,39 @@ TEST(building_shops_can_be_entered)
 	CHECK(rooms * 3 > shops);
 }
 
+TEST(building_shops_can_be_shut)
+{
+	Report twice{"an open front that stays when the gate shuts"}, gap{"a way into a shut shop"}, never{"a shop without a gate, or a gate without a shop"};
+	size_t gates = 0;
+	every(hill, [&](const Built& h)
+	{
+		gates += h.info.gates.size();
+		for (const BuildingInfo::Shop& shop : h.info.shops)
+		{
+			const auto mine = std::count_if(h.info.gates.begin(), h.info.gates.end(), [&](const BuildingInfo::Gate& g) { return &h.info.shops.at(static_cast<size_t>(g.shop)) == &shop; });
+			if ((shop.inside >= 0) != (mine > 0)) { never.add(h, std::to_string(mine) + " gates"); }
+		}
+		for (const BuildingInfo::Door& d : h.info.doors)
+		{
+			if (!d.main) { continue; }
+			const bool shuts = std::any_of(h.info.gates.begin(), h.info.gates.end(), [&](const BuildingInfo::Gate& g)
+			{
+				const Vec3 in = d.at + Vec3{std::sin(d.yaw), 0, -std::cos(d.yaw)} * 0.1f;
+				return inside(g.solid, {in.x, in.y + 0.3f, in.z}, 0) && inside(g.solid, {in.x, in.y + 2.0f, in.z}, 0);
+			});
+			const bool walkIn = std::any_of(h.info.shops.begin(), h.info.shops.end(), [&](const BuildingInfo::Shop& s) { return s.inside >= 0 && length(s.foot - d.at) < s.width / 2; });
+			if (walkIn && !shuts) { gap.add(h, ""); }
+		}
+		for (const BuildingInfo::Gate& g : h.info.gates)
+		{
+			const auto same = [&](const Part& p) { return p.at.x == g.open.at.x && p.at.y == g.open.at.y && p.at.z == g.open.at.z && isFront(static_cast<Kit>(p.id)); };
+			if (std::any_of(h.out.parts.begin(), h.out.parts.end(), same)) { twice.add(h, ""); }
+			CHECK(isFront(static_cast<Kit>(g.shut.id)) && g.shut.id != g.open.id);
+		}
+	});
+	CHECK(gates > 100);
+}
+
 TEST(building_boards_hang_free_on_the_street_side)
 {
 	Report inner{"a board is behind the wall"}, sunk{"a board touches the ground"};

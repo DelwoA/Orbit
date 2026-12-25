@@ -48,7 +48,7 @@ void AOrbitWorld::BeginPlay()
 	WaterMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Land/M_Water.M_Water"));
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Land/M_RoadPaint.M_RoadPaint"));
 	// All models now, so that none is read from the disk while the player moves.
-	for (const orbit::PartSet Set : {orbit::PartSet::Kit, orbit::PartSet::Street, orbit::PartSet::Trees})
+	for (const orbit::PartSet Set : {orbit::PartSet::Kit, orbit::PartSet::Street, orbit::PartSet::Trees, orbit::PartSet::Inside})
 	{
 		for (int32 Id = 0; Id < OrbitParts::Names(Set).Num(); ++Id)
 		{
@@ -93,7 +93,13 @@ void AOrbitWorld::Tick(float DeltaSeconds)
 	Advance(CVarBudget.GetValueOnGameThread() * 0.001);
 	if (const AOrbitSky* Sky = AOrbitSky::Get(GetWorld()))
 	{
-		for (const TPair<FIntPoint, FSlot>& S : Slots) { if (AOrbitSquare* Square = S.Value.Shown.Get()) { Square->SetClock(Sky->Hour); } }
+		for (const TPair<FIntPoint, FSlot>& S : Slots)
+		{
+			AOrbitSquare* Square = S.Value.Shown.Get();
+			if (!Square) { continue; }
+			Square->SetClock(Sky->Hour);
+			Square->SetGates(Sky->Day, Sky->Hour, From);
+		}
 	}
 }
 
@@ -251,7 +257,7 @@ UStaticMesh* AOrbitWorld::MeshOf(orbit::PartSet Set, uint16 Id)
 
 UStaticMesh* AOrbitWorld::PanesOf(orbit::PartSet Set, uint16 Id)
 {
-	if (Set != orbit::PartSet::Kit && Set != orbit::PartSet::Street) { return nullptr; }
+	if (Set == orbit::PartSet::Trees || Set == orbit::PartSet::Signs) { return nullptr; }
 	const uint32 Key = uint32(Set) << 16 | Id;
 	if (const TObjectPtr<UStaticMesh>* Found = PaneMeshes.Find(Key)) { return *Found; }
 	const FString Path = PathOf(Set, Id) + TEXT("_Panes");

@@ -110,6 +110,7 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 		}
 	}
 	std::vector<Opening> holes;
+	const size_t before = info.shops.size();
 	float shut = 0;                                            // where the closed stretch of the front began
 	for (int i = 0; i < units; ++i)
 	{
@@ -176,7 +177,7 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 				for (int c = 0; c < lines; ++c)
 				{
 					const Vec3 p{lerp(in0, in1, (static_cast<float>(c) + 0.5f) / static_cast<float>(lines)), ceiling, -deep * (static_cast<float>(r) + 0.5f) / static_cast<float>(rows)};
-					const Part& lamp = put(Kit::TubeLight, f, p, {1, 1, 1}, {1, 1, 1}, Range::Near, 1);
+					const Part& lamp = put(Kit::TubeLight, f, p, {1, 1, 1}, {1, 1, 1}, Range::Near, 2);     // on by day too
 					info.lights.push_back({f.point(p.x, p.y - 0.06f, p.z), f.yaw, 1.2f, 0.05f, BuildingInfo::Light::Kind::Lamp, lamp.seed});
 				}
 			}
@@ -191,7 +192,29 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 	}
 	if (any) { solid(f, {shut, 0, -Skin}, {f.wide, door, 0}); }
 	skin(f, 0, high, holes, s.wall, s.paint, b.floors > 1 || overhang() > 0.1f ? 0.7f : 0.0f);
-	for (const Opening& o : holes) { window(f, o, true, BuildingInfo::Light::Kind::Shop); }
+	for (const Opening& o : holes)
+	{
+		const size_t first = out.parts.size();
+		window(f, o, true, BuildingInfo::Light::Kind::Shop);
+		if (!o.open) { continue; }
+		// The front that window() put there becomes one of the two states of a gate.
+		BuildingInfo::Gate gate;
+		gate.open = gate.shut = out.parts[first];
+		out.parts.erase(out.parts.begin() + static_cast<std::ptrdiff_t>(first));
+		gate.glass = o.part == Kit::ShopGlassOpen || o.part == Kit::SuperDoor;
+		const float mid = (o.u0 + o.u1) / 2, w = o.u1 - o.u0;
+		if (gate.glass)
+		{
+			gate.shut.id = static_cast<uint16_t>(Kit::ShutterClosed);
+			gate.shut.at = f.point(mid, 0, o.part == Kit::SuperDoor ? 0.14f : 0.10f);
+			gate.shut.size = {w / 3.0f, door / 2.6f, 1};
+			gate.shut.colour = Shutters[0];
+		}
+		else { gate.shut.id = static_cast<uint16_t>(o.part == Kit::FoldingOpen ? Kit::FoldingClosed : Kit::ShutterClosed); }
+		gate.solid = {f.point(mid, door / 2, -Skin / 2), {w / 2, door / 2, Skin / 2}, f.yaw, 0};
+		gate.shop = static_cast<int>(before) + std::clamp(static_cast<int>(mid / unit), 0, units - 1);
+		info.gates.push_back(gate);
+	}
 	if (!any)
 	{
 		std::array<float, 4> inset{};

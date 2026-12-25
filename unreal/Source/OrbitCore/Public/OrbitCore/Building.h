@@ -85,12 +85,21 @@ struct BuildingInfo
 		float seed = 0;                                       // the same number as in the Part, 0 to 1
 	};
 	struct Door { Vec3 at; float yaw = 0; bool main = false; };
+	/** The way into a shop, which is open or shut by the hour. Neither of its two parts is in `Placed::parts`. */
+	struct Gate
+	{
+		Part open, shut;
+		bool glass = false;                                   // then the open one stays behind the shutter
+		Solid solid;                                          // stands there while it is shut
+		int shop = -1;                                        // index in `shops`
+	};
 
 	std::vector<Shop> shops;
 	std::vector<Board> boards;
 	std::vector<Room> rooms;
 	std::vector<Light> lights;
 	std::vector<Door> doors;
+	std::vector<Gate> gates;
 	std::vector<Vec3> service;                                // where the electricity wire from the pole arrives
 };
 

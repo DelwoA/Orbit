@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "OrbitCore/Building.h"
 #include "OrbitCore/Chunk.h"
+#include "OrbitCore/Inside.h"
 #include "OrbitCore/Parts.h"
 #include "OrbitCore/Street.h"
 #include "OrbitMeshes.h"
@@ -47,6 +48,7 @@ struct FOrbitSquareData
 	std::vector<orbit::StreetLight> Lights;      // lamps that shine at night
 	std::vector<orbit::Dial> Dials;              // clock faces that need hands
 	orbit::BuildingInfo Buildings;               // shops, rooms, doors and lit windows; `sign` counts the signs of this square
+	orbit::InsideInfo Inside;                    // where people stand and sit in the shops
 	double Seconds = 0;                          // how long it took to make
 
 	/** Reads and builds. Runs on a worker thread. */
@@ -79,21 +81,29 @@ public:
 
 	/** Turns the hands of the clocks that stand here. */
 	void SetClock(float Hour);
+	/** Opens and shuts the shops. Where the player stands near, nothing changes, so nobody is locked in or sees a shutter jump; only a jump in time changes those too. */
+	void SetGates(int32 Day, float Hour, const FVector& Player);
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> ControlTexture;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> SoilTexture;
 
 private:
 	void ShowSheet(const FOrbitSheet& Sheet, UMaterialInterface* Material, const TCHAR* Name);
-	void ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch);
+	/** Adds what it makes to `Made`, if there is one. */
+	void ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch, TArray<TObjectPtr<UPrimitiveComponent>>* Made = nullptr);
 	UInstancedStaticMeshComponent* AddModel(UStaticMesh* Mesh, const FOrbitBatch& Batch, float Limit, TFunctionRef<void(UInstancedStaticMeshComponent&)> Setup);
 	/** The boxes to bump into of one piece of 64 m. Pieces are numbered row by row. */
 	void ShowSolids(int32 Piece);
+	UPrimitiveComponent* AddSolids(TConstArrayView<orbit::Solid> Boxes);
 
 	void ShowDials();
+	bool IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Vec3& Player, bool bJump) const;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Hands;      // hour and minute for each dial
+	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> GateParts;        // open fronts, shutters, and the boxes of those
+	TBitArray<> Shut;                            // for each gate of Data->Buildings
+	float GatesHour = -1;                        // when they were last looked at
 	TWeakObjectPtr<class AOrbitWorld> Owner_;
 	TSharedPtr<FOrbitSquareData, ESPMode::ThreadSafe> Data;
 	TArray<FOrbitPartKey> Waiting;

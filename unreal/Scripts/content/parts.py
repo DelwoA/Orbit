@@ -1,6 +1,6 @@
-"""Makes the modelled parts of Orbit: their textures, materials and meshes. Run it with Scripts/python.sh parts.py [materials] [kit] [street] [words].
+"""Makes the modelled parts of Orbit: their textures, materials and meshes. Run it with Scripts/python.sh parts.py [materials] [kit] [street] [inside] [words].
 
-Before it: land.py, pipeline/unreal/kit.py and pipeline/unreal/street.py. Words pick parts whose name holds one of them and make those again; without any,
+Before it: land.py, pipeline/unreal/kit.py, street.py and inside.py. Words pick parts whose name holds one of them and make those again; without any,
 all whose model changed.
 """
 import json
@@ -17,7 +17,8 @@ NORMAL = unreal.TextureCompressionSettings.TC_NORMALMAP
 LINEAR = unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
 COLOR = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
 NORMALS = unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL
-PLACES = (REPO / "data" / "work" / "unreal" / "textures", REPO / "game" / "assets" / "textures")
+PLACES = (WORK / "textures", WORK / "inside" / "textures", REPO / "game" / "assets" / "textures")
+STEPS = {"materials", "kit", "street", "inside"}
 
 # What the kit does not say: the surface below the paint, how rain and soil mark a slot (0 to 1), and how strongly its relief shows.
 KIT = {
@@ -126,14 +127,15 @@ def picture(name, kind):
 
 
 def instance(folder, name, s):
-    """One slot: `s` holds texture, metres, mapping, tint, vertex, rough, metal, colour, mean, relief, worn, rain, soil, kind, light, two_sided."""
+    """One slot: `s` holds texture, metres, mapping, tint, vertex, rough, metal, colour, mean, relief, worn, rain, soil, kind, light, two_sided.
+    A rain of -1 keeps the slot dry: it stands under a roof."""
     path = f"/Game/{folder}/Materials/MI_{name}"
     m = oc.assets.load_asset(path) if oc.assets.does_asset_exist(path) else \
         oc.tools.create_asset(f"MI_{name}", f"/Game/{folder}/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     oc.mel.set_material_instance_parent(m, oc.assets.load_asset(f"/Game/{FOLDER}/M_Surface"))
     vector = lambda key, *v: oc.mel.set_material_instance_vector_parameter_value(m, key, unreal.LinearColor(*v))
     texture, worn = s.get("texture"), s.get("worn")
-    rough_mean = MEANS[texture] if texture else 0.5
+    rough_mean = s.get("mean_roughness") or (MEANS[texture] if texture else 0.5)
     vector("Map", s["metres"] or 1, s["mapping"], float(s["tint"]), float(s.get("vertex", False)))
     vector("Shine", s["rough"], s["metal"], s.get("relief", 1.0), rough_mean)
     vector("Colour", *s["colour"], 1.0 if texture else 0.0)
@@ -181,9 +183,18 @@ def street_slots(facts):
     return out
 
 
+def inside_slots(facts):
+    out = {}
+    for name, s in facts["slots"].items():
+        kind = 4 if name == "screen" else 2 if s.get("light") else 0
+        out[name] = dict(texture=s["texture"], metres=s["metres"], mapping=("uv", "world", "own").index(s["mapping"]), tint=s["tint"], vertex=s["vertex"], rough=s["roughness"], metal=s["metalness"],
+                         colour=s["colour"], mean_roughness=s.get("mean_roughness"), kind=kind, light=s.get("light", (1, 1, 1)), rain=-1)
+    return out
+
+
 MEANS = json.loads((WORK / "means.json").read_text())           # mean roughness of each surface, from pipeline/unreal/means.py
-words = [w for w in sys.argv[1:] if w not in ("materials", "kit", "street")]
-everything = not {"materials", "kit", "street"} & set(sys.argv[1:])
+words = [w for w in sys.argv[1:] if w not in STEPS]
+everything = not STEPS & set(sys.argv[1:])
 if everything or "materials" in sys.argv:
     unreal.log(f"made {surface().get_path_name()} and {glass().get_path_name()}")
 if everything or "kit" in sys.argv:
@@ -198,4 +209,8 @@ if everything or "street" in sys.argv:
     facts = json.loads((WORK / "street" / "street.json").read_text())
     made = {name: instance("Street", name, s) for name, s in street_slots(facts).items() if name not in PANES} | panes()
     oc.meshes("Street", WORK / "street", facts["parts"], made, words, PANES)
+if everything or "inside" in sys.argv:
+    facts = json.loads((WORK / "inside" / "inside.json").read_text())
+    made = {name: instance("Inside", name, s) for name, s in inside_slots(facts).items() if name not in PANES} | panes()
+    oc.meshes("Inside", WORK / "inside", facts["parts"], made, words, PANES)
 unreal.log("parts.py finished")

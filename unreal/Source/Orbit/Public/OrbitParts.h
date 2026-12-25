@@ -4,6 +4,8 @@
 #include "OrbitCore/Parts.h"
 #include "OrbitMap.h"
 
+struct FOrbitBatch;
+struct FOrbitPartKey;
 struct FOrbitSquareData;
 
 /** From the parts of OrbitCore to instances of Unreal models. */
@@ -20,6 +22,7 @@ namespace OrbitParts
 		return FTransform(Turn(P.yaw, P.pitch), OrbitMap::ToUnreal(P.at), FVector(P.size.x, P.size.z, P.size.y));
 	}
 
+	void Add(TMap<FOrbitPartKey, FOrbitBatch>& To, const orbit::Part& P);
 	/** Adds all parts and solids to a square. For worker threads. */
 	void Add(FOrbitSquareData& To, const orbit::Placed& From);
 

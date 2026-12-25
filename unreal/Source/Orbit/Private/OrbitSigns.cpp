@@ -10,6 +10,12 @@
 
 namespace
 {
+/** An unknown kind becomes a grocery, of which there are most. */
+orbit::ShopKind KindOf(float Number)
+{
+	return Number >= 0 && Number < orbit::ShopKindCount ? orbit::ShopKind(uint8(Number)) : orbit::ShopKind::Grocery;
+}
+
 constexpr size_t BoardColumns = 8, ShopColumns = 16, ExtraColumns = 6, StreetColumns = 5;
 
 /** Beside a front (+z of its yaw looks at the street): metres to the right of somebody who looks at it, and out towards the street. */
@@ -66,8 +72,8 @@ FOrbitSigns::FOrbitSigns()
 	}
 	for (size_t I = 0; I + ShopColumns <= S.size(); I += ShopColumns)
 	{
-		Shops.Add({int32(S[I]), S[I + 1], S[I + 2], S[I + 3], S[I + 4], S[I + 5], S[I + 6] > 0, S[I + 7] > 0, S[I + 8], FLinearColor(S[I + 9], S[I + 10], S[I + 11]),
-			int32(S[I + 12]), EFront(uint8(S[I + 13])), int32(S[I + 14]), int32(S[I + 15])});
+		Shops.Add({int32(S[I]), S[I + 1], S[I + 2], S[I + 3], orbit::ShopHours{S[I + 4], S[I + 5], S[I + 6] > 0, S[I + 7] > 0}, S[I + 8], FLinearColor(S[I + 9], S[I + 10], S[I + 11]),
+			KindOf(S[I + 12]), EFront(uint8(S[I + 13])), int32(S[I + 14]), int32(S[I + 15])});
 	}
 	for (size_t I = 0; I + ExtraColumns <= E.size(); I += ExtraColumns) { Extras.Add({int32(E[I]), E[I + 1], E[I + 2], E[I + 3], E[I + 4], E[I + 5] > 0}); }
 	for (size_t I = 0; I + 4 <= Q.size(); I += 4) { Squares.Add(FIntPoint(Q[I], Q[I + 1]), {Q[I + 2], Q[I + 3]}); }

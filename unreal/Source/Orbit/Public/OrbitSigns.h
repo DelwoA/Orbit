@@ -1,7 +1,8 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "OrbitCore/Building.h"
+#include "OrbitCore/Hours.h"
+#include "OrbitCore/Inside.h"
 
 struct FOrbitSquareData;
 
@@ -22,11 +23,11 @@ public:
 	struct FShop
 	{
 		int32 Board;
-		float Bottom, Wear, LightUntil, Opens, Closes;        // metres, 0 to 1, hours
-		bool bClosedOnSunday, bClosedOnPoya;
+		float Bottom, Wear, LightUntil;                       // metres, 0 to 1, hour
+		orbit::ShopHours Hours;
 		float RoomLight;                                      // 0 to 1
 		FLinearColor RoomColour;
-		int32 Room;                                           // ROOMS in pack_signs.py
+		orbit::ShopKind Room;
 		EFront Front;
 		int32 FirstExtra, Extras;
 	};

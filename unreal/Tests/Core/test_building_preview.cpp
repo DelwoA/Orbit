@@ -57,6 +57,7 @@ TEST(building_preview)
 				Placed out;
 				BuildingInfo info;
 				build(b, rects, a.ints("signs"), corner, ground, detail, out, info);
+				for (const BuildingInfo::Gate& g : info.gates) { out.parts.push_back(g.open); }
 				++houses;
 				parts += out.parts.size();
 				for (const Part& p : out.parts)

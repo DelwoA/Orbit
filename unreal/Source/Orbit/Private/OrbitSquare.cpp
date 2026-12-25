@@ -127,6 +127,21 @@ void BuildPaint(const orbit::StreetPlaced& From, FOrbitSheet& Out)
 	}
 }
 
+/** What stands in the shops one can walk into. */
+void AddGoods(FOrbitSquareData& Out)
+{
+	const TConstArrayView<FOrbitSigns::FShop> Shops = FOrbitSigns::Get().ShopsOf(Out.At);
+	orbit::Placed Goods;
+	for (const orbit::BuildingInfo::Room& Room : Out.Buildings.rooms)
+	{
+		const orbit::ShopKind Kind = Shops.IsValidIndex(Room.sign) ? Shops[Room.sign].Room : orbit::ShopKind::Grocery;
+		// The place decides what is on the shelves, so a new shop next door changes nothing here.
+		const uint32 Seed = HashCombineFast(GetTypeHash(Out.At), GetTypeHash(FIntPoint(FMath::RoundToInt32(Room.at.x * 10), FMath::RoundToInt32(Room.at.z * 10))));
+		orbit::furnish(Room, Kind, Seed, orbit::insideGround(Out.Buildings, Room), Goods, Out.Inside);
+	}
+	OrbitParts::Add(Out, Goods);
+}
+
 /** Houses, shops, schools and temples with everything on them. Returns their parts. */
 orbit::Placed AddBuildings(FOrbitSquareData& Out, const orbit::HeightFn& Ground)
 {
@@ -143,7 +158,11 @@ orbit::Placed AddBuildings(FOrbitSquareData& Out, const orbit::HeightFn& Ground)
 			Out.bNear ? orbit::BuildingDetail::Full : orbit::BuildingDetail::Far, Made, Out.Buildings);
 	}
 	OrbitParts::Add(Out, Made);
-	if (Out.bNear) { Signs.AddShops(Out, Out.Buildings); }
+	if (Out.bNear)
+	{
+		Signs.AddShops(Out, Out.Buildings);
+		AddGoods(Out);
+	}
 	return Made;
 }
 
@@ -347,14 +366,14 @@ static float PageSharpness(const FOrbitBatch& Batch)
 	return float(FMath::Clamp(Sizes / FMath::Max(Squares * Least, 1e-6), 1.0, 32.0));
 }
 
-void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch)
+void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch, TArray<TObjectPtr<UPrimitiveComponent>>* Made)
 {
 	UStaticMesh* Mesh = Owner_->MeshOf(Key.Set, Key.Id);
 	if (!Mesh || Batch.Places.IsEmpty()) { return; }
 	const bool bTree = Key.Set == orbit::PartSet::Trees;
 	const orbit::TreeKind Kind = bTree ? orbit::kindOf(orbit::TreePart(Key.Id)) : orbit::TreeKind();
 	const float Limit = bTree && Kind == orbit::TreeKind::Tree ? Owner_->TreeDistance() : Owner_->DrawDistance(Key.Range);
-	AddModel(Mesh, Batch, Limit, [&](UInstancedStaticMeshComponent& C)
+	UInstancedStaticMeshComponent* Solid = AddModel(Mesh, Batch, Limit, [&](UInstancedStaticMeshComponent& C)
 	{
 		if (Key.Set == orbit::PartSet::Signs) { C.StreamingDistanceMultiplier = PageSharpness(Batch); }
 		if (bTree)
@@ -372,15 +391,17 @@ void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch)
 		// Lumen and distance field shadows see the walls and roofs. Thousands of small things would only cost time there.
 		C.bAffectDistanceFieldLighting = Key.Range == orbit::Range::Far;
 	});
+	if (Made) { Made->Add(Solid); }
 	if (UStaticMesh* Panes = Owner_->PanesOf(Key.Set, Key.Id))
 	{
 		// From further away the frame alone is enough.
 		constexpr float PanesUntil = 9000;
-		AddModel(Panes, Batch, Limit > 0 ? FMath::Min(Limit, PanesUntil) : PanesUntil, [](UInstancedStaticMeshComponent& C)
+		UInstancedStaticMeshComponent* Clear = AddModel(Panes, Batch, Limit > 0 ? FMath::Min(Limit, PanesUntil) : PanesUntil, [](UInstancedStaticMeshComponent& C)
 		{
 			C.SetCastShadow(false);
 			C.bAffectDistanceFieldLighting = false;
 		});
+		if (Made) { Made->Add(Clear); }
 	}
 }
 
@@ -388,11 +409,17 @@ void AOrbitSquare::ShowSolids(int32 Piece)
 {
 	TArray<orbit::Solid>& Boxes = Data->Pieces[Piece];
 	if (Boxes.IsEmpty()) { return; }
+	AddSolids(Boxes);
+	Boxes.Empty();
+}
+
+UPrimitiveComponent* AOrbitSquare::AddSolids(TConstArrayView<orbit::Solid> Boxes)
+{
 	UOrbitSolids* C = NewObject<UOrbitSolids>(this);
 	C->Take(Boxes);
 	C->SetupAttachment(RootComponent);
 	C->RegisterComponent();
-	Boxes.Empty();
+	return C;
 }
 
 void AOrbitSquare::ShowDials()
@@ -411,6 +438,60 @@ void AOrbitSquare::ShowDials()
 			Hands.Add(C);
 		}
 	}
+}
+
+bool AOrbitSquare::IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Vec3& Player, bool bJump) const
+{
+	const orbit::BuildingInfo& B = Data->Buildings;
+	const orbit::BuildingInfo::Gate& G = B.gates[size_t(Gate)];
+	const orbit::BuildingInfo::Shop& Shop = B.shops[size_t(G.shop)];
+	const TConstArrayView<FOrbitSigns::FShop> Shops = FOrbitSigns::Get().ShopsOf(Data->At);
+	const bool bShut = !orbit::isOpen(Shops.IsValidIndex(Shop.sign) ? Shops[Shop.sign].Hours : orbit::ShopHours(), Day, Hour);
+	constexpr float Sees = 40, Doorway = 1.5f;
+	const orbit::Vec3 Away = Player - G.solid.at;
+	const float Far = orbit::length(Away);
+	if (!bJump && Far < Sees) { return Shut[Gate]; }
+	if (!bShut || Far > Sees) { return bShut; }
+	// After a jump in time the player may stand in the shop.
+	const orbit::BuildingInfo::Room& Room = B.rooms[size_t(Shop.inside)];
+	const orbit::Vec3 In = Player - Room.at;
+	const float C = FMath::Cos(Room.yaw), S = FMath::Sin(Room.yaw);
+	const bool bInside = FMath::Abs(In.x * C + In.z * S) < Room.half.x + 0.3f && FMath::Abs(In.z * C - In.x * S) < Room.half.z + 0.5f && In.y > -1 && In.y < Room.half.y * 2;
+	return !bInside && Far > Doorway;
+}
+
+void AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
+{
+	constexpr float Often = 0.01f, Jump = 0.3f;                 // hours: about once a second, and more than time ever moves in between
+	const float Passed = FMath::Abs(Hour - GatesHour);
+	if (!Data || Data->Buildings.gates.empty() || Passed < Often) { return; }
+	const bool bFirst = GatesHour < 0;
+	GatesHour = Hour;
+	const std::vector<orbit::BuildingInfo::Gate>& Gates = Data->Buildings.gates;
+	if (bFirst) { Shut.Init(false, int32(Gates.size())); }
+	const FVector Own = (Player - GetActorLocation()) * 0.01;
+	const orbit::Vec3 At{float(Own.X), float(Own.Z), float(Own.Y)};
+	TBitArray<> Next(false, Shut.Num());
+	for (int32 N = 0; N < Next.Num(); ++N) { Next[N] = IsGateShut(N, Day, Hour, At, bFirst || Passed > Jump); }
+	if (!bFirst && Next == Shut) { return; }
+	Shut = MoveTemp(Next);
+
+	for (UPrimitiveComponent* Old : GateParts) { if (Old) { Old->DestroyComponent(); } }
+	GateParts.Reset();
+	TMap<FOrbitPartKey, FOrbitBatch> Batches;
+	TArray<orbit::Solid> Boxes;
+	for (int32 N = 0; N < Shut.Num(); ++N)
+	{
+		const orbit::BuildingInfo::Gate& G = Gates[size_t(N)];
+		if (!Shut[N] || G.glass) { OrbitParts::Add(Batches, G.open); }
+		if (Shut[N])
+		{
+			OrbitParts::Add(Batches, G.shut);
+			Boxes.Add(G.solid);
+		}
+	}
+	for (const TPair<FOrbitPartKey, FOrbitBatch>& B : Batches) { ShowBatch(B.Key, B.Value, &GateParts); }
+	if (!Boxes.IsEmpty()) { GateParts.Add(AddSolids(Boxes)); }
 }
 
 void AOrbitSquare::SetClock(float Hour)
