@@ -49,21 +49,23 @@ void AOrbitLamps::FindStreet(const FVector& Eye, int32 Count, TArray<FLamp>& Out
 	Out.Append(Found);
 }
 
-void AOrbitLamps::FindRooms(const FVector& Eye, int32 Count, int32 Day, float Hour, TArray<FLamp>& Out) const
+void AOrbitLamps::FindRooms(const FVector& Eye, int32 Count, TArray<FLamp>& Out) const
 {
 	constexpr double Reach = 5000;
 	TArray<FLamp> Found;
-	AOrbitWorld::Get(GetWorld())->ForEachSquare([&](const FOrbitSquareData& Data)
+	const AOrbitWorld* World = AOrbitWorld::Get(GetWorld());
+	World->ForEachSquare([&](const FOrbitSquareData& Data)
 	{
 		const FVector Corner(Data.At.X * OrbitMap::SquareCm, Data.At.Y * OrbitMap::SquareCm, 0);
 		const TConstArrayView<FOrbitSigns::FShop> Shops = FOrbitSigns::Get().ShopsOf(Data.At);
-		for (const orbit::BuildingInfo::Room& R : Data.Buildings.rooms)
+		for (int32 N = 0; N < int32(Data.Buildings.rooms.size()); ++N)
 		{
+			const orbit::BuildingInfo::Room& R = Data.Buildings.rooms[size_t(N)];
 			const FVector At = Corner + OrbitMap::ToUnreal(R.at + orbit::Vec3{0, R.half.y * 2 - 0.25f, 0});
 			const double Far = FVector::Dist(At, Eye);
 			if (Far > Reach) { continue; }
+			if (!World->IsRoomOpen(Data.At, N)) { continue; }
 			const FOrbitSigns::FShop* Shop = Shops.IsValidIndex(R.sign) ? &Shops[R.sign] : nullptr;
-			if (!orbit::isOpen(Shop ? Shop->Hours : orbit::ShopHours(), Day, Hour)) { continue; }
 			// Tubes on the ceiling: about 120 lumens for each square metre of a shop, less in a dim one.
 			const float Lumen = FMath::Clamp(480 * R.half.x * R.half.z, 2200.0f, 14000.0f) * (Shop ? FMath::Lerp(0.6f, 1.0f, Shop->RoomLight) : 0.8f);
 			const float Wide = FMath::Min(FMath::Sqrt(FMath::Square(R.half.x) + FMath::Square(R.half.z)) + R.half.y * 2, 18.0f);
@@ -88,10 +90,12 @@ void AOrbitLamps::Choose(const TArray<FLamp>& Found)
 	{
 		const int32 Free = Slots.IndexOfByPredicate([](const FSlot& S) { return !S.bWanted && S.Share <= 0; });
 		if (Free == INDEX_NONE) { break; }                       // next time, when one has faded out
-		Slots[Free] = {F->At, F->Kind, F->Lumen, 0, true};
+		// The engine cuts off a colour above 1, which would turn a sodium lamp yellow and dim it: what is over goes into its strength.
+		const float Most = FMath::Max(F->Colour.GetMax(), 0.01f);
+		Slots[Free] = {F->At, F->Kind, F->Lumen * Most, 0, true};
 		const bool bWide = F->Kind == Room || F->Kind == int32(orbit::StreetLight::Kind::Shrine);
 		USpotLightComponent* L = Lights[Free];
-		L->SetLightColor(F->Colour);
+		L->SetLightColor(F->Colour / Most);
 		L->SetOuterConeAngle(bWide ? 80 : 74);
 		L->SetInnerConeAngle(bWide ? 60 : 35);
 		L->SetAttenuationRadius(F->Reach);
@@ -132,7 +136,7 @@ void AOrbitLamps::Tick(float DeltaSeconds)
 		if (AOrbitWorld::Get(GetWorld()))
 		{
 			if (Dark > 0.05f) { FindStreet(Eye, Count, Found); }
-			FindRooms(Eye, Rooms, Sky->Day, Sky->Hour, Found);
+			FindRooms(Eye, Rooms, Found);
 		}
 		Choose(Found);
 		// Shadows for the nearest ones: people and vehicles under a lamp need them most.

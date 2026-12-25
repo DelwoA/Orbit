@@ -105,7 +105,7 @@ void AOrbitWorld::Tick(float DeltaSeconds)
 			AOrbitSquare* Square = S.Value.Shown.Get();
 			if (!Square) { continue; }
 			Square->SetClock(Sky->Hour);
-			if (!bGatesMade) { bGatesMade = Square->SetGates(Sky->Day, Sky->Hour, Player); }
+			bGatesMade |= Square->SetGates(Sky->Day, Sky->Hour, Player, bGatesMade);
 		}
 	}
 }
@@ -352,6 +352,13 @@ TSharedPtr<const FOrbitSquareData, ESPMode::ThreadSafe> AOrbitWorld::SquareData(
 {
 	const FSlot* S = Slots.Find(Square);
 	return S && S->Shown.IsValid() ? S->Shown->ShareData() : nullptr;
+}
+
+bool AOrbitWorld::IsRoomOpen(FIntPoint Square, int32 Room) const
+{
+	const FSlot* Slot = Slots.Find(Square);
+	const AOrbitSquare* Shown = Slot ? Slot->Shown.Get() : nullptr;
+	return Shown && Shown->IsRoomOpen(Room);
 }
 
 void AOrbitWorld::ForEachSquare(TFunctionRef<void(const FOrbitSquareData&)> Do) const

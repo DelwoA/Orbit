@@ -161,7 +161,7 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 		if (open)
 		{
 			const Color colour = walls.pick(Inside);
-			box(walls.chance(0.7f) ? Kit::FloorTile : Kit::Floor, f, {in0, -0.1f, -deep}, {in1, 0.012f, -0.0f}, walls.pick(Tiles), Range::Middle);
+			box(walls.chance(0.7f) ? Kit::FloorTile : Kit::Floor, f, {in0, -0.1f, -deep}, {in1, 0.012f, -0.0f}, walls.pick(Tiles), Range::Middle, UnderRoof);
 			box(Kit::InnerWall, f, {in0, 0, -deep - 0.06f}, {in1, ceiling, -deep}, colour, Range::Middle);
 			box(Kit::InnerWall, f, {in0, ceiling, -deep}, {in1, high, -Skin}, paint(0.88f, 0.87f, 0.84f), Range::Middle);
 			if (i == 0) { box(Kit::InnerWall, f, {in0, 0, -deep}, {in0 + 0.012f, ceiling, -Skin}, colour, Range::Middle); }

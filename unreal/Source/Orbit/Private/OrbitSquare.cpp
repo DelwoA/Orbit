@@ -463,13 +463,25 @@ bool AOrbitSquare::IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Ve
 	return !bInside && Far > Doorway;
 }
 
-bool AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
+bool AOrbitSquare::IsRoomOpen(int32 Room) const
+{
+	if (!Data) { return false; }
+	const orbit::BuildingInfo& B = Data->Buildings;
+	for (int32 N = 0; N < Shut.Num(); ++N)
+	{
+		if (!Shut[N] && B.shops[size_t(B.gates[size_t(N)].shop)].inside == Room) { return true; }
+	}
+	return false;
+}
+
+bool AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player, bool bMayWait)
 {
 	constexpr float Often = 0.01f, Jump = 0.3f;                 // hours: about once a second, and more than time ever moves in between
-	const float Apart = FMath::Abs(Hour - GatesHour), Passed = FMath::Min(Apart, 24 - Apart);      // midnight is no jump
+	const double Now = Day * 24.0 + Hour, Passed = FMath::Abs(Now - GatesAt);
 	if (!Data || Data->Buildings.gates.empty() || Passed < Often) { return false; }
-	const bool bFirst = GatesHour < 0;
-	GatesHour = Hour;
+	const bool bFirst = GatesAt < 0;
+	if (bMayWait && !bFirst && Passed <= Jump) { return false; }
+	GatesAt = Now;
 	const std::vector<orbit::BuildingInfo::Gate>& Gates = Data->Buildings.gates;
 	if (bFirst) { Shut.Init(false, int32(Gates.size())); }
 	const FVector Own = (Player - GetActorLocation()) * 0.01;

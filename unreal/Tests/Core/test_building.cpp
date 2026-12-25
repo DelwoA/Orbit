@@ -414,7 +414,7 @@ TEST(building_far_version_is_small_and_as_high)
 
 TEST(building_shops_can_be_entered)
 {
-	Report shut{"a wall in the way into a shop"}, full{"something solid in the middle of a shop"}, earth{"the hill comes through the floor of a shop"}, out{"a room outside the outline"};
+	Report shut{"a wall in the way into a shop"}, full{"something solid in the middle of a shop"}, earth{"the hill comes through the floor of a shop"}, out{"a room outside the outline"}, wet{"rain falls on the floor of a shop"};
 	int shops = 0, rooms = 0;
 	for (const Land& land : {Land(flat), Land(hill)})
 	{
@@ -439,6 +439,12 @@ TEST(building_shops_can_be_entered)
 						if (land(q.x, q.y) > room.at.y) { earth.add(h, std::to_string(land(q.x, q.y) - room.at.y)); }
 						if (std::abs(o.x - r.x) > r.hx || std::abs(o.y - r.z) > r.hz) { out.add(h, ""); }
 					}
+				}
+				for (const Part& p : h.out.parts)
+				{
+					const bool floor = p.id == static_cast<uint16_t>(Kit::FloorTile) || p.id == static_cast<uint16_t>(Kit::Floor);
+					const Vec2 rel = p.at.flat() - room.at.flat();
+					if (floor && std::abs(dot(rel, along)) < room.half.x && std::abs(dot(rel, deep)) < room.half.z && std::abs(p.at.y + p.size.y - room.at.y) < 0.02f && p.extra >= 0) { wet.add(h, ""); }
 				}
 				bool way = false;
 				for (const BuildingInfo::Door& d : h.info.doors)

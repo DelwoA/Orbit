@@ -57,6 +57,9 @@ public:
 	/** What is known about a square that is shown, or null. */
 	TSharedPtr<const FOrbitSquareData, ESPMode::ThreadSafe> SquareData(FIntPoint Square) const;
 
+	/** Whether one can walk into a room of a square that is shown, numbered as in its data. */
+	bool IsRoomOpen(FIntPoint Square, int32 Room) const;
+
 	/** All squares that are shown now. */
 	void ForEachSquare(TFunctionRef<void(const FOrbitSquareData&)> Do) const;
 

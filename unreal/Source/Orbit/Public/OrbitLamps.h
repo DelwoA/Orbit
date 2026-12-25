@@ -30,7 +30,7 @@ private:
 	static constexpr int32 Room = -1;
 	static void Nearest(TArray<FLamp>& Found, int32 Count);
 	void FindStreet(const FVector& Eye, int32 Count, TArray<FLamp>& Out) const;
-	void FindRooms(const FVector& Eye, int32 Count, int32 Day, float Hour, TArray<FLamp>& Out) const;
+	void FindRooms(const FVector& Eye, int32 Count, TArray<FLamp>& Out) const;
 	void Choose(const TArray<FLamp>& Found);
 
 	struct FSlot

@@ -82,8 +82,10 @@ public:
 	/** Turns the hands of the clocks that stand here. */
 	void SetClock(float Hour);
 	/** Opens and shuts the shops. Where the player stands near, nothing changes, so nobody is locked in or sees a shutter jump; only a jump in time changes those too.
-	 *  Says whether shops changed because time went by, which can wait for the next frame, unlike those of a new square or after a jump. */
-	bool SetGates(int32 Day, float Hour, const FVector& Player);
+	 *  Says whether shops changed because time went by. Such a change can wait for the next frame (`bMayWait`), unlike those of a new square or after a jump. */
+	bool SetGates(int32 Day, float Hour, const FVector& Player, bool bMayWait);
+	/** Whether a way into this room of Data->Buildings stands open now. */
+	bool IsRoomOpen(int32 Room) const;
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> ControlTexture;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> SoilTexture;
@@ -104,7 +106,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMeshComponent>> Hands;      // hour and minute for each dial
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> GateParts;        // open fronts, shutters, and the boxes of those
 	TBitArray<> Shut;                            // for each gate of Data->Buildings
-	float GatesHour = -1;                        // when they were last looked at
+	double GatesAt = -1;                         // when they were last looked at, in hours of the year
 	TWeakObjectPtr<class AOrbitWorld> Owner_;
 	TSharedPtr<FOrbitSquareData, ESPMode::ThreadSafe> Data;
 	TArray<FOrbitPartKey> Waiting;

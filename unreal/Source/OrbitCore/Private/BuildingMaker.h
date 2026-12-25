@@ -11,6 +11,7 @@
 namespace orbit::building
 {
 constexpr float Skin = 0.22f;                                 // thickness of a wall that has real openings
+constexpr float UnderRoof = -1;                               // `extra` of a part in a room whose material also stands outside: rain does not reach it
 constexpr float BodyGap = 0.26f;                              // how far the solid inside stands back behind it
 
 struct Frame
