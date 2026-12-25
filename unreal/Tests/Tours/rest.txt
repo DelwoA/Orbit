@@ -6,7 +6,7 @@ place -2720 900 0
 look 0 -8
 wait 1
 lift 2
-wait 1.5
+wait 3
 expect foot
 expect strength 99
 lift 9
@@ -31,7 +31,7 @@ wait 0.6
 expect up 0.9
 clear
 wait 1
-box 3.4 1 6 1.6
+box 3.4 3 6 1.6
 mark
 go 0.4
 jump
@@ -41,7 +41,7 @@ expect up 3.1
 turn 180
 wait 0.5
 film down_again 14 0.4
-push 0 1 0.15 stroll
+push 0 1 0.9 stroll
 jump 0.2
 wait 1
 expect climb

@@ -626,9 +626,11 @@ AOrbitVehicle* AOrbitPlayer::VehicleInReach() const
 		const orbit::Vec3 Size = It->Shape().size;
 		const FVector At = It->GetActorTransform().InverseTransformPositionNoScale(GetActorLocation());
 		const FVector Outside(FMath::Max(FMath::Abs(At.X) - Size.x * 50, 0.0), FMath::Max(FMath::Abs(At.Y) - Size.z * 50, 0.0), FMath::Max(FMath::Abs(At.Z) - 200, 0.0));
-		if (Outside.Size() < Nearest)
+		// One that drives counts as far away as it will be in a second: nobody runs after a passing car when a scooter stands in front of them.
+		const double Far = Outside.Size() + FMath::Abs(It->State.speed) * 100;
+		if (Far < Nearest)
 		{
-			Nearest = Outside.Size();
+			Nearest = Far;
 			Best = *It;
 		}
 	}

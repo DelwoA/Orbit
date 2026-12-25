@@ -58,8 +58,8 @@ use
 wait 8
 expect ride
 film nudge 10 0.35
-push 0 0.6 2.4
-wait 2
+push 0 0.6 3.2
+wait 2.5
 expect pushed 0.05 5
 use
 wait 4
