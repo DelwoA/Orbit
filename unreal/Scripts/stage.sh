@@ -9,8 +9,10 @@ for name in Config Shaders Content Saved Platforms Plugins; do
 	if [ -d "$PROJECT_DIR/$name" ] && [ ! -e "$STAGE/$name" ]; then ln -s "$PROJECT_DIR/$name" "$STAGE/$name"; fi
 done
 grep -v '^#' "$HERE/unfinished.txt" >"$STAGE/unfinished.txt"
-rsync -a --delete --delete-excluded --exclude-from="$STAGE/unfinished.txt" "$PROJECT_DIR/Source/" "$STAGE/Source/"
-rsync -a "$PROJECT_DIR/Orbit.uproject" "$STAGE/Orbit.uproject"
+# By content, and never with the times of the originals: a header that somebody saves while a compile runs would arrive with a time older than the
+# object made from the version before it, and would never be compiled again. Two files then disagree about a struct, and the game crashes anywhere.
+rsync -rlpc --delete --delete-excluded --exclude-from="$STAGE/unfinished.txt" "$PROJECT_DIR/Source/" "$STAGE/Source/"
+rsync -lpc "$PROJECT_DIR/Orbit.uproject" "$STAGE/Orbit.uproject"
 # xcodebuild fails without a standard input, so it gets an empty one.
 exec "$UE_ROOT/Engine/Build/BatchFiles/Mac/Build.sh" "${1:-OrbitEditor}" Mac "${2:-Development}" -project="$STAGE/Orbit.uproject" \
 	-architecture=arm64 -MaxParallelActions="$JOBS" -NoHotReload -NoUBA -WaitMutex </dev/null

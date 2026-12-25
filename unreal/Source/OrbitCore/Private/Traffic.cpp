@@ -10,6 +10,7 @@ using K = vehicle::Kind;
 size_t at_(int i) { return static_cast<size_t>(i); }
 
 constexpr float NearLimit = 75, FarLimit = 170;               // metres: nothing comes or goes closer than this, and this when the camera looks there
+constexpr float LostLimit = 25;                               // the same for one who is stuck: behind the camera nobody misses it
 constexpr float Beyond = 30;                                  // metres outside the radius before a vehicle goes
 constexpr float PerKm[7] = {0, 1.8f, 8, 20, 34, 50, 20};      // vehicles on a kilometre of road at the busiest hour, by rank
 }
@@ -199,6 +200,7 @@ void Traffic::Sim::follow()
 		for (int k = 0; k < d.closes; ++k) { const int b = moved(d.close[at_(k)]); if (b >= 0) { d.close[at_(n++)] = b; } }
 		d.closes = n;
 		d.leader = moved(d.leader);
+		d.yields = moved(d.yields);
 	}
 	for (Waiter& w : waiters) { w.driver = moved(w.driver); }
 	std::erase_if(waiters, [](const Waiter& w) { return w.driver < 0; });
@@ -218,10 +220,10 @@ void Traffic::Sim::step(float dt, const Scene& scene, std::span<const RoadUser> 
 		const Driver& d = drivers[i];
 		const Vec3 at{d.axle.x, d.height, d.axle.y};
 		const float far = length(d.axle - scene.eye.flat());
-		const bool lost = d.still > 45 && d.why != Driver::Why::Light && d.why != Driver::Why::Call && d.held <= 0;
+		const bool lost = d.still > 25 && d.why != Driver::Why::Light && d.why != Driver::Why::Call && d.held <= 0;
 		const bool away = far > settings.radius + Beyond, end = d.pieces == 1 && !net.isTurn(d.path[0]) && net.ways()[at_(d.path[0])].turns == 0;
 		if (!away && !lost && !end) { continue; }
-		if (away ? !wouldSee(scene, at, NearLimit, FarLimit) || far > settings.radius * 1.6f : !wouldSee(scene, at, NearLimit, FarLimit))
+		if (away ? !wouldSee(scene, at, NearLimit, FarLimit) || far > settings.radius * 1.6f : !wouldSee(scene, at, lost ? LostLimit : NearLimit, FarLimit))
 		{
 			figures.removedStuck += lost;
 			drivers.erase(drivers.begin() + static_cast<std::ptrdiff_t>(i));

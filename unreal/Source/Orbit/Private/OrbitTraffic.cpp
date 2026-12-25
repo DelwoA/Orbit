@@ -21,18 +21,20 @@ namespace
 constexpr int32 NewInOneFrame = 2;               // a vehicle has some twenty parts, and to make one takes about a millisecond
 constexpr double LooseKeepCm = 25000;            // what physics moves stays until the player is this far away
 
+struct FPaint { float Often; FLinearColor Colour; };
+
 /** Paints one sees here, with how often. Three-wheelers, buses and lorries have their own. */
 FLinearColor Paint(orbit::vehicle::Kind Kind, uint32 Look)
 {
 	using orbit::vehicle::Kind;
 	const FRandomStream R(int32(Look * 7919u + 13u));
-	const auto Pick = [&R](std::initializer_list<TPair<float, FLinearColor>> List)
+	const auto Pick = [&R](std::initializer_list<FPaint> List)
 	{
 		float Left = R.FRand(), Sum = 0;
-		for (const auto& P : List) { Sum += P.Key; }
+		for (const FPaint& P : List) { Sum += P.Often; }
 		Left *= Sum;
-		for (const auto& P : List) { if ((Left -= P.Key) <= 0) { return P.Value; } }
-		return List.begin()->Value;
+		for (const FPaint& P : List) { if ((Left -= P.Often) <= 0) { return P.Colour; } }
+		return List.begin()->Colour;
 	};
 	switch (Kind)
 	{

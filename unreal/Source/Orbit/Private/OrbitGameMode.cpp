@@ -9,6 +9,7 @@
 #include "OrbitPlayer.h"
 #include "OrbitSky.h"
 #include "OrbitTour.h"
+#include "OrbitTraffic.h"
 #include "OrbitWorld.h"
 
 AOrbitGameMode::AOrbitGameMode()
@@ -26,6 +27,7 @@ void AOrbitGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	GetWorld()->SpawnActor<AOrbitWorld>(How);
 	GetWorld()->SpawnActor<AOrbitSky>(How);
 	GetWorld()->SpawnActor<AOrbitLamps>(How);
+	GetWorld()->SpawnActor<AOrbitTraffic>(How);
 	FString Tour;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-tour="), Tour)) { GetWorld()->SpawnActor<AOrbitTour>(How)->File = Tour; }
 }

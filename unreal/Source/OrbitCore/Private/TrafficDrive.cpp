@@ -149,6 +149,7 @@ void Traffic::Sim::look(int i, const Scene& scene)
 	}
 
 	d.stopAt = Never;
+	d.yields = -1;
 	d.why = Driver::Why::Free;
 	d.margin = d.squeeze ? 0.05f : (d.half.y < 0.5f ? 0.18f : 0.24f) + std::min(v, 12.0f) * 0.018f;
 	claimTurns(i, scene);
@@ -251,9 +252,29 @@ Traffic::Sim::Answer Traffic::Sim::mayGo(int i, int at, float start, float x, bo
 	}
 	if (lit)
 	{
-		// At amber the ones who turn right and waited through the whole green go at last.
-		const int colour = RoadNet::light(w.turn, w.ahead, scene.clock);
+		// At amber, and in the moment when everybody has red, the ones who turn right and waited through the whole green go at last.
+		int colour = RoadNet::light(w.turn, w.ahead, scene.clock);
+		if (colour == 0 && d.waited > 5 && x < 2.5f && RoadNet::light(w.turn, w.ahead, scene.clock - 1.6f) != 0) { colour = 1; }
 		if (colour == 0 || (colour == 1 && x > v * v / 7 + 0.3f && !(d.waited > 5 && x < 2.5f))) { d.why = Driver::Why::Light; return Answer::No; }
+	}
+	const auto refuse = [&]
+	{
+		if (x < 5)
+		{
+			d.refused = true;
+			const auto it = std::find_if(waiters.begin(), waiters.end(), [&](const Waiter& o) { return o.driver == i; });
+			const Waiter me{turn, t.junction, i, d.waited};
+			if (it == waiters.end()) { waiters.push_back(me); } else { *it = me; }
+		}
+		return Answer::No;
+	};
+	if (const int by = besideMe(i, turn, start)) { d.yields = by - 1; return refuse(); }
+	// Somebody at the same line has waited long because others kept passing beside it: it goes first.
+	for (const Waiter& o : waiters)
+	{
+		if (o.driver == i || o.junction != t.junction || net.turns()[at_(o.turn)].from != t.from || o.waited < 12 || o.waited <= d.waited || x < v * v / 5 + 1) { continue; }
+		d.yields = o.driver;
+		return Answer::No;
 	}
 	if (clashes.empty() && !lit) { return Answer::Yes; }
 
@@ -279,8 +300,9 @@ Traffic::Sim::Answer Traffic::Sim::mayGo(int i, int at, float start, float x, bo
 		const float distance = rearOut + clash->to, mine = (std::sqrt(v * v + 2 * gain * distance) - v) / gain;
 		const float theirs = (clash->theirFrom - c.front) / std::max(c.speed, 2.0f);
 		const float spare = d.waited > 8 ? 0.4f : 1.4f - d.nerve * 0.6f;
-		if (theirs > mine + spare) { continue; }
+		if (theirs > mine + spare || (d.squeeze && c.speed < 0.3f)) { continue; }
 		refused = true;
+		d.yields = c.driver;
 		break;
 	}
 	if (!refused)
@@ -294,18 +316,27 @@ Traffic::Sim::Answer Traffic::Sim::mayGo(int i, int at, float start, float x, bo
 			if (o.waited > 14 || d.courtesy > 1.15f - o.waited / 16) { refused = true; break; }
 		}
 	}
-	if (refused)
+	return refused ? refuse() : Answer::Yes;
+}
+
+/** Two do not enter a junction side by side when they would get in each other's way on it: one goes first. Who that is, plus one, or 0. */
+int Traffic::Sim::besideMe(int i, int turn, float start) const
+{
+	const Driver& d = drivers[at_(i)];
+	const RoadNet::Turn& t = net.turns()[at_(turn)];
+	const auto side = [](RoadNet::Bend b) { return b == RoadNet::Bend::Left ? 1 : b == RoadNet::Bend::Straight ? 0 : -1; };
+	for (const Claim& c : claims)
 	{
-		if (x < 5)
-		{
-			d.refused = true;
-			const auto it = std::find_if(waiters.begin(), waiters.end(), [&](const Waiter& o) { return o.driver == i; });
-			const Waiter me{turn, t.junction, i, d.waited};
-			if (it == waiters.end()) { waiters.push_back(me); } else { *it = me; }
-		}
-		return Answer::No;
+		const RoadNet::Turn& o = net.turns()[at_(c.turn)];
+		const Driver& other = drivers[at_(c.driver)];
+		if (c.driver == i || o.from != t.from || (d.half.y < 0.5f && other.half.y < 0.5f)) { continue; }
+		if (c.rear > d.front - start + 0.3f || c.front < -start - d.back) { continue; }        // ahead or behind
+		const bool leftOfIt = d.off > other.off;
+		if (c.turn == turn && net.ways()[at_(t.from)].lanes == 2 && net.ways()[at_(t.to)].lanes == 2 && std::abs(d.off - other.off) > d.half.y + other.half.y + 0.3f) { continue; }
+		if (o.to != t.to && side(t.bend) != side(o.bend) && leftOfIt == (side(t.bend) > side(o.bend))) { continue; }       // our ways part
+		return c.driver + 1;
 	}
-	return Answer::Yes;
+	return 0;
 }
 
 /** On a junction: stops before the place where another path crosses when somebody is on it or gets there first. Else two would end up nose to nose. */
@@ -315,7 +346,7 @@ void Traffic::Sim::letPass(int i, int turn, float start)
 	const RoadNet::Turn& t = net.turns()[at_(turn)];
 	for (const Claim& c : claims)
 	{
-		if (c.junction != t.junction || c.driver == i || c.turn == turn) { continue; }
+		if (c.junction != t.junction || c.driver == i || c.turn == turn || (d.squeeze && c.speed < 0.3f)) { continue; }
 		for (const RoadNet::Clash& clash : net.clashes(t))
 		{
 			if (clash.turn != c.turn) { continue; }
@@ -324,7 +355,7 @@ void Traffic::Sim::letPass(int i, int turn, float start)
 			const bool there = theirs <= 0;
 			if (!there && (d.still > 1.5f || theirs > mine || (c.speed < 0.3f && theirs > 1) || theirs / std::max(c.speed, 1.0f) > (mine + clash.to - clash.from + d.front + d.back) / std::max(d.speed, 2.0f) + 0.5f)) { break; }
 			const float x = std::max(mine - 0.6f, 0.0f);
-			if (x < d.stopAt) { d.stopAt = x; d.why = Driver::Why::Line; }
+			if (x < d.stopAt) { d.stopAt = x; d.why = Driver::Why::Line; d.yields = c.driver; }
 			break;
 		}
 	}
@@ -439,6 +470,12 @@ void Traffic::Sim::callStops(int i, const Scene& scene)
 				if (x < -3) { d.call = Driver::Call::None; break; }
 				if (x < d.stopAt) { d.stopAt = std::max(x, 0.0f); d.why = Driver::Why::Call; }
 				// People also get in behind another bus that stands at the stop.
+				if (v < 0.3f && d.still > 3 && d.leader >= 0 && stands(bodies[at_(d.leader)].kind))
+				{
+					// Something is parked on the way to the stop.
+					d.call = x < 25 ? Driver::Call::Standing : Driver::Call::None;
+					break;
+				}
 				if (v < 0.3f && (x < 1.2f || (x < 13 && d.still > 1.5f && d.why != Driver::Why::Light))) { d.call = Driver::Call::Standing; }
 			}
 			start += net.piece(d.path[at_(k)]).length;
@@ -669,7 +706,7 @@ void Traffic::Sim::toot(Driver& d, Horn horn, float again)
 void Traffic::Sim::drive(int i, float dt, const Scene& scene)
 {
 	Driver& d = drivers[at_(i)];
-	d.held -= dt; d.hornIn -= dt; d.passLook -= dt; d.nextCall -= dt;
+	d.held -= dt; d.hornIn -= dt; d.asked -= dt; d.backIn -= dt; d.lets -= dt; d.passLook -= dt; d.nextCall -= dt;
 	if (d.call == Driver::Call::Standing || d.call == Driver::Call::Leaving)
 	{
 		d.callTime -= dt;
@@ -718,6 +755,7 @@ void Traffic::Sim::drive(int i, float dt, const Scene& scene)
 		else if (line < 0.3f) { a = std::min(a, 0.0f); }
 		else { a = std::min(a, std::max((most - v) * 1.5f, 0.0f)); }
 	}
+	if (d.lets > 0 && !d.squeeze) { a = std::min(a, -3.0f); }
 	a = std::clamp(a, -7.5f, d.accel);
 	float now = std::max(v + a * dt, 0.0f);
 	if (now < 0.04f && a <= 0.02f) { now = 0; }
@@ -758,15 +796,17 @@ void Traffic::Sim::ahead(int i, float ds, float)
 		to = q.at.flat();
 		nose = normal(to - (d.axle - d.nose * d.base));
 		height = q.at.y;
-		return blocker(i, to, nose, 0.04f, -1);
+		return blocker(i, to, nose, d.squeeze || d.still > 20 ? 0.01f : 0.10f, -1);        // the slack is what lets the first of a jam get out
 	};
 	const int first = pose(slope);
 	by = first;
 	if (by >= 0 && d.speed < 3)
 	{
-		// Straight on, then away from whoever is too close, then the other way.
+		// Straight on, then away from whoever is too close, then the other way. At last along its own nose: that swings no corner out.
 		const float side = cross(d.nose, bodies[at_(by)].at - (d.axle - d.nose * d.ahead)) > 0 ? 1.0f : -1.0f;
-		for (const float aside : {0.0f, side * steep, side * slow, -side * steep})
+		const Vec2 line = net.spot(d.path[0], d.s, d.off).along;
+		const float own = std::clamp(dot(d.nose, leftOf(line)) / std::max(dot(d.nose, line), 0.5f), -0.8f, 0.8f);
+		for (const float aside : {0.0f, side * steep, side * slow, -side * steep, own})
 		{
 			const float y = d.off + aside * ds;
 			if (by < 0 || (y > d.hi + 0.4f && aside > 0) || (y < d.lo - 0.4f && aside < 0)) { continue; }
@@ -847,17 +887,26 @@ void Traffic::Sim::settle(Driver& d, const Scene& scene) const
 
 // ---- When nothing moves -------------------------------------------------------------------------------------------------------------------
 
-/** Whether everybody ahead waits for the next one and the last of them for us. */
+/** Whether those this one waits for wait for it in the end, because they stand in the way or because they go first. `lowest`: this one is the oldest of them. */
 bool Traffic::Sim::inRing(int i, bool& lowest) const
 {
-	lowest = true;
-	int at = drivers[at_(i)].leader;
-	for (int k = 0; k < 8 && at >= 0 && at < static_cast<int>(drivers.size()); ++k)
+	std::array<std::pair<int, bool>, 24> ways;                 // who, and whether everybody on the way there is younger
+	size_t many = 0;
+	const auto add = [&](int k, bool younger)
 	{
-		if (at == i) { return true; }
-		if (drivers[at_(at)].speed > 0.2f) { return false; }
-		lowest &= drivers[at_(at)].car.id > drivers[at_(i)].car.id;
-		at = drivers[at_(at)].leader;
+		if (k < 0 || k >= static_cast<int>(drivers.size()) || many == ways.size()) { return; }
+		const Driver& o = drivers[at_(k)];
+		if (k != i && (o.speed > 0.2f || std::any_of(ways.begin(), ways.begin() + static_cast<std::ptrdiff_t>(many), [&](const auto& w) { return w.first == k; }))) { return; }
+		ways[many++] = {k, younger && (k == i || o.car.id > drivers[at_(i)].car.id)};
+	};
+	add(drivers[at_(i)].leader, true);
+	add(drivers[at_(i)].yields, true);
+	for (size_t n = 0; n < many; ++n)
+	{
+		const auto [k, younger] = ways[n];
+		if (k == i) { lowest = younger; return true; }
+		add(drivers[at_(k)].leader, younger);
+		add(drivers[at_(k)].yields, younger);
 	}
 	return false;
 }
@@ -867,15 +916,16 @@ void Traffic::Sim::unstick(int i, const Scene& scene)
 	Driver& d = drivers[at_(i)];
 	const float line = d.stopAt - d.gone;
 	if (d.why == Driver::Why::Turning && line < 1.5f) { startTurn(i, d.path[0] ^ 1); return; }
-	if (d.asked > 0 && d.still > 2 && (!d.queue || net.isTurn(d.path[0]))) { startBack(i, 3.5f); return; }
-	if (d.queue || d.leader < 0) { return; }
-	const Body& b = bodies[at_(d.leader)];
+	if (d.asked > 0 && d.backIn <= 0 && d.still > 2 && (!d.queue || net.isTurn(d.path[0]))) { startBack(i, 3.5f); return; }
+	const int by = d.leader >= 0 ? d.leader : d.yields;
+	if (d.queue || by < 0) { return; }
+	const Body& b = bodies[at_(by)];
 	bool lowest = false;
 	const bool ring = moves(b.kind) && inRing(i, lowest);
-	const bool turns = moves(b.kind) && drivers[at_(d.leader)].move != Driver::Move::None && drivers[at_(d.leader)].move != Driver::Move::Back;
+	const bool turns = moves(b.kind) && drivers[at_(by)].move != Driver::Move::None && drivers[at_(by)].move != Driver::Move::Back;
 	if (!ring && !turns && !stands(b.kind) && d.blocked <= 0) { return; }
 	if (ring && lowest && d.still > 2.5f) { d.squeeze = true; }
-	if (d.still > (ring && !lowest ? 9.0f : 5.0f) && std::fmod(d.still, 8.0f) < 0.12f) { startBack(i, d.rng.range(2.5f, 5)); return; }
+	if (d.still > (ring && lowest ? 10.0f : 5.0f) && d.backIn <= 0) { startBack(i, d.rng.range(2.5f, 5)); return; }
 	const int back = d.path[0] ^ 1;
 	if (d.still > 28 && stands(b.kind) && !net.isTurn(d.path[0]) && net.ways()[at_(back)].lanes && !isLong(d)) { startTurn(i, back); }
 	(void)scene;
@@ -888,6 +938,8 @@ void Traffic::Sim::startBack(int i, float metres)
 	d.moveLeft = metres;
 	d.movePause = 0.4f;
 	d.moveTime = 0;
+	d.backIn = d.rng.range(7, 12);
+	d.asked = 0;
 	++figures.backed;
 }
 
@@ -924,7 +976,14 @@ void Traffic::Sim::turnRound(int i, float dt, const Scene& scene)
 	d.car.right = d.move != Driver::Move::Back;
 	d.car.left = false;
 	d.car.acceleration = 0;
-	if (d.movePause > 0) { d.movePause -= dt; d.speed = 0; settle(d, scene); return; }
+	if (d.movePause > 0)
+	{
+		if (d.move == Driver::Move::Back) { d.car.steer -= std::clamp(d.car.steer, -dt * 1.6f, dt * 1.6f); }        // wheels straight first
+		d.movePause -= dt;
+		d.speed = 0;
+		settle(d, scene);
+		return;
+	}
 
 	const bool reverse = d.move != Driver::Move::Forward;
 	d.speed = std::min(d.speed + dt * 1.2f, reverse ? 1.3f : 1.8f);
@@ -933,7 +992,7 @@ void Traffic::Sim::turnRound(int i, float dt, const Scene& scene)
 	d.car.steer += std::clamp(steer - d.car.steer, -dt * 1.6f, dt * 1.6f);
 	const float bend = ds * std::tan(d.car.steer) / d.base;
 	const Vec2 rear = d.axle - d.nose * d.base + d.nose * ds, nose = turned(angleOf(d.nose) + bend), axle = rear + nose * d.base;
-	const int by = blocker(i, axle, nose, 0.10f, 0.35f);
+	const int by = blocker(i, axle, nose, d.still > 20 ? 0.01f : 0.10f, 0.35f);
 
 	if (d.move == Driver::Move::Back)
 	{
@@ -945,13 +1004,24 @@ void Traffic::Sim::turnRound(int i, float dt, const Scene& scene)
 			d.move = Driver::Move::None;
 			d.speed = 0;
 			d.nextLook = 0;
-			d.still += 0.2f;                                   // else it would back again at once
+			if (d.still > 15) { d.lets = 6; }
 			settle(d, scene);
 			return;
 		}
 		const RoadNet::Spot q = net.spot(d.path[0], d.s);
 		const float on = dot(axle - d.axle, q.along);
-		if (d.s + on < 0.2f) { d.moveLeft = 0; return; }         // not back over the junction
+		if (d.s + on < 0.2f)
+		{
+			// Off the junction again, on to the road it came from, but never from a road back into a junction.
+			const int from = net.isTurn(d.path[0]) ? net.turns()[at_(net.turnOf(d.path[0]))].from : -1;
+			if (from < 0 || d.pieces == MostPieces) { d.moveLeft = 0; return; }
+			for (int n = d.pieces; n > 0; --n) { d.path[at_(n)] = d.path[at_(n - 1)]; d.granted[at_(n)] = d.granted[at_(n - 1)]; }
+			++d.pieces;
+			d.path[0] = from;
+			d.granted[0] = false;
+			d.granted[1] = true;
+			d.s += net.piece(from).length;
+		}
 		d.axle = axle; d.nose = nose;
 		d.s += on;
 		const RoadNet::Spot now = net.spot(d.path[0], d.s);

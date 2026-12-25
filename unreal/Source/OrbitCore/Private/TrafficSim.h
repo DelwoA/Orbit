@@ -53,14 +53,17 @@ struct Driver
 	// What was seen at the last look, and how old that is
 	std::array<Seen, 16> seen{};
 	int seens = 0;
-	std::array<int, 24> close{};
+	std::array<int, 64> close{};                              // more than can stand round a bus: one that is missing here would be driven into
 	int closes = 0;
 	float age = 0, gone = 0, nextLook = 0, owed = 0;
 	float roadSpeed = 8, stopAt = 1e9f;                       // stopAt: from the front bumper at the last look
 	int leader = -1;                                          // body
+	int yields = -1;                                          // who goes first at a junction, while that keeps this one waiting
 	bool queue = false;                                       // the light is what everybody here waits for
 	float blocked = 0;                                        // counts down after a pose was refused
 	float asked = 0;                                          // counts down after somebody ahead wanted to back
+	float lets = 0;                                           // went back for somebody wedged: stays there till this has counted down
+	float backIn = 0;                                         // not again before this has counted down
 	float margin = 0.25f;
 
 	// Waiting
@@ -142,6 +145,7 @@ struct Traffic::Sim
 	enum class Answer : uint8_t { Yes, No, Later };
 	Answer mayGo(int i, int at, float start, float x, bool chained, const Scene& scene);
 	bool roomBeyond(int i, int turn) const;
+	int besideMe(int i, int turn, float start) const;
 	void letPass(int i, int turn, float start);
 	void yieldToWalkers(int i);
 	void callStops(int i, const Scene& scene);

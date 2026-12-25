@@ -1,6 +1,6 @@
 // Writes a log of traffic and people at one place of the real map, for pipeline/unreal/traffic_picture.py. Only runs when it is asked to:
 //   ORBIT_TRAFFIC_LOG=<file> [ORBIT_TRAFFIC_AT="x z radius hour rain seconds day"] <the test program> traffic_preview
-#include "OrbitCore/Traffic.h"
+#include "OrbitCore/Crowd.h"
 #include "test_roadnet_help.h"
 
 #include <cstdlib>
@@ -23,6 +23,7 @@ TEST(traffic_preview)
 	settings.parked = 60;
 	settings.radius = 320;
 	Traffic traffic(net, settings);
+	Crowd crowd(net, {150, 14, 130, 1});
 	std::ofstream out(path);
 	out << "area " << x << ' ' << z << ' ' << radius << '\n';
 	const auto cell = [](float v) { return static_cast<int>(std::floor(v / ChunkSize)); };
@@ -33,6 +34,7 @@ TEST(traffic_preview)
 			const Arrays a = net_test::square(cx, cz);
 			std::vector<Place> places = placesOf(a);
 			traffic.addSquare(cx, cz, places);
+			crowd.addSquare(cx, cz, places, {}, fieldsOf(cx, cz, a));
 			const std::span<const float> b = a.floats("bld"), r = a.floats("rects");
 			for (size_t i = 0; i + 19 <= b.size(); i += 19)
 			{
@@ -66,8 +68,9 @@ TEST(traffic_preview)
 	{
 		scene.clock = t;
 		const net_test::Watch watch;
-		traffic.step(dt, scene, {});
+		traffic.step(dt, scene, crowd.users());
 		const double ms = watch.ms();
+		crowd.step(dt, scene, traffic.cars(), {});
 		if (steps) { worst = std::max(worst, ms); all += ms; }
 		if (steps % 12) { continue; }
 		out << "time " << t << '\n';
@@ -84,6 +87,7 @@ TEST(traffic_preview)
 			out << "car " << c.id << ' ' << static_cast<int>(c.kind) << ' ' << static_cast<int>(c.role) << ' ' << c.at.x << ' ' << c.at.z << ' ' << c.heading << ' ' << size.z << ' ' << size.x << ' ' << c.speed << ' '
 				<< c.brake << ' ' << c.left << ' ' << c.right << ' ' << static_cast<int>(c.horn) << ' ' << c.doors << '\n';
 		}
+		for (const CrowdPerson& p : crowd.people()) { out << "person " << p.id << ' ' << static_cast<int>(p.kind) << ' ' << p.at.x << ' ' << p.at.z << ' ' << p.heading << ' ' << p.speed << ' ' << static_cast<int>(p.act) << ' ' << p.look % 8 << ' ' << p.open << '\n'; }
 	}
 	const Traffic::Figures f = traffic.figures();
 	std::printf("  step %.3f ms, worst %.3f; %d driving of %d, longest still %.0f s, %u overtakes, %u backed, %u removed\n", all / steps, worst, f.driving, f.wanted, static_cast<double>(f.longestStill), f.overtakes, f.backed, f.removedStuck);
