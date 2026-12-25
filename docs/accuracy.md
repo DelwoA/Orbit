@@ -28,7 +28,7 @@ Never show D as if it were A or B. Nothing about the shape or place of things he
 | Every board's look, hours, stock and lights | D | Also for real shops |
 | Road, town and direction boards | C for the place, D for the look | Placed at junctions of the road graph |
 | Bus routes on boards | A for number and ends | Lists of 2020; routes may have changed |
-| Bus stops, 19, and traffic lights, 15 | B | Many real bus stops are not in the map. It has no lights at the clock tower in Piliyandala, so the game has none there: [asked](progress/waiting-on-owner.md) |
+| Bus stops, 19, and traffic lights, 20 | B | Many real bus stops are not in the map. It has no lights at the clock tower in Piliyandala either: the five there are known from Delwo. Where each pole stands is worked out |
 | Walls, gates, poles, wires, furniture, people, traffic | D | |
 
 ## How far off the map is: 22 points

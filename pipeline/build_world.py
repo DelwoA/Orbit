@@ -210,7 +210,7 @@ def by_chunk(rows, x=0, z=2):
 def write_graph(roads, ground):
     """The road network for traffic and for the way on the map. Returns a row for every traffic light, and the names of the roads."""
     nodes, edges = rd.traffic_graph(roads, ground)
-    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")), () if UNREAL else rd.SEEN_LIGHTS)
+    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
     starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
     names = sorted({e["name"] for e in edges})
     where = {n: k for k, n in enumerate(names)}

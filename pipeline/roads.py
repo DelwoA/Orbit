@@ -222,19 +222,19 @@ def to_junctions(p, s, first, last, reach=10.0):
     return p
 
 
-SEEN_LIGHTS = [(-2350.0, -583.0)]          # the junction in the middle of Piliyandala: on the street photos, not yet on the map
+KNOWN_LIGHTS = [(-2350.0, -583.0)]         # not on the map, but Delwo knows them: the junction by the clock tower in Piliyandala
 JUNCTION = 17.0                            # metres from the middle of a junction within which its crossing lanes lie
 
 
-def traffic_lights(edges, points, seen=SEEN_LIGHTS):
-    """Lights at junctions. `points` are the mapped lights (x, z), `seen` those from street photos: the Unreal game may not use them.
+def traffic_lights(edges, points):
+    """Lights at junctions. `points` are the mapped lights (x, z); KNOWN_LIGHTS come on top.
 
     Returns for every edge (phase forwards, stop line forwards, phase backwards, stop line backwards), where the phase is 0 without a
     light and 1 + turn + 2 * junction otherwise and the stop line is in metres before the end, and one row for every light:
     (x, y, z, direction of travel, width of the road, turn, seconds the junction is ahead).
     """
     middles = []
-    for p in [np.array(q) for q in seen] + [np.asarray(q, float) for q in points]:
+    for p in [np.array(q) for q in KNOWN_LIGHTS] + [np.asarray(q, float) for q in points]:
         near = [m for m in middles if np.hypot(*(np.mean(m, 0) - p)) < 40]
         near[0].append(p) if near else middles.append([p])
     per_edge, rows, count = np.zeros((len(edges), 4), np.float32), [], 0
