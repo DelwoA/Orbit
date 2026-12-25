@@ -36,9 +36,9 @@ version=$(info CFBundleShortVersionString)
 macos=$(info LSMinimumSystemVersion)
 not_on=$(plutil -extract OrbitNotOn json -o - "$APP/Contents/Info.plist" | python -c 'import json, sys; print(",".join(json.load(sys.stdin)))')
 [[ -n $macos && -n $not_on ]] || stop "the app does not say which Macs it is for."
-commit=$(cat "$PACKAGE/made-from.txt")
+commit=$(info OrbitMadeFrom)
 if [[ -z $dry ]]; then
-	[[ $commit =~ ^[0-9a-f]{40}$ ]] || stop "the app was made from the $commit. A release is made from a commit: ORBIT_COMMIT=HEAD unreal/Scripts/package.sh"
+	[[ $commit =~ ^[0-9a-f]{40}$ ]] || stop "the app was made from: $commit. A release is made from a commit: ORBIT_COMMIT=HEAD unreal/Scripts/package.sh"
 	security find-identity -v -p codesigning | grep -F "$IDENTITY" >/dev/null || stop "the certificate \"$IDENTITY\" is not on this Mac."
 	xcrun notarytool history --keychain-profile orbit >/dev/null 2>&1 || stop "Apple does not accept the login saved as \"orbit\", or cannot be reached."
 fi
@@ -141,7 +141,7 @@ rehearse() {                                   # <version> <its zip>
 	else
 		echo "Updating $old"
 		if [[ -z $server ]]; then
-			python "$TOOLS/Tests/server.py" "$work/web" &
+			python3 -I "$TOOLS/Tests/server.py" "$work/web" &              # by itself: uv or a function would stay between it and the number to end it
 			server=$!
 			for _ in {1..100}; do [[ ! -f $work/web/port ]] || break; sleep 0.1; done
 		fi

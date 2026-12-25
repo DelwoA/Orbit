@@ -80,6 +80,8 @@ public:
 	void Continue(int32 Slot);
 	void ToTitle();
 	void Quit();
+	/** Before the game that runs now ends: saves it. False when it would be lost: the player hears of it, and may do the same again to end it all the same. */
+	bool MayEnd();
 	/** Writes the game into its slot. False when there is nothing to save. */
 	bool SaveNow();
 	void UseOptions();                           // after a change
@@ -141,8 +143,6 @@ private:
 	void Restore(const FUiSave& From);
 	void Snapshot(FUiSave& Into) const;
 	void FindRoute();
-	/** Before the game that runs now ends: saves it. False when it would be lost: the player hears of it, and may do the same again to end it all the same. */
-	bool MayEnd();
 	class APlayerController* Controller() const;
 
 	TSharedPtr<SOrbitUi> Host;

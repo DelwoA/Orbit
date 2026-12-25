@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <functional>
 #include <mach-o/dyld.h>
@@ -74,6 +75,7 @@ struct Make
 	bool tampered = false;
 	std::string notOn = {};                                     // a chip that its Info.plist names
 	std::vector<std::pair<std::string, char>> containers = {};  // more large files: their names, and what makes their bytes
+	bool helperTampered = false;                                // a byte of the signed program inside it was changed
 };
 static std::string large(char seed)
 {
@@ -101,8 +103,23 @@ static void makeApp(const std::string& app, const Make& m)
 		"<key>CFBundlePackageType</key><string>APPL</string><key>LSBackgroundOnly</key><true/><key>CFBundleIdentifier</key><string>" + m.signer + "</string>"
 		"<key>CFBundleShortVersionString</key><string>" + version + "</string><key>LSMinimumSystemVersion</key><string>" + m.needs + "</string>"
 		"<key>OrbitNotOn</key><array><string>Apple Z9</string><string>" + m.notOn + "</string></array></dict></plist>");
+	const std::string helper = in + "Helpers/OrbitUpdater";
+	if (m.helperTampered)
+	{
+		makeFolder(above(helper));
+		CHECK(copyFile(outs + "/stand_in", helper, true) && run({"codesign", "-s", "-", "--force", helper}) == 0);
+	}
 	CHECK(run({"codesign", "-s", "-", "--force", "-r=designated => identifier \"" + m.signer + "\"", app}) == 0);
 	if (m.tampered) { put(in + "Resources/does", "something else"); }
+	if (m.helperTampered)
+	{
+		const int file = open(helper.c_str(), O_RDWR);
+		char byte = 0;
+		CHECK(pread(file, &byte, 1, 8192) == 1);
+		byte = char(byte ^ 1);
+		CHECK(pwrite(file, &byte, 1, 8192) == 1);
+		close(file);
+	}
 }
 
 /** One Mac with an app, and a GitHub with releases. */
@@ -387,10 +404,20 @@ TEST(get_does_not_go_on_to_another_address_without_https)
 {
 	Scene s("redirect");
 	s.publish({"1.1"});
-	put(s.web + "/redirect", "http://localhost:" + readFile(s.web + "/port"));
+	// The other address has the very same files, so only its name can be the reason.
+	const std::string other = s.at + "/other";
+	makeFolder(other);
+	CHECK(run({"cp", "-R", s.web + "/v1.1", other}) == 0);
+	const int server = start({"python3", "-I", tools + "/Tests/server.py", other});
+	CHECK(until([&] { return fileSize(other + "/port") > 0; }));
+	put(s.web + "/redirect", "http://localhost:" + readFile(other + "/port"));
 	CHECK(get(s.job) == Wrong);
 	SAYS(s, Word::Failed, Why::NoAnswer);
-	CHECK(!isFolder(s.newApp()));
+	CHECK(!isFolder(s.newApp()) && fileSize(other + "/requests.txt") < 0);
+	put(s.web + "/redirect", "http://127.0.0.1:" + readFile(other + "/port"));    // a rehearsal may go on to the same Mac
+	CHECK(get(s.job) == Fine);
+	kill(server, SIGKILL);
+	wait(server);
 }
 
 TEST(only_one_helper_works_at_a_time)
@@ -472,6 +499,13 @@ TEST(get_refuses_our_name_without_our_signature)
 	Scene s("name");
 	s.publish({.version = "1.1", .signer = "io.github.delwoa.orbit"});
 	s.job.rule = OurRule;
+	refused(s, Why::NotOurs);
+}
+
+TEST(get_refuses_a_changed_program_inside_the_app)
+{
+	Scene s("nested");
+	s.publish({.version = "1.1", .helperTampered = true});
 	refused(s, Why::NotOurs);
 }
 
@@ -732,7 +766,7 @@ TEST(install_does_not_trust_a_word_that_it_cannot_delete)
 	CHECK(chflags(word.c_str(), UF_IMMUTABLE) == 0);
 	CHECK(install(s.job) == Wrong);
 	CHECK(chflags(word.c_str(), 0) == 0);
-	SAYS(s, Word::Failed, Why::Stopped);
+	SAYS(s, Word::Failed, Why::NotReplaced);
 	CHECK(s.installed() == "1.0" && s.beside().size() == 1);
 }
 
@@ -761,6 +795,53 @@ TEST(install_leaves_nothing_unwatched_when_the_player_logs_out)
 	SAYS(s, Word::Ready, Why::None);                              // it had no fair try, so it is still offered
 	CHECK(install(s.job) == Fine);
 	CHECK(s.installed() == "1.1");
+}
+
+TEST(install_keeps_the_download_when_the_player_logs_out_before_the_game_has_ended)
+{
+	// Large enough that the check of the signature takes a moment, in which the helper is told to end.
+	Scene s("log out early");
+	Make m{.version = "1.1"};
+	for (int i = 0; i < 60; ++i) { m.containers.push_back({"more" + std::to_string(i) + ".pak", char('A' + i)}); }
+	s.publish(m);
+	CHECK(get(s.job) == Fine);
+	s.play();
+	for (int i = 0; i < 3; ++i)
+	{
+		const int helper = s.helper("install");
+		const auto isBeside = [](const std::string& folder)
+		{
+			DIR* all = opendir(folder.c_str());
+			int many = 0;
+			while (all && readdir(all)) { ++many; }
+			if (all) { closedir(all); }
+			return many > 3;                                        // ".", "..", the app and the folder that has just been made
+		};
+		const time_t from = time(nullptr);
+		while (!isBeside(above(s.job.app)) && time(nullptr) - from < 20) { usleep(200); }
+		kill(helper, SIGTERM);
+		CHECK(wait(helper) == Wrong);
+		CHECK(s.beside().size() == 1 && s.installed() == "1.0");
+		CHECK(look(s.job) == Fine);
+		SAYS(s, Word::Ready, Why::None);
+	}
+}
+
+TEST(install_opens_the_old_one_again_when_macos_does_not_let_it_go)
+{
+	Scene s("immovable");
+	s.publish({"1.1"});
+	CHECK(get(s.job) == Fine);
+	s.play();
+	const int helper = s.helper("install");
+	CHECK(until([&] { return s.status().word == Word::Quit; }));
+	CHECK(chflags(s.job.app.c_str(), UF_IMMUTABLE) == 0);
+	s.quit();
+	CHECK(wait(helper) == Wrong);
+	CHECK(chflags(s.job.app.c_str(), 0) == 0);
+	SAYS(s, Word::Failed, Why::NotReplaced);
+	CHECK(until([&] { return s.runs() == "1.0 1.0 "; }, 5));       // the player asked for a restart
+	CHECK(s.installed() == "1.0" && s.beside().size() == 1 && isFolder(s.newApp()));
 }
 
 TEST(install_brings_the_old_one_back_when_the_new_program_cannot_run)
@@ -815,6 +896,36 @@ TEST(install_checks_again_what_has_waited)
 	CHECK(s.installed() == "1.0" && s.beside().size() == 1 && !isFolder(s.newApp()));
 }
 
+TEST(install_refuses_a_link_to_an_app)
+{
+	// Whoever owns the place it leads to could change the app after the check.
+	Scene s("link");
+	s.publish({"1.1"});
+	CHECK(get(s.job) == Fine);
+	const std::string elsewhere = s.at + "/elsewhere.app";
+	CHECK(rename(s.newApp().c_str(), elsewhere.c_str()) == 0 && symlink(elsewhere.c_str(), s.newApp().c_str()) == 0);
+	CHECK(install(s.job) == Wrong);
+	SAYS(s, Word::Failed, Why::NotOurs);
+	CHECK(isFolder(s.job.app) && s.installed() == "1.0" && s.beside().size() == 1);
+	CHECK(appVersion(elsewhere) == "1.1");                        // what it leads to is somebody else's
+}
+
+TEST(install_leaves_a_newer_version_alone_that_comes_while_it_waits)
+{
+	Scene s("by hand later");
+	s.publish({"1.1"});
+	CHECK(get(s.job) == Fine);
+	s.play();
+	const int helper = s.helper("install");
+	CHECK(until([&] { return s.status().word == Word::Quit; }));
+	const std::string newer = s.at + "/newer.app";
+	makeApp(newer, {.version = "1.2", .folder = s.job.folder});
+	CHECK(swapFolders(newer, s.job.app));
+	run({"pkill", "-9", "-f", newer});
+	CHECK(wait(helper) == Wrong);
+	CHECK(s.installed() == "1.2" && s.beside().size() == 1);
+}
+
 TEST(install_leaves_a_newer_version_alone_that_came_by_hand)
 {
 	Scene s("by hand");
@@ -855,7 +966,7 @@ TEST(install_can_die_at_any_moment)
 		usleep(useconds_t(20'000 * i));
 		kill(helper, SIGKILL);
 		wait(helper);
-		s.quit();
+		CHECK(until([&] { s.quit(); usleep(50'000); return !isRunning(s.job.app); }));    // macOS can still be opening what the helper asked for
 		const std::string now = s.installed();
 		CHECK(now == "1.0" || now == "1.1");                        // never nothing, and never something in between
 		(now == "1.0" ? olds : news)++;

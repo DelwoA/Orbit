@@ -403,21 +403,24 @@ Exit install(const Job& job)
 	if (const Why why = whyNotHere(placeOf(job.app)); why != Why::None) { return w.fail(why, above(job.app)); }
 	w.say(Word::Loading);
 
+	// Logging out ends the game too, and then nobody would see whether the new version starts. It may also come while the new app is moved.
+	std::signal(SIGTERM, [](int) { ending = 1; });
 	// Everything slow comes before the game ends: the move, which can be to another disk, and the last check, of the very files that will be used.
 	std::string beside = above(job.app) + "/" + Beside + "XXXXXX";
 	if (!mkdtemp(beside.data())) { return w.fail(Why::NotAllowed, above(job.app)); }
 	const std::string other = beside + "/Orbit.app";
 	if (!moveFolder(w.in.newApp(), other)) { removeAll(beside); return w.fail(Why::NotReplaced); }
-	if (!meets(other, job.rule)) { removeAll(beside); removeAll(w.in.ready()); return w.fail(Why::NotOurs); }
+	// A link would leave the app in a place that others can change after this check.
+	if (!isFolder(other) || !meets(other, job.rule)) { removeAll(beside); removeAll(w.in.ready()); return w.fail(Why::NotOurs); }
 	const auto putBack = [&](Why why)
 	{
 		moveFolder(other, w.in.newApp());
 		removeAll(beside);
-		return w.fail(why);
+		const Exit answer = w.fail(why);
+		if (!ending && !isRunning(job.app) && isVersion(appVersion(job.app))) { startApp(job.app); }     // the player asked for a restart
+		return answer;
 	};
-
-	// Logging out ends the game too, and then nobody would see whether the new version starts.
-	std::signal(SIGTERM, [](int) { ending = 1; });
+	if (ending) { return putBack(Why::Stopped); }
 	w.say(Word::Quit);
 	const Clock::time_point asked = Clock::now();
 	while (isRunning(job.app) && !ending)
@@ -426,7 +429,7 @@ Exit install(const Job& job)
 		nap(100);
 	}
 	if (ending || appVersion(job.app) != have) { return putBack(Why::Stopped); }    // or moved or replaced in the meantime
-	if (!removeAll(w.in.started())) { return putBack(Why::Stopped); }               // what an earlier try wrote would speak for this one
+	if (!removeAll(w.in.started())) { return putBack(Why::NotReplaced); }           // what an earlier try wrote would speak for this one
 	if (!swapFolders(other, job.app)) { return putBack(Why::NotReplaced); }
 
 	// From here on the old app is in `other`. The new one is up when it says so, and has failed when it ends before that.

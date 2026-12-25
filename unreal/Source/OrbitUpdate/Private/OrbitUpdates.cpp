@@ -87,6 +87,7 @@ public:
 	}
 	virtual int32 Megabytes() const override { return int32((Front.status().left + 999'999) / 1'000'000); }
 	virtual void Act() override { if (Front.act()) { Helper.Stop(); } }
+	virtual bool MayWait() const override { return Front.mayWait(); }
 	virtual void Later() override { if (Front.later()) { Helper.Stop(); } }
 
 	void Tick(double Now)
@@ -182,26 +183,25 @@ private:
 	{
 		const double Now = FPlatformTime::Seconds();
 		if (Frames++ == 0) { First = Now; }
+		if (Now < Next) { return true; }
+		Next = Now + LookAt;
 		if (!bUp && Frames > UpFrames && Now - First > UpAfter) { SayWeAreUp(); }
-		if (Updates && Now >= Next)
-		{
-			Next = Now + LookAt;
-			Updates->Tick(Now);
-		}
+		if (Updates) { Updates->Tick(Now); }
 		return true;
 	}
 
 	/** Somebody who plays a new version for ten seconds and quits has seen it work as well. A crash does not come here. */
 	void End() { if (!bUp && Frames > UpFrames) { SayWeAreUp(); } }
 
-	/** The updater keeps the old version until it reads this. */
+	/** The updater keeps the old version until it reads this, and brings it back when the game ends without it. So it is tried again until it is written. */
 	void SayWeAreUp()
 	{
-		bUp = true;
 		const FString Version = OrbitMac::Info(TEXT("CFBundleShortVersionString"));
+		bUp = true;
 		for (const FString& In : Waiting)
 		{
-			if (IFileManager::Get().DirectoryExists(*In)) { FFileHelper::SaveStringToFile(Version, *(In / StartedFile), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM); }
+			if (!IFileManager::Get().DirectoryExists(*In)) { continue; }
+			bUp &= FFileHelper::SaveStringToFile(Version, *(In / StartedFile), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		}
 	}
 

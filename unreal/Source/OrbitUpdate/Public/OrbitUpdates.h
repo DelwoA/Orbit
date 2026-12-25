@@ -30,6 +30,8 @@ public:
 	virtual FText Note() const = 0;              // what is new, or what went wrong, in one plain sentence
 	virtual void Act() = 0;
 
+	/** Whether Later() can still do something: an installation that was asked for goes on. */
+	virtual bool MayWait() const { return true; }
 	/** Not now: the state is Current until the game starts again or a newer version comes out. A download that runs is stopped, and goes on from there next time. */
 	virtual void Later() {}
 	/** Megabytes that Act() still has to download. 0 when it is not known. */

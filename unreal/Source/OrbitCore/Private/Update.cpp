@@ -299,12 +299,14 @@ constexpr double FirstLook = 5, LookEvery = 4 * 3600, AfterNoAnswer = 1800, Afte
 
 /** The version did not start on this Mac, so it is only offered when the player asks. */
 bool isRefusal(Why why) { return why == Why::NotStarted || why == Why::NotPutBack; }
+/** The new version lies ready and could not take its place. */
+bool isHindrance(Why why) { return why == Why::NotReplaced || why == Why::StillOpen; }
 }
 
 Front::Front(const Status& last)
 {
 	// What went wrong while the game was closed. All else is old news, and the first look brings it up to date.
-	if (last.word == Word::Failed && (isRefusal(last.why) || last.why == Why::NotReplaced || last.why == Why::StillOpen)) { seen = last; }
+	if (last.word == Word::Failed && (isRefusal(last.why) || isHindrance(last.why))) { seen = last; }
 }
 
 Do Front::next(double now)
@@ -348,7 +350,9 @@ void Front::ended(int answer, const Status& status, double now)
 		if (s.why == Why::NoAnswer) { nextLook = now + AfterNoAnswer; }
 		const bool isPlace = s.why == Why::FromImage || s.why == Why::Translocated || s.why == Why::NotAllowed || s.why == Why::OddDisk;
 		if (s.word == Word::Failed && !isPlace && s.why != Why::NotStarted) { return; }
-		if ((s.word == Word::Current || s.why == Why::NotStarted) && seen.word == Word::Failed && isRefusal(seen.why)) { return; }    // to be read first
+		// What went wrong is there to be read until the player does something, unless there is news.
+		const bool isKnown = isRefusal(seen.why) ? s.word == Word::Current || s.why == Why::NotStarted : isHindrance(seen.why) && s.word == Word::Ready && s.version == seen.version;
+		if (seen.word == Word::Failed && isKnown) { return; }
 	}
 	seen = s;
 	failed = was;
@@ -373,7 +377,7 @@ bool Front::act()
 
 bool Front::later()
 {
-	if (running == Do::Install || wanted == Do::Install) { return false; }
+	if (!mayWait()) { return false; }
 	const bool stop = running == Do::Get;
 	if (stop) { running = Do::Nothing; }
 	wanted = Do::Nothing;

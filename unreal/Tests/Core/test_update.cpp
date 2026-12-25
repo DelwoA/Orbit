@@ -325,6 +325,45 @@ TEST(update_a_version_that_did_not_start_is_told_once_and_offered_only_when_aske
 	CHECK(Front(says(Word::Quit, "2")).shown() == Word::Current && !Front(says(Word::Quit, "2")).hasToQuit());
 }
 
+TEST(update_a_failed_installation_is_told_until_the_player_acts)
+{
+	for (const Why why : {Why::NotReplaced, Why::StillOpen})
+	{
+		Front f(says(Word::Failed, "2", why));
+		f.next(0);
+		CHECK(f.next(10) == Do::Look);
+		f.ended(Fine, says(Word::Ready, "2"), 11);                    // the download is still there, which is no news
+		CHECK(f.shown() == Word::Failed && f.status().why == why);
+		f.act();
+		CHECK(f.next(12) == Do::Look);
+		f.ended(Fine, says(Word::Ready, "2"), 13);
+		CHECK(f.shown() == Word::Ready);
+		// But a newer version is news, and so is that there is nothing left to install.
+		for (const Status& news : {says(Word::Found, "3"), says(Word::Current)})
+		{
+			Front g(says(Word::Failed, "2", why));
+			g.next(0);
+			g.next(10);
+			g.ended(Fine, news, 11);
+			CHECK(g.shown() == news.word);
+		}
+	}
+}
+
+TEST(update_an_installation_cannot_wait)
+{
+	Front f = frontWith(says(Word::Found, "2"));
+	CHECK(f.mayWait());
+	f.act();
+	f.next(12);
+	CHECK(f.mayWait());                                           // a download can
+	f.ended(Fine, says(Word::Ready, "2"), 13);
+	f.act();
+	CHECK(!f.mayWait());
+	f.next(14);
+	CHECK(!f.mayWait() && !f.later());
+}
+
 TEST(update_a_copy_that_cannot_be_replaced_says_so_without_being_asked)
 {
 	CHECK(frontWith(says(Word::Failed, "2", Why::FromImage)).shown() == Word::Failed);

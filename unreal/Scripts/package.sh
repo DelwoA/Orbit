@@ -44,9 +44,9 @@ prepare() {
 		mkdir "$STAGE/commit"
 		git -C "$PROJECT_DIR/.." archive "$ORBIT_COMMIT" unreal | tar -x -C "$STAGE/commit"
 		source=$STAGE/commit/unreal
-		git -C "$PROJECT_DIR/.." rev-parse "$ORBIT_COMMIT^{commit}" >"$PACKAGE/made-from.txt"
+		git -C "$PROJECT_DIR/.." rev-parse "$ORBIT_COMMIT^{commit}" >"$STAGE/made-from.txt"
 	else
-		echo "working copy" >"$PACKAGE/made-from.txt"
+		echo "working copy" >"$STAGE/made-from.txt"
 	fi
 	grep -v '^#' "$source/Scripts/unfinished.txt" >"$STAGE/unfinished.txt" || true
 	rsync -rlpc --delete --delete-excluded --exclude-from="$STAGE/unfinished.txt" "$source/Source/" "$STAGE/Source/"
@@ -121,6 +121,13 @@ unreal=("$UE_ROOT/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$STA
 
 set_info() { plutil -replace "$1" "$2" "$3" "$APP/Contents/Info.plist"; }
 
+# What the app and its helper are made from: a commit, "working copy", or "unknown" when Unreal made this app from something else than what lies in STAGE now.
+made_from() {
+	local note
+	note=$(dirname "$1")/made-from.txt
+	[[ -f $note ]] && cmp -s "$note" "$STAGE/made-from.txt" && cat "$note" || echo unknown
+}
+
 finish() {
 	local made=$1 info=$APP/Contents/Info.plist version old key
 	version=$(version)
@@ -142,6 +149,7 @@ finish() {
 	set_info NSHumanReadableCopyright -string "MIT. Map data © OpenStreetMap contributors, Overture Maps Foundation"
 	set_info NSHighResolutionCapable -bool true
 	set_info GCSupportsGameMode -bool true
+	set_info OrbitMadeFrom -string "$(made_from "$made")"                          # release.sh wants a commit here
 	set_info OrbitNotOn -json "[$(printf '"%s",' "${NOT_ON[@]}" | sed 's/,$//')]"    # OrbitUpdate reads it at the start, release.sh for the table
 	# Unreal asks for these for every game. Orbit uses no camera, no microphone and no pages without https.
 	for key in NSAppTransportSecurity NSCameraUsageDescription NSMicrophoneUsageDescription NSBluetoothAlwaysUsageDescription LSMinimumSystemVersionByArchitecture CFBundleIconName; do
@@ -192,6 +200,9 @@ check() {
 	bad=$(LC_ALL=C grep -rlaF "$HOME/" "$APP" || true)
 	[[ -z $bad ]] || stop "these files name the folder $HOME:"$'\n'"$bad"
 	[[ $(lipo -archs "$APP/Contents/MacOS/$NAME") == arm64 ]] || stop "the program is not for arm64 alone."
+	# The containers are compressed, so what goes into them as it is has to be looked through before.
+	bad=$(LC_ALL=C grep -rlaF "$HOME/" "$STAGE/Config" "$STAGE/Content/World/" "$STAGE/Shaders" || true)
+	[[ -z $bad ]] || stop "these files go into the containers and name the folder $HOME:"$'\n'"$bad"
 	[[ -n $(find "$APP/Contents/UE" -name '*.pak' -print -quit 2>/dev/null) ]] || stop "there is no data of the game in it."
 
 	# Unreal only writes a line into its log when it cannot read a list, and then puts everything into number 0. That would work, but updates would be large.
@@ -207,7 +218,7 @@ check() {
 case $part in
 prepare)
 	prepare
-	echo "Orbit $(version) from $(cat "$PACKAGE/made-from.txt"), in $STAGE. Unreal would now run:"
+	echo "Orbit $(version) from $(cat "$STAGE/made-from.txt"), in $STAGE. Unreal would now run:"
 	printf '%q ' "$PROJECT_DIR/Scripts/gate.sh" "${unreal[@]}"
 	echo ;;
 all)
@@ -217,6 +228,7 @@ all)
 	env "$ZEN" "$PROJECT_DIR/Scripts/gate.sh" "${unreal[@]}" </dev/null
 	made=$(find "$PACKAGE/unreal" -maxdepth 3 -name '*.app' -prune)
 	[[ -n $made && $(wc -l <<<"$made") -eq 1 ]] || stop "Unreal should have made one app in $PACKAGE/unreal, and there is: ${made:-none}"
+	cp "$STAGE/made-from.txt" "$(dirname "$made")/made-from.txt"                   # only now: a build that failed says nothing about an older app
 	finish "$made"
 	echo "$APP" ;;
 finish)

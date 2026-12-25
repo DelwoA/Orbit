@@ -193,6 +193,8 @@ public:
 
 	/** The player pressed the button. True when the helper that runs has to be stopped. */
 	bool act();
+	/** Whether later() can still do something: an installation that was asked for goes on. */
+	bool mayWait() const { return running != Do::Install && wanted != Do::Install; }
 	/** Not now. True when the helper that runs has to be stopped. */
 	bool later();
 

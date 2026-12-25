@@ -35,7 +35,8 @@ void AddUpdate(TArray<FUiRow>& To, UOrbitUi& Ui)
 	FUiRow R;
 	R.bGap = true;
 	R.Hint = News->Note();
-	R.Press = [News] { News->Act(); };
+	// To install it ends the game, so a game that would be lost is asked about first, as with Quit.
+	R.Press = [News, &Ui] { if (News->State() != EOrbitUpdate::Ready || Ui.MayEnd()) { News->Act(); } };
 	switch (News->State())
 	{
 	case EOrbitUpdate::Found:
@@ -46,6 +47,7 @@ void AddUpdate(TArray<FUiRow>& To, UOrbitUi& Ui)
 	default: R.Label = TXT("update_failed", "Try the update again"); break;
 	}
 	To.Add(MoveTemp(R));
+	if (!News->MayWait()) { return; }
 	FUiRow& Later = To.AddDefaulted_GetRef();
 	Later.Label = TXT("update_later", "Not now");
 	Later.Hint = TXT("update_later_hint", "Orbit asks again the next time it starts.");

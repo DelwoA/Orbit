@@ -26,7 +26,9 @@ What `package.sh` changes in the app that Unreal makes:
 | Permission for pages without https, texts for camera and microphone, a privacy file that says data is collected | None of that | Orbit does none of it |
 | Unreal's icon | `game/icon.png` | |
 
-It stops when files for developers or the path of the home folder are in the app, or when the zip would reach 2 GiB, which GitHub does not take.
+It stops when files for developers are in the app, or when the zip would reach 2 GiB, which GitHub does not take. It also stops when the path of the home folder is in a file of the
+app, or in what goes into Unreal's containers as it is (`Config`, `Shaders`, `Content/World`). It cannot look into the containers themselves, because they are compressed. The app
+carries the commit it was made from (`OrbitMadeFrom` in its `Info.plist`), and `release.sh` takes no other.
 
 ## What version 0.2.3 does with a new release
 
@@ -79,7 +81,8 @@ starts it and shows how far it is. It is a program of its own because somebody h
 4. It writes each file itself: no path or link may leave the app, and each file must have the size and SHA-256 of the table, whose own SHA-256 is GitHub's.
 5. It checks the signature of the whole app with the Security framework: our identifier, our team, Developer ID, checked by Apple (notarised). Then the version, the oldest macOS
    and the chips, which it reads from the signed app and not only from the table.
-6. **Install and restart**, after a second click. The new app goes to a hidden folder beside the old one and is checked again there. Then the game is asked to quit, which saves it.
+6. **Install and restart**, after a second click. The new app goes to a hidden folder beside the old one and is checked again there. Then the game is asked to quit, which
+   saves it. A game without a slot, or one that cannot be saved, is asked about before, as with Quit.
 7. When the game has ended, the two apps are exchanged in one step of the file system. There is no moment without a whole app, not even in a power cut.
 8. The new app is started. It is up after 20 seconds in the game, or when the player quits it normally, and says so in a file. If it ends before that, the two are exchanged back,
    the old one opens and tells what happened. The versions that failed are kept in a list. The menu then says so with "Try the update again", and only that click offers them again.
