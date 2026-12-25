@@ -64,4 +64,6 @@ ORBITCORE_API bool wouldSee(const Scene& scene, Vec3 at, float near, float far);
 ORBITCORE_API float boxGap(Vec2 a, Vec2 alongA, Vec2 halfA, Vec2 b, Vec2 alongB, Vec2 halfB);
 /** Whether they touch or are closer than `room`. */
 inline bool boxesMeet(Vec2 a, Vec2 alongA, Vec2 halfA, Vec2 b, Vec2 alongB, Vec2 halfB, float room = 0) { return boxGap(a, alongA, halfA, b, alongB, halfB) < room; }
+/** Whether one runs into the other within these seconds, faster than a gentle touch, when both go on as they do now. */
+ORBITCORE_API bool willHit(const RoadUser& a, const RoadUser& b, float seconds);
 }

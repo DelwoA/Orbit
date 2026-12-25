@@ -183,6 +183,24 @@ TEST(traffic_taken_out_and_put_back)
 	CHECK(g && g->role == TrafficRole::Parked && g->speed == 0 && std::abs(g->at.x - 60) < 0.01f);
 }
 
+TEST(traffic_knows_who_is_about_to_be_hit)
+{
+	const auto user = [](Vec2 at, Vec2 speed, vehicle::Kind kind, float y = 0) { RoadUser u; u.at = {at.x, y, at.y}; u.speed = speed; u.half = half(kind); return u; };
+	const Vec2 lorry = half(vehicle::Kind::Lorry), bike = half(vehicle::Kind::Pulsar), car = half(vehicle::Kind::Sedan);
+	const RoadUser comes = user({0, 0}, {10, 0}, vehicle::Kind::Lorry);
+	const auto ahead = [&](float metres, float y = 0) { return user({lorry.x + bike.x + metres, 0}, {}, vehicle::Kind::Pulsar, y); };
+	CHECK(willHit(comes, ahead(1), 0.15f) && willHit(ahead(1), comes, 0.15f));
+	CHECK(!willHit(comes, ahead(3), 0.15f));                                   // there is still time
+	CHECK(!willHit(comes, ahead(1, 6), 0.15f));                                // on the bridge above
+	CHECK(!willHit(comes, user({lorry.x + bike.x + 1, 0}, {10, 0}, vehicle::Kind::Pulsar), 0.15f));       // goes as fast
+	CHECK(!willHit(user({0, 0}, {15, 0}, vehicle::Kind::Sedan), user({0, 2 * car.y + 0.2f}, {}, vehicle::Kind::Sedan), 0.15f));       // passes close by
+	CHECK(!willHit(user({0, 0}, {-4, 0}, vehicle::Kind::Sedan), user({2 * car.x - 0.05f, 0}, {}, vehicle::Kind::Sedan), 0.15f));      // backs away after a touch
+	// At full speed after a long frame it does not jump over a motorbike that stands across the road.
+	RoadUser across = user({12, 0}, {}, vehicle::Kind::Pulsar);
+	across.heading = Pi / 2;
+	CHECK(willHit(user({0, 0}, {40, 0}, vehicle::Kind::Sedan), across, 0.4f));
+}
+
 TEST(traffic_nothing_comes_or_goes_in_view_and_the_same_seed_gives_the_same)
 {
 	const RoadNet net = net_test::cross(false).net();

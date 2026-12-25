@@ -279,8 +279,8 @@ void UOrbitUi::WatchPlayer()
 		HereAt = ToMap(C->PlayerCameraManager->GetCameraLocation());
 		Looking = FMath::DegreesToRadians(float(C->PlayerCameraManager->GetCameraRotation().Yaw));
 	}
-	// Left far behind, it goes back to the traffic and is somebody else's.
-	if (Own.IsValid() && Own->IsHidden()) { Own = nullptr; }
+	// Left far behind, it goes back to the traffic and is somebody else's: hidden, or already on its way in another colour.
+	if (Own.IsValid() && Own->GetMode() == EOrbitVehicleMode::Guided) { Own = nullptr; }
 }
 
 void UOrbitUi::WatchPlaces()

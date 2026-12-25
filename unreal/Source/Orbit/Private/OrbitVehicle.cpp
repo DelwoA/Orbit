@@ -317,7 +317,7 @@ void AOrbitVehicle::Tick(float DeltaSeconds)
 		{
 			WheelState& W = State.wheels[N];
 			W.turned = FMath::Fmod(W.turned + State.speed / FMath::Max(Shape().wheels[N].radius, 0.1f) * DeltaSeconds, UE_TWO_PI);
-			W.steer = Model().wheels[N].axle == 0 ? ackermann(State.steer, Model().wheelbase, Model().wheels[N].side) : 0;
+			W.steer = Model().wheels[N].axle == 0 ? ackermann(State.steer, Model().wheelbase, Model().wheels[N].at.x) : 0;
 		}
 	}
 	PlaceParts();

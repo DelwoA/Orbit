@@ -44,6 +44,7 @@ public:
 
 private:
 	void Look();
+	void Loosen(float DeltaSeconds);
 	void Show(const orbit::TrafficCar& Car, float DeltaSeconds);
 	AOrbitVehicle* Take(const orbit::TrafficCar& Car);
 	void Put(AOrbitVehicle* Vehicle);
@@ -53,6 +54,8 @@ private:
 	orbit::Scene Now;
 	TArray<orbit::RoadUser> Free, Walkers;
 	TSet<FIntPoint> Squares;                     // whose fronts and gates the rules know
+	TSet<FIntPoint> RoadsRead;                   // whose surfaces, pavements and zebra crossings the network knows; it never forgets them
+	TWeakObjectPtr<AOrbitVehicle> Last;          // which the player drove last: it waits for them
 
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<AOrbitVehicle>> Shown;                // by TrafficCar::id
 	UPROPERTY(Transient) TArray<TObjectPtr<AOrbitVehicle>> Loose;                      // left behind or hit: physics has them

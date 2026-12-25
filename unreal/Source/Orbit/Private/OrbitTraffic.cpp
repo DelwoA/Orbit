@@ -21,6 +21,14 @@ namespace
 {
 constexpr int32 NewInOneFrame = 2;               // a vehicle has some twenty parts, and to make one takes about a millisecond
 constexpr double LooseKeepCm = 25000;            // what physics moves stays until the player is this far away
+constexpr int32 LooseMost = 16;                  // more than these only while the player sees them: each one costs physics 120 times a second
+
+orbit::RoadUser UserOf(const AOrbitVehicle& V, const FVector& Speed)
+{
+	const orbit::Vec3 Size = V.Shape().size;
+	return {V.GetUniqueID(), orbit::RoadUser::Kind::Vehicle, OrbitMap::FromUnreal(V.GetActorLocation()), {float(Speed.X * 0.01), float(Speed.Y * 0.01)},
+		FMath::DegreesToRadians(OrbitVehicleAxes::NoseYaw(V.GetActorRotation())), {Size.z * 0.5f, Size.x * 0.5f}};
+}
 
 struct FPaint { float Often; FLinearColor Colour; };
 
@@ -100,9 +108,10 @@ void AOrbitTraffic::Look()
 		Now.rain = Sky->RainNow();
 		Now.day = Sky->Day % 7;
 	}
+	// Only what stands still hides somebody. A look that vehicles stop would end in the cabin round the driver's eyes, or at the bus one asks about.
 	Now.hidden = [World, Eye = OrbitMap::ToUnreal(Now.eye)](orbit::Vec3 At)
 	{
-		return World->LineTraceTestByChannel(Eye, OrbitMap::ToUnreal(At) + FVector(0, 0, 150), ECC_Visibility);
+		return World->LineTraceTestByObjectType(Eye, OrbitMap::ToUnreal(At) + FVector(0, 0, 150), FCollisionObjectQueryParams(ECC_WorldStatic));
 	};
 	if (const AOrbitWorld* Land = AOrbitWorld::Get(World)) { Now.ground = [Land](orbit::Vec2 At) { return float(Land->GroundHeight(At.x * 100, At.y * 100) * 0.01); }; }
 
@@ -114,22 +123,43 @@ void AOrbitTraffic::Look()
 		Put(V);
 		return true;
 	});
+	const AOrbitPlayer* Me = P ? Cast<AOrbitPlayer>(P->GetPawn()) : nullptr;
+	if (Me && Me->GetRiding()) { Last = Me->GetRiding(); }
+	for (int32 N = 0; N < Loose.Num() && Loose.Num() > LooseMost;)              // the oldest first
+	{
+		AOrbitVehicle* V = Loose[N];
+		if (V->bDriven || V == Last || orbit::wouldSee(Now, OrbitMap::FromUnreal(V->GetActorLocation()), 40, 250)) { ++N; continue; }
+		Put(V);
+		Loose.RemoveAt(N);
+	}
 
 	Free.Reset();
-	const auto Add = [this](uint32 Id, orbit::RoadUser::Kind What, const FVector& Foot, const FVector& Speed, float Heading, orbit::Vec2 Half)
-	{
-		Free.Add({Id, What, OrbitMap::FromUnreal(Foot), {float(Speed.X * 0.01), float(Speed.Y * 0.01)}, Heading, Half});
-	};
-	const AOrbitPlayer* Me = P ? Cast<AOrbitPlayer>(P->GetPawn()) : nullptr;
 	if (Me && !Me->GetRiding())
 	{
-		Add(1, orbit::RoadUser::Kind::Player, Me->GetActorLocation() - FVector(0, 0, 90), Me->GetVelocity(), FMath::DegreesToRadians(float(Me->GetActorRotation().Yaw)), {0.25f, 0.25f});
+		const FVector Speed = Me->GetVelocity();
+		Free.Add({1, orbit::RoadUser::Kind::Player, OrbitMap::FromUnreal(Me->GetActorLocation() - FVector(0, 0, 90)), {float(Speed.X * 0.01), float(Speed.Y * 0.01)},
+			FMath::DegreesToRadians(float(Me->GetActorRotation().Yaw)), {0.25f, 0.25f}});
 	}
-	for (const AOrbitVehicle* V : Loose)
+	for (const AOrbitVehicle* V : Loose) { Free.Add(UserOf(*V, V->GetVelocity())); }
+}
+
+/** What the rules drive is on rails, so it would stop whatever runs into it like a wall. The physics takes it a moment before it is hit. */
+void AOrbitTraffic::Loosen(float DeltaSeconds)
+{
+	TArray<AOrbitVehicle*> Hit;
+	for (const auto& S : Shown)
 	{
-		const orbit::Vec3 Size = V->Shape().size;
-		Add(V->GetUniqueID(), orbit::RoadUser::Kind::Vehicle, V->GetActorLocation(), V->GetVelocity(), FMath::DegreesToRadians(OrbitVehicleAxes::NoseYaw(V->GetActorRotation())),
-			{Size.z * 0.5f, Size.x * 0.5f});
+		AOrbitVehicle* V = S.Value;
+		if (!V) { continue; }
+		const orbit::RoadUser User = UserOf(*V, V->Nose() * V->State.speed * 100);
+		const auto Comes = [&User, DeltaSeconds](const orbit::RoadUser& U) { return U.kind == orbit::RoadUser::Kind::Vehicle && orbit::willHit(U, User, 0.1f + DeltaSeconds); };
+		if (V->GetMode() == EOrbitVehicleMode::Free || Free.ContainsByPredicate(Comes)) { Hit.Add(V); }
+	}
+	for (AOrbitVehicle* V : Hit)
+	{
+		if (V->GetMode() == EOrbitVehicleMode::Guided) { V->SetMode(EOrbitVehicleMode::Free, V->Nose() * V->State.speed * 100); }
+		Release(V);
+		Free.Add(UserOf(*V, V->GetVelocity()));
 	}
 }
 
@@ -146,12 +176,18 @@ void AOrbitTraffic::Tick(float DeltaSeconds)
 	{
 		if (!S.bNear) { return; }
 		There.Add(S.At);
+		if (!RoadsRead.Contains(S.At))
+		{
+			RoadsRead.Add(S.At);
+			Roads.readSquare(S.At.X, S.At.Y, S.Arrays);
+		}
 		if (!Squares.Contains(S.At)) { Rules->addSquare(S.At.X, S.At.Y, orbit::placesOf(S.Arrays)); }
 	});
 	for (const FIntPoint& At : Squares) { if (!There.Contains(At)) { Rules->removeSquare(At.X, At.Y); } }
 	Squares = MoveTemp(There);
 
 	Look();
+	Loosen(DeltaSeconds);
 
 	orbit::TrafficSettings How;
 	How.most = CVarDriving.GetValueOnGameThread();
@@ -189,7 +225,6 @@ void AOrbitTraffic::Show(const orbit::TrafficCar& Car, float DeltaSeconds)
 	const TObjectPtr<AOrbitVehicle>* Found = Shown.Find(Car.id);
 	AOrbitVehicle* V = Found ? Found->Get() : nullptr;
 	if (!V) { return; }
-	if (V->GetMode() == EOrbitVehicleMode::Free) { Release(V); return; }                 // it was hit since the last frame
 	// The nose is -y: heading first, then nose up about x, then the left side (-x) up about y.
 	const FQuat Yaw(OrbitVehicleAxes::FromNoseYaw(FMath::RadiansToDegrees(Car.heading)));
 	const FQuat Pitch(FVector::ForwardVector, Car.pitch), Roll(FVector::RightVector, Car.roll);

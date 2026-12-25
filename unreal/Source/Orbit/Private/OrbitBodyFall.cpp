@@ -186,6 +186,7 @@ void AOrbitPlayer::Travel(const FVector& Ground, float Yaw)
 	if (Riding)
 	{
 		Riding->SetActorLocationAndRotation(Ground + FVector(0, 0, 40), OrbitVehicleAxes::FromNoseYaw(Yaw), false, nullptr, ETeleportType::ResetPhysics);
+		orbit::vehicle::dry(Riding->State);
 		NoseWas = Yaw;
 	}
 	else

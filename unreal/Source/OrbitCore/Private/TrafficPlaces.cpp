@@ -112,4 +112,15 @@ float boxGap(Vec2 a, Vec2 u, Vec2 ha, Vec2 b, Vec2 v, Vec2 hb)
 	return std::max({std::abs(dot(d, u)) - ha.x - hb.x * c - hb.y * s, std::abs(dot(d, u2)) - ha.y - hb.x * s - hb.y * c,
 		std::abs(dot(d, v)) - hb.x - ha.x * c - ha.y * s, std::abs(dot(d, v2)) - hb.y - ha.x * s - ha.y * c});
 }
+
+bool willHit(const RoadUser& a, const RoadUser& b, float seconds)
+{
+	const Vec2 closing = b.speed - a.speed;
+	if (length(closing) < 0.5f || std::abs(a.at.y - b.at.y) > 2.5f) { return false; }
+	const auto gap = [&](float t) { return boxGap(a.at.flat(), turned(a.heading), a.half, b.at.flat() + closing * t, turned(b.heading), b.half); };
+	const float now = gap(0);
+	const int steps = std::max(1, static_cast<int>(std::ceil(length(closing) * seconds)));     // a metre at a time: nothing is thinner than a motorbike with its rider
+	for (int i = 1; i <= steps; ++i) { if (const float g = gap(seconds * static_cast<float>(i) / static_cast<float>(steps)); g < 0 && g < now) { return true; } }
+	return false;
+}
 }
