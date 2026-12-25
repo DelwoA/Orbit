@@ -30,8 +30,12 @@ bool UOrbitMake::MakeLand(const FString& HeightFile, int32 Across, int32 Down, F
 	FMemory::Memcpy(Heights.GetData(), Raw.GetData(), Raw.Num());
 	Raw.Empty();
 
-	const double Step = 25600.0 / (Quads * Sections);
-	ALandscape* Land = World->SpawnActor<ALandscape>(FVector(CornerMetres.X * 100, CornerMetres.Y * 100, 0), FRotator::ZeroRotator);
+	// Metal draws with a scale that has 15 bits for its number (FCompressedTransform): steps of 1/128 here. The exact scale is rounded down, each square is
+	// drawn 3.4 mm too small, and the sky shines through between them. This one is rounded up, so they overlap by 5 mm. The land grows from its
+	// middle, by 3 cm at the edge of the map.
+	const double Exact = 25600.0 / (Quads * Sections), Step = (FMath::FloorToDouble(Exact * 128) + 0.52) / 128;
+	const double Grown = (Step - Exact) * Quads * Sections * 0.5;
+	ALandscape* Land = World->SpawnActor<ALandscape>(FVector(CornerMetres.X * 100 - Grown * Across, CornerMetres.Y * 100 - Grown * Down, 0), FRotator::ZeroRotator);
 	// A height step is 1/128 of the scale in centimetres. land.py uses 512 steps for a metre.
 	Land->SetActorRelativeScale3D(FVector(Step, Step, 100.0 * 128 / 512));
 	Land->LandscapeMaterial = Material;
