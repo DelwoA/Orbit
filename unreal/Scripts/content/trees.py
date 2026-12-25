@@ -25,24 +25,25 @@ def material(name, leaf):
     seed, bend, world = number(4, 0.5), g.node("TextureCoordinate", coordinate_index=1), g.node("WorldPosition")
     inputs = dict(Skin=g.vector("Skin", (1, 1, 1, 0)), Map=g.vector("Map", (1, 0.6, 0, 0)), Mean=g.vector("Mean", (1, 1, 1, 0)), Uv=g.node("TextureCoordinate"), Bend=bend,
                   Vertex=(g.node("VertexColor"), ""), Red=number(0, 0.5), Green=number(1, 0.5), Blue=number(2, 0.5), Wear=number(3, 0.2), Seed=seed,
-                  N=g.node("VertexNormalWS"), World=world, Wet=g.shared(shared, "Wet"), Back=g.node("TwoSidedSign"),
+                  N=g.node("VertexNormalWS"), World=world, Eye=g.node("CameraPositionWS"), Wet=g.shared(shared, "Wet"), Back=g.node("TwoSidedSign"),
                   Diffuse=g.texture("Diffuse", white, SAMPLER.SAMPLERTYPE_COLOR), Bumps=g.texture("Bumps", flat, SAMPLER.SAMPLERTYPE_NORMAL),
                   Arm=g.texture("Arm", oc.assets.load_asset("/Game/Land/T_Noise"), SAMPLER.SAMPLERTYPE_LINEAR_COLOR))
     c = g.custom("""
-const FOrbitPlantLook L = OrbitPlant(Skin, Map, Mean.rgb, Uv, Bend, Vertex.rgb, float3(Red, Green, Blue), Wear, Seed, normalize(N) * Back, WSDemote(World) * 0.01, Wet, Back,
+const FOrbitPlantLook L = OrbitPlant(Skin, Map, Mean.rgb, Uv, Bend, Vertex.rgb, float3(Red, Green, Blue), Wear, Seed, normalize(N) * Back, WSDemote(World) * 0.01, length(LWCToFloat(Eye) - LWCToFloat(World)) * 0.01, Wet, Back,
 	Diffuse, DiffuseSampler, Bumps, BumpsSampler, Arm, ArmSampler);
 Normal = L.Normal;
 Through = L.Through;
 Rough = L.Rough;
 Occlusion = L.Occlusion;
-return L.Color;""", inputs, F3, dict(Normal=F3, Through=F3, Rough=F1, Occlusion=F1), ["/Orbit/Plant.ush"], "OrbitPlant")
+Specular = L.Specular;
+return L.Color;""", inputs, F3, dict(Normal=F3, Through=F3, Rough=F1, Occlusion=F1, Specular=F1), ["/Orbit/Plant.ush"], "OrbitPlant")
     g.material.set_editor_property("tangent_space_normal", False)
     for key in ("used_with_instanced_static_meshes", "used_with_nanite"):
         g.material.set_editor_property(key, True)
     if leaf:
         g.material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         g.to(c, "Through", "MP_SUBSURFACE_COLOR")
-    for pin, prop in (("", "BASE_COLOR"), ("Normal", "NORMAL"), ("Rough", "ROUGHNESS"), ("Occlusion", "AMBIENT_OCCLUSION")):
+    for pin, prop in (("", "BASE_COLOR"), ("Normal", "NORMAL"), ("Rough", "ROUGHNESS"), ("Occlusion", "AMBIENT_OCCLUSION"), ("Specular", "SPECULAR")):
         g.to(c, pin, "MP_" + prop)
     wind = g.custom("return OrbitWind(WSDemote(World), Bend, Own.z, Seed, Time, Wind);",
                     dict(World=world, Bend=bend, Own=g.node("LocalPosition"), Seed=seed, Time=g.node("Time"), Wind=g.shared(shared, "Wind")), F3, include=["/Orbit/Plant.ush"], name="OrbitWind")

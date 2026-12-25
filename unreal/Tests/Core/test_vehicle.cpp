@@ -552,6 +552,18 @@ TEST(vehicle_inner_wheel_turns_more)
 	CHECK(ackermann(0, 2.5f, 0.7f) == 0);
 }
 
+/** Shoulders are 0.46 m wide. The passengers of the bus once sat half outside its wall. */
+TEST(vehicle_everybody_sits_inside_the_walls)
+{
+	for (int i = 0; i < All; ++i)
+	{
+		const VehicleShape& s = shape(Kind(i));
+		if (model(Kind(i)).twoWheels) { continue; }
+		CHECK(s.size.x / 2 - std::abs(s.driver.x) > 0.25f);
+		for (const Vec3& p : s.passengers) { CHECK(s.size.x / 2 - std::abs(p.x) > 0.25f); }
+	}
+}
+
 TEST(vehicle_lists_agree)
 {
 	for (int i = 0; i < All; ++i)

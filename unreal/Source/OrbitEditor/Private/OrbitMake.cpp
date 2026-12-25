@@ -133,6 +133,7 @@ UStaticMesh* UOrbitMake::MakeMesh(const FString& File, const FString& Asset, con
 	FMeshNaniteSettings Nanite = Mesh->GetNaniteSettings();
 	Nanite.bEnabled = bNanite;
 	if (bTwoSets) { Nanite.ShapePreservation = ENaniteShapePreservation::PreserveArea; }             // plants: far leaves grow a little, or the crown would thin out
+	if (bAlone) { Nanite.NormalPrecision = 12; }                 // vehicles: with the usual 8 bits the sun on a smooth roof breaks up into cracks
 	Mesh->SetNaniteSettings(Nanite);
 	Mesh->SetImportVersion(EImportStaticMeshVersion::LastVersion);
 	Mesh->CreateBodySetup();

@@ -112,7 +112,9 @@ SPEC = {
         passengers=rows((0.36, -0.02, 0.47), 0.80), plates={"front": (0.33, 2.157, 0.0), "back": (0.53, -2.194, 0.26)},
         lamps=[("front", 0.66, 2.0, 0.68, -1), ("turn", 0.72, 1.95, 0.66, -1), ("turn", 0.75, -2.05, 0.85, 1), ("reverse", 0.60, -2.1, 0.80, 1)]),
 }
-SPEC["bus"]["passengers"] = [(x, y, 1.02) for y in (2.6, 1.8, 1.0, 0.2, -0.6, -1.4, -2.2, -3.0, -3.8) for x in (-0.95, -0.5, 0.5, 0.95)]
+# On the benches of the model, which go up towards the back. The wall is 1.05 m from the middle, so shoulders have to stay within that.
+SPEC["bus"]["passengers"] = [(x, y, z) for y, z in ((2.95, 1.19), (2.35, 1.13), (1.80, 0.98), (1.07, 0.98), (0.39, 0.98), (-0.34, 0.98), (-1.05, 1.13), (-1.72, 1.38), (-2.41, 1.38))
+                             for x in (-0.78, -0.35, 0.35, 0.78)]
 
 GLASS = ["window_glass", "lamp_glass", "tuktuk_shield"]
 

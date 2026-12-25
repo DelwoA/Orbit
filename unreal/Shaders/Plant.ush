@@ -17,11 +17,11 @@ float3 OrbitWind(float3 At, float2 Bend, float High, float Seed, float Time, flo
 struct FOrbitPlantLook
 {
 	float3 Color, Normal, Through;
-	float Rough, Occlusion;
+	float Rough, Occlusion, Specular;
 };
 
-/** Skin: colour, and whether the instance colours it (its colour is a factor round one). Map: metres for one repeat, roughness, light through a leaf, whether the texture is an atlas. */
-FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, float2 Bend, float3 Vertex, float3 Tint, float Wear, float Seed, float3 N, float3 At,
+/** Skin: colour, and whether the instance colours it (its colour is a factor round one). Map: metres for one repeat, roughness, light through a leaf, whether the texture is an atlas. Far: metres from the camera. */
+FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, float2 Bend, float3 Vertex, float3 Tint, float Wear, float Seed, float3 N, float3 At, float Far,
 	float Wet, float Back, Texture2D Diffuse, SamplerState DiffuseSampler, Texture2D Bumps, SamplerState BumpsSampler, Texture2D Arm, SamplerState ArmSampler)
 {
 	FOrbitPlantLook L;
@@ -32,6 +32,8 @@ FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, floa
 	if (Map.z > 0) { L.Color = lerp(L.Color, float3(0.30, 0.22, 0.06), saturate(0.6 * Wear * (0.4 + Bend.x * 0.8))); }
 	L.Rough = Map.y + (M.g - 0.5) * 0.3;
 	L.Occlusion = M.r;
+	// The leaves of a crown shine each their own way. A far palm has one sheet for a whole side of a frond, which would throw the sun back like a mirror: white palms.
+	L.Specular = Map.z > 0 ? lerp(0.35, 0.06, smoothstep(30, 90, Far)) : 0.5;
 
 	const float3 Dx = ddx(At), Dy = ddy(At), R1 = cross(Dy, N), R2 = cross(N, Dx);
 	const float Det = dot(Dx, R1);
