@@ -140,6 +140,13 @@ void AOrbitSky::SetWeather(EOrbitWeather To, bool bNow)
 void AOrbitSky::SetHour(float NewHour)
 {
 	Hour = FMath::Fmod(NewHour + 24, 24.0f);
+	// Unreal works out bounced light a little at a time. After a jump into the night the walls would glow with the light of the day for a minute.
+	const float Jump = FMath::Abs(Hour - LitHour);
+	if (FMath::Min(Jump, 24 - Jump) > 0.7f)
+	{
+		LitHour = Hour;
+		if (IConsoleVariable* Forget = IConsoleManager::Get().FindConsoleVariable(TEXT("r.LumenScene.SurfaceCache.Reset"))) { Forget->Set(1); }
+	}
 	Apply();
 }
 
@@ -154,6 +161,7 @@ void AOrbitSky::Tick(float DeltaSeconds)
 			Hour -= 24;
 			Day = Day % 365 + 1;
 		}
+		LitHour = Hour;
 	}
 	const bool bRains = Weather == EOrbitWeather::Rain;
 	Cover = FMath::FInterpConstantTo(Cover, CoverOf(Weather), DeltaSeconds, 0.02f);

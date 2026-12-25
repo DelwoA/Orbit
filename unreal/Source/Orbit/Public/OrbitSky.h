@@ -50,6 +50,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<class UMaterialParameterCollection> Shared;
 
 	float Cover = 0.4f, Storm = 0, Rain = 0, Wetness = 0, Darkness = 0, SunHeight = 0, Flash = 0;
+	float LitHour = 16.2f;                       // the hour that the bounced light knows
 	float SinceStrike = 100;                     // seconds
 	uint32 Strike = 0;                           // differs for each one
 };
