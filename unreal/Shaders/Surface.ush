@@ -245,7 +245,7 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	// ---- Rain ----
 	float Reached = 0;
 	BRANCH
-	if (Wet > 0.01)
+	if (Wet > 0.01 && S.Worn.z >= 0)               // below zero: it stands under a roof
 	{
 		// On walls it runs down in narrow streaks: hardly any just below the eaves, most at the foot.
 		const float2 Down = float2(1 / 1.7, 1 / 13.0);
@@ -261,6 +261,8 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	L.Mask = 1;
 
 	// ---- Slots that are more than a surface ----
+	// Under a roof lamps and screens are on by day too. Extra is 2 for a lamp of a building that hangs in a shop.
+	const float On = S.Worn.z < 0 || Extra > 1.5 ? 1 : Night;
 	if (Kind == 1)
 	{
 		// V of the models runs down.
@@ -277,11 +279,11 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	}
 	else if (Kind == 2)
 	{
-		L.Emit = S.Light.rgb * max(Extra, S.Light.a) * Night * 5200;
+		L.Emit = S.Light.rgb * max(min(Extra, 1), S.Light.a) * On * 5200;
 	}
 	else if (Kind == 4)
 	{
-		L.Emit = L.Color * Extra * (Night * 420);
+		L.Emit = L.Color * min(Extra, 1) * (On * 420);
 	}
 	else if (Kind == 5)
 	{
@@ -289,9 +291,9 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 		const float Lens = floor(Extra / 1000), Group = floor(fmod(Extra, 1000) / 100), Ahead = fmod(Extra, 100);
 		const float Now = fmod(Clock + Ahead - 30 * Group + 120, 60);
 		const float Shows = Now < 24 ? 2 : Now < 27 ? 1 : 0;
-		const float On = abs(Lens - Shows) < 0.5 ? 1 : 0;
-		L.Color *= lerp(0.15, 1, On);
-		L.Emit = Tint * On * lerp(9000, 1400, Night);
+		const float Lit = abs(Lens - Shows) < 0.5 ? 1 : 0;
+		L.Color *= lerp(0.15, 1, Lit);
+		L.Emit = Tint * Lit * lerp(9000, 1400, Night);
 	}
 	L.Color = saturate(L.Color);
 	L.Rough = clamp(L.Rough, 0.03, 1);
