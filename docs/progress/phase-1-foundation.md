@@ -3,7 +3,7 @@
 The Unreal project, the real land and roads in it, and a way to look at them.
 
 <!-- progress:summary:start -->
-**Tasks: 7 of 8 done (87%). Open must-fix: 0. Open later: 0.**
+**Tasks: 8 of 8 done (100%). Open must-fix: 0. Open later: 0.**
 <!-- progress:summary:end -->
 
 ## Tasks
@@ -18,7 +18,7 @@ The Unreal project, the real land and roads in it, and a way to look at them.
 
 - [x] 1.5 The roads: asphalt, gravel and concrete with their edges, wear and markings. Done in #8.
 
-- [ ] 1.6 The world loads around the player without stopping the game.
+- [x] 1.6 The world loads around the player without stopping the game. Done in #8.
 
 - [x] 1.7 A camera tour that takes pictures and measures frame times, for every later check. Done in #8.
 

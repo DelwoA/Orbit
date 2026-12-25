@@ -49,6 +49,8 @@ The Godot game in `game/` stays the public version until the Unreal one does eve
 | `uv run python build_world.py --unreal`, from `pipeline/` | makes only the map again, for example after a [correction by hand](another-town.md) |
 | `Scripts/python.sh parts.py kit Window` | makes some of the content again, here the windows of the houses |
 | `Scripts/tour.sh Tests/Tours/piliyandala.json <folder> [-measure=3]` | starts the game, goes to each stop, saves pictures and frame times |
+| `Scripts/tour.sh Tests/Tours/fleet.json <folder>` | a drive that acts: takes each vehicle, drives it, waits at the traffic lights, looks for animals. It writes `checks.txt` with "ok" or "WRONG". The words such drives know stand in `OrbitBodyDo.cpp` |
+| `uv run python unreal/inside_test.py`, from `pipeline/` | looks whether the goods of the shops are the right way round and their print can be read |
 
 ## The map in Unreal
 

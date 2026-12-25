@@ -3,14 +3,14 @@
 The Unreal version takes the place of the Godot one.
 
 <!-- progress:summary:start -->
-**Tasks: 1 of 5 done (20%). Open must-fix: 0. Open later: 0.**
+**Tasks: 3 of 5 done (60%). Open must-fix: 0. Open later: 0.**
 <!-- progress:summary:end -->
 
 ## Tasks
 
-- [ ] 8.1 Everything the Godot game does is there, checked against a list.
+- [x] 8.1 Everything the Godot game does is there, checked against a list. Done in #8.
 
-- [ ] 8.2 Reports: how accurate the map is, how fast it runs, what is still missing.
+- [x] 8.2 Reports: how accurate the map is, how fast it runs, what is still missing. Done in #8.
 
 - [x] 8.3 A last Godot version that keeps M1 Macs from being offered a game they cannot run. Done in #9, published as 0.2.4.
 

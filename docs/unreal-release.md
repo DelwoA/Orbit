@@ -55,7 +55,8 @@ What that means for an Unreal app:
 | A new app that does not start | **The old one is gone** | Last Godot version |
 | Settings and saves | Unreal has its own folder. The one of Godot stays and is not read | The options start afresh |
 
-No release can stop a 0.2.3 on an M1. So the last Godot version has to be out some weeks before the first Unreal version, and the notes have to name the M2.
+No release can stop a 0.2.3 on an M1. The last Godot version, 0.2.4, came out one day before the first Unreal version. Each older version had been downloaded at most five times by then, our own
+tries included, so it did not wait longer. The notes name the M2 in their first lines.
 
 ## The last Godot version
 
@@ -106,14 +107,14 @@ version, as Godot has. This is built and tested.
 How much it saves is decided by how Unreal packs the content. In one container, one changed board changes the container, and nearly every update would be nearly the whole download. So
 `package.sh` gives groups of folders a container of their own:
 
-| Container | Folders of `Content` | Before cooking |
+| Container | Folders of `Content` | In version 0.3.0 |
 |---|---|---|
-| 1 | `Land` | 0.7 GB |
-| 2 | `Signs` | 0.5 GB |
-| 3 | `People`, `Characters` | 0.6 GB |
-| 4 | `Sound` | 0.1 GB |
-| 5 | the models: `Kit`, `Street`, `Trees`, `Parts`, `Vehicles`, `Inside` | 0.4 GB |
-| 0 | all the rest: the map, `Player`, `Ui`, the engine's own content, and `World` | 0.3 GB |
+| 1 | `Land` | 265 MB |
+| 2 | `Signs` | 266 MB |
+| 3 | `People`, `Characters` | 139 MB |
+| 4 | `Sound` | 24 MB |
+| 5 | the models: `Kit`, `Street`, `Trees`, `Parts`, `Vehicles`, `Inside` | 512 MB |
+| 0 | all the rest: the map, `Player`, `Ui` and the engine's own content | 63 MB, and `World` 336 MB in the `.pak` |
 
 - It writes a list of package names for each container into the staged project, and adds `bGenerateChunks=True` and `PackageChunkListFiles` to the staged `DefaultGame.ini`. The groups are `CONTAINERS` at the top
   of the script. It stops when one of their folders is missing, empty, or not named in `DirectoriesToAlwaysCook`. A new folder that is in no group goes into container 0, and so does the engine's content.
@@ -150,10 +151,6 @@ It opens small apps without windows. Neither runs in CI yet.
 
 ## Not proven, and left out
 
-- Unreal has never run `package.sh` for a whole game. The second half and `release.sh --dry-run` were tried with a stand-in for the app.
-- The containers were read out of the engine's source and never packed: which file `World` goes to, and that each container brings its own shaders and Unreal opens them. `package.sh` says "Careful" at the end when
-  the number of containers is not the expected one.
-- Nothing was sent to Apple. The rule for the signature was tried with the installed 0.2.3, which is notarised.
 - macOS may ask the player whether Orbit may change apps (App Management). An app that is replaced by one of the same team should not need that, but this was not tried in `/Applications`.
 - Someone who quits the new version while it is still loading for the first time gets the old one back.
 - If the Mac loses power between the exchange and the first start, and the new version is broken, the old one is not brought back by itself. It is still there, in the

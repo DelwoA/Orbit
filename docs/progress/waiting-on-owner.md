@@ -10,6 +10,10 @@ None open.
 
 - [ ] later: sign in to your Epic account in the Unreal editor when asked, for the MetaHuman people (phase 3). Until then the game uses Epic's mannequin for the player and the Rocketbox people on the street.
 
+- [ ] later: listen to the game on speakers or headphones. Its sounds were only measured, nobody has heard them.
+- [ ] later: have somebody who reads Sinhala and somebody who reads Tamil look over the menus, road names and boards. We translated them.
+- [ ] later: try a gamepad. The buttons are set up, but nobody has held one.
+
 ## Release approvals
 
 None open.

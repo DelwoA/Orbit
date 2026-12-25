@@ -5,17 +5,17 @@ Orbit moves from Godot to Unreal Engine 5.9. The Godot game in `game/` stays the
 <!-- progress:summary:start -->
 | Phase | Tasks done | Progress | Open must-fix | Open later |
 |---|---|---|---|---|
-| [Phase 1: Foundation](phase-1-foundation.md) | 7 of 8 | 87% | 0 | 0 |
-| [Phase 2: One square kilometre of Piliyandala](phase-2-town-square.md) | 6 of 11 | 54% | 0 | 0 |
-| [Phase 3: The player](phase-3-player.md) | 0 of 6 | 0% | 0 | 0 |
-| [Phase 4: Vehicles](phase-4-vehicles.md) | 0 of 6 | 0% | 0 | 0 |
-| [Phase 5: A living town](phase-5-life.md) | 0 of 7 | 0% | 0 | 0 |
-| [Phase 6: The whole map](phase-6-whole-map.md) | 4 of 6 | 66% | 0 | 0 |
-| [Phase 7: The rest of the game](phase-7-game.md) | 0 of 6 | 0% | 0 | 0 |
-| [Phase 8: Checked and released](phase-8-release.md) | 1 of 5 | 20% | 0 | 0 |
+| [Phase 1: Foundation](phase-1-foundation.md) | 8 of 8 | 100% | 0 | 0 |
+| [Phase 2: One square kilometre of Piliyandala](phase-2-town-square.md) | 11 of 11 | 100% | 0 | 0 |
+| [Phase 3: The player](phase-3-player.md) | 5 of 6 | 83% | 0 | 0 |
+| [Phase 4: Vehicles](phase-4-vehicles.md) | 4 of 6 | 66% | 0 | 0 |
+| [Phase 5: A living town](phase-5-life.md) | 7 of 7 | 100% | 0 | 0 |
+| [Phase 6: The whole map](phase-6-whole-map.md) | 6 of 6 | 100% | 0 | 0 |
+| [Phase 7: The rest of the game](phase-7-game.md) | 5 of 6 | 83% | 0 | 0 |
+| [Phase 8: Checked and released](phase-8-release.md) | 3 of 5 | 60% | 0 | 0 |
 | [Phase 9: The graphics pass](phase-9-graphics.md) | 0 of 10 | 0% | 0 | 0 |
 
-Waiting on the owner: 1 open ([waiting-on-owner.md](waiting-on-owner.md)). Backlog: 0 must-fix, 0 later ([backlog.md](backlog.md)).
+Waiting on the owner: 4 open ([waiting-on-owner.md](waiting-on-owner.md)). Backlog: 0 must-fix, 0 later ([backlog.md](backlog.md)).
 <!-- progress:summary:end -->
 
 Being built right now: the open pull requests.
@@ -29,4 +29,4 @@ Being built right now: the open pull requests.
 
 ## Releases
 
-None of the Unreal version yet. The Godot version is at 0.2.4, its last one: it only offers the Unreal version to Macs that can run it.
+The first Unreal version is 0.3.0, made from #8. The Godot version ended with 0.2.4: it offers the Unreal version only to Macs that can run it. All versions are on the [releases page](https://github.com/DelwoA/Orbit/releases).
