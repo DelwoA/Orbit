@@ -291,18 +291,18 @@ void step(const VehicleModel& m, VehicleState& s, const Body& start, const Contr
 	changeGears(m, s, c, c.throttle, dt);
 	if (m.gearbox.kind == Gears::Cvt) { turnRatio(m, s, dt); }
 	float throttle = s.changing > 0 || !s.running ? 0 : c.throttle;
-	if (m.tractionControl)
+	// Keys know only full throttle. A driver without traction control eases off when the tail swings out.
+	const Vec3 tail = start.speed + cross(start.spin, turn.turn(Vec3{0, 0, m.wheelbase * 0.5f}));
+	const bool swings = c.keys && !m.twoWheels && std::abs(dot(tail, right)) > 0.04f * std::max(std::abs(s.speed), 8.f);
+	bool spins = false;
+	for (int i = 0; i < m.wheelCount && (m.tractionControl || swings); ++i)
 	{
-		bool spins = false;
-		for (int i = 0; i < m.wheelCount; ++i)
-		{
-			const size_t n = static_cast<size_t>(i);
-			const Axle& a = m.axles[static_cast<size_t>(m.wheels[n].axle)];
-			spins = spins || (a.drives > 0 && s.wheels[n].onGround && std::abs(s.wheels[n].along) > 1.1f * bestSlip(a.tyre, gripOf(contacts[n].surface, contacts[n].wet)));
-		}
-		s.cut = clamp01(s.cut + dt * (spins ? 9.f : -3.f));
-		throttle *= 1 - 0.95f * s.cut;
+		const size_t n = static_cast<size_t>(i);
+		const Axle& a = m.axles[static_cast<size_t>(m.wheels[n].axle)];
+		spins = spins || (a.drives > 0 && s.wheels[n].onGround && std::abs(s.wheels[n].along) > 1.1f * bestSlip(a.tyre, gripOf(contacts[n].surface, contacts[n].wet)));
 	}
+	s.cut = clamp01(s.cut + dt * (spins ? 9.f : -3.f));
+	throttle *= 1 - 0.95f * s.cut;
 	s.lean = std::atan2(-right.y, up.y);
 	bool rides = false;
 	if (!m.twoWheels) { steerCar(m, s, c, grip, dt); }

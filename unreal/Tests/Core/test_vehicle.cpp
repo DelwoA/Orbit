@@ -259,6 +259,33 @@ TEST(vehicle_runs_straight_without_steering)
 	}
 }
 
+// Keys know only full throttle: on a wet road or on grass no vehicle may turn round because of it.
+TEST(vehicle_does_not_spin_at_full_throttle)
+{
+	for (int i = 0; i < All; ++i)
+	{
+		if (model(static_cast<Kind>(i)).twoWheels) { continue; }
+		for (const auto& [surface, wet] : {std::pair{Surface::Asphalt, 1.f}, std::pair{Surface::Laterite, 1.f}, std::pair{Surface::Grass, 0.f}, std::pair{Surface::Grass, 1.f}})
+		{
+			Drive d(static_cast<Kind>(i));
+			d.surface = surface;
+			d.wet = wet;
+			d.run(1);
+			float most = 0;
+			for (int k = 0; k < 1200; ++k)
+			{
+				if (k % 120 == 60) { d.body.spin.y += k / 120 % 2 ? -0.2f : 0.2f; }         // the road is never quite even
+				pedals(d.c, 1, d.speed());
+				d.once();
+				if (length(d.body.speed) > 3) { most = std::max(most, std::atan2(std::abs(dot(d.body.speed, d.body.turn.turn({1, 0, 0}))), d.speed())); }
+			}
+			CHECK(most < 0.3f);
+			CHECK(d.kmh() > 15);
+			if (most >= 0.3f || d.kmh() <= 15) { std::printf("  ... %s on ground %d, wet %g: %g degrees off its way, %g km/h\n", d.m.name, static_cast<int>(surface), wet, most * 180 / Pi, d.kmh()); }
+		}
+	}
+}
+
 TEST(vehicle_never_gains_energy)
 {
 	for (int i = 0; i < All; ++i)
