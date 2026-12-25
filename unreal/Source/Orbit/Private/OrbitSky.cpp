@@ -230,11 +230,11 @@ void AOrbitSky::Apply()
 	Sun->SetLightingChannels(bUp, false, false);
 	Sun->SetIndirectLightingIntensity(bUp ? 1.0f : 0.0f);        // bounced light does not look at the channel
 	Sun->SetVolumetricScatteringIntensity(bUp ? 1.0f : 0.0f);
-	// Four times a real full moon, or a screen shows nothing at all. Lightning borrows its light: it comes from another side each time, and it has to
+	// Sixteen times a real full moon: with less, a screen shows a road without lamps as plain black. Lightning borrows its light: it comes from another side each time, and it has to
 	// be far brighter by day to be seen.
 	const bool bFlash = Flash > 0.02f;
 	if (bFlash) { Moon->SetWorldRotation(FRotator(-35.0f - Strike % 25, Strike % 360, 0)); } else { TurnTo(Moon, ToMoon); }
-	Moon->SetIntensity(bFlash ? Flash * FMath::Lerp(20000.0f, 400.0f, Darkness) : FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) * Darkness);
+	Moon->SetIntensity(bFlash ? Flash * FMath::Lerp(20000.0f, 400.0f, Darkness) : FMath::Lerp(4.0f, 0.8f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) * Darkness);
 	Moon->SetVisibility(bFlash || (Darkness > 0.01f && ToMoon.y > 0));
 
 	// Under rain clouds the sky is grey, not white, and the street a little darker than an eye would make it.
