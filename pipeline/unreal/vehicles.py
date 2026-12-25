@@ -1,6 +1,6 @@
 """Blender: the vehicles for Unreal, at full detail. One glb for each, with named nodes, and vehicles.json that says where everything is.
 
-Usage, from the repository (vehicles_all.sh runs all of them):
+Usage, from the repository (unreal/Scripts/content.sh vehicles runs all of them):
   unreal/Scripts/gate.sh blender -b -P pipeline/unreal/vehicles.py -- <name> [name ...]
 
 Reads data/raw/glb/<name>.glb (credits in pipeline/model_credits.json), writes data/work/unreal/vehicles/. Then vehicle_look.py takes

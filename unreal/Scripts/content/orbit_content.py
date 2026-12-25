@@ -103,6 +103,50 @@ def meshes(folder, source, names, materials, words, panes=()):
         raise RuntimeError(f"not made: {failed}")
 
 
+def body(file, folder, name, skeleton):
+    """Imports an .fbx as the skeletal mesh /Game/<folder>/<name>, without materials. Without a skeleton it brings its own."""
+    how = unreal.FbxImportUI()
+    for key, value in (("automated_import_should_detect_type", False), ("mesh_type_to_import", unreal.FBXImportType.FBXIT_SKELETAL_MESH), ("original_import_type", unreal.FBXImportType.FBXIT_SKELETAL_MESH),
+                       ("import_as_skeletal", True), ("import_mesh", True), ("import_materials", False), ("import_textures", False), ("import_animations", False), ("create_physics_asset", False)):
+        how.set_editor_property(key, value)
+    if skeleton:
+        how.set_editor_property("skeleton", skeleton)
+    d = how.get_editor_property("skeletal_mesh_import_data")
+    for key, value in (("normal_import_method", unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS), ("convert_scene", True), ("force_front_x_axis", False), ("import_morph_targets", False),
+                       ("update_skeleton_reference_pose", False), ("preserve_smoothing_groups", False)):
+        d.set_editor_property(key, value)
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(file)), ("destination_path", f"/Game/{folder}"), ("destination_name", name), ("automated", True), ("replace_existing", True), ("save", False),
+                       ("factory", unreal.FbxFactory()), ("options", how)):
+        task.set_editor_property(key, value)
+    tools.import_asset_tasks([task])
+    mesh = assets.load_asset(f"/Game/{folder}/{name}")
+    if not isinstance(mesh, unreal.SkeletalMesh):
+        raise RuntimeError(f"{file} was not imported")
+    return mesh
+
+
+def wear(mesh):
+    """Gives a body the people's materials, by the names of its slots, and saves it when that changes something. A slot from the list is a copy, so a new list goes back."""
+    name, slots, changed = mesh.get_name(), [], False
+    for old in mesh.get_editor_property("materials"):
+        slot = str(old.get_editor_property("material_slot_name"))
+        m = assets.load_asset(f"/Game/People/Materials/MI_{slot}")
+        if not m:
+            raise RuntimeError(f"{name}: no material {slot}")
+        changed |= old.get_editor_property("material_interface") != m
+        new = old.copy()
+        new.set_editor_property("material_interface", m)
+        slots.append(new)
+    if changed:
+        mesh.set_editor_property("materials", slots)
+        if any(not s.get_editor_property("material_interface") for s in mesh.get_editor_property("materials")):
+            raise RuntimeError(f"{name}: a material did not stay")
+        assets.save_loaded_asset(mesh)
+        unreal.log(f"{name} wears {len(slots)} materials")
+    return slots
+
+
 class Graph:
     """Builds a material. Nodes are placed in rows only so that a person who opens it can read it."""
 

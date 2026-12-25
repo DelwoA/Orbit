@@ -1,11 +1,13 @@
-"""The player's movements. Run it with Scripts/python.sh player.py [dump] [clips]; without a word it does "clips".
+"""The player's movements and looks. Run it with Scripts/python.sh player.py [dump] [clips] [look]; without a word it does "clips" and "look".
 
 dump   writes the bones of Epic's mannequin and the movements that come with it to data/work/unreal/player/epic, for pipeline/unreal/player.py.
        Those files are Epic's content: they stay on this Mac and never go into the repository.
 clips  makes an AnimSequence in /Game/Player from each file that pipeline/unreal/player.py wrote, and copies player.json next to the map.
+look   makes the bodies in /Game/Player/Bodies from what pipeline/unreal/player_look.py and people_build.py wrote. They wear the materials of people.py.
 """
 import array
 import json
+import math
 import shutil
 import sys
 
@@ -16,6 +18,7 @@ from orbit_content import REPO, WORK
 
 SOURCE = WORK / "player"
 SKELETON = "/Game/Characters/Mannequins/Meshes/SK_Mannequin"
+PHYSICS = "/Game/Characters/Mannequins/Rigs/PA_Mannequin"
 ANIMS = "/Game/Characters/Mannequins/Anims"
 FPS = 30
 # Folders of the mannequin whose movements are looked at. The rifle and pistol ones are of no use to somebody with empty hands.
@@ -81,8 +84,46 @@ def clips():
     unreal.log(f"player: {made} of {len(facts['clips'])} movements made")
 
 
-words = sys.argv[1:] or ["clips"]
+def off_by(mesh, skeleton):
+    """How far a body rests from its skeleton: centimetres and degrees, of the worst bone. Movements would bend a body that rests in another way."""
+    how = unreal.AnimPoseEvaluationOptions()
+    how.set_editor_property("optional_skeletal_mesh", mesh)
+    own = pose_of.get_anim_pose_at_time(oc.assets.load_asset(f"{ANIMS}/Unarmed/MM_Idle"), 0, how)
+    rest = pose_of.get_reference_pose(skeleton)
+    far = turned = 0
+    for n in pose_of.get_bone_names(own):
+        a, b = pose_of.get_ref_bone_pose(own, n, WORLD), pose_of.get_ref_bone_pose(rest, n, WORLD)
+        far = max(far, a.translation.distance(b.translation))
+        turned = max(turned, abs(math.degrees(a.rotation.angular_distance(b.rotation))))
+    return far, turned
+
+
+def look():
+    skeleton, physics = oc.assets.load_asset(SKELETON), oc.assets.load_asset(PHYSICS)
+    files = sorted((SOURCE / "meshes").glob("*.fbx"))
+    for file in files:
+        name, path = file.stem, f"/Game/Player/Bodies/{file.stem}"
+        if oc.unchanged(path, file):
+            oc.wear(oc.assets.load_asset(path))
+            continue
+        mesh = oc.body(file, "Player/Bodies", name, skeleton)
+        far, turned = off_by(mesh, skeleton)
+        if far > 0.5 or turned > 1:
+            raise RuntimeError(f"{name} rests {far:.1f} cm and {turned:.1f} degrees away from the mannequin")
+        slots = oc.wear(mesh)
+        if not unreal.EditorSkeletalMeshLibrary.regenerate_lod(mesh, 3, True, False):
+            raise RuntimeError(f"{name}: no levels of detail")
+        mesh.set_editor_property("physics_asset", physics)
+        oc.made_from(mesh, file)
+        oc.assets.save_loaded_asset(mesh)
+        unreal.log(f"{name}: {len(slots)} materials, {far:.2f} cm and {turned:.2f} degrees from the mannequin at worst")
+    unreal.log(f"player: {len(files)} bodies")
+
+
+words = sys.argv[1:] or ["clips", "look"]
 if "dump" in words:
     dump()
 if "clips" in words:
     clips()
+if "look" in words:
+    look()
