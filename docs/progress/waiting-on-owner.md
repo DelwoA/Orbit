@@ -12,6 +12,8 @@ None.
 
 ## Release approvals
 
+- [ ] later: publish a last Godot version, 0.2.4, before the Unreal one. The installed 0.2.3 would offer the Unreal version to Macs with an M1, which cannot run it ([why](../unreal-release.md#what-version-023-does-with-a-new-release)).
+
 - [ ] later: publish the Unreal version when phase 8 is complete.
 
 ## Done
