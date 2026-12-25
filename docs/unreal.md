@@ -37,7 +37,7 @@ The Godot game in `game/` stays the public version until the Unreal one does eve
 6. **No fixed real people.** No faces, number plates or telephone numbers of real people.
 7. **Tests.** Each rule in `OrbitCore` has a test that names the mistake it catches. `unreal/Scripts/test_core.sh [part of a name]` runs them in seconds.
 
-8. **Builds use a copy.** `unreal/Scripts/build.sh` copies `unreal/Source` to `data/work/unreal/stage` and compiles it there, without the parts named in `unreal/Scripts/unfinished.txt`. So a half written file of one person does not stop the others. Take a part out of that list when it compiles. `Config`, `Shaders` and `Content` are links: a change to them needs no build.
+8. **Builds use a copy.** `unreal/Scripts/build.sh` copies `unreal/Source` to `data/work/unreal/stage` and compiles it there, without the parts named in `unreal/Scripts/unfinished.txt`. So a half written file of one person does not stop the others. Take a part out of that list when it compiles. `Config`, `Shaders` and `Content` are links: a change to them needs no build. With `ORBIT_COMMIT=HEAD` before `build.sh` and `tour.sh` the source comes from that commit and is compiled in `data/work/unreal/stage-commit`, whatever the others are writing.
 
 ## Commands
 
@@ -47,7 +47,7 @@ The Godot game in `game/` stays the public version until the Unreal one does eve
 | `Scripts/test_core.sh [part of a name]` | tests of the rules, without Unreal |
 | `Scripts/content.sh [step]` | makes everything in `Content` from the map and the models |
 | `Scripts/python.sh parts.py kit Window` | makes some of the content again, here the windows of the houses |
-| `Scripts/tour.sh Tests/Tours/first.json <folder>` | starts the game, goes to each stop, saves pictures and frame times |
+| `Scripts/tour.sh Tests/Tours/piliyandala.json <folder> [-measure=3]` | starts the game, goes to each stop, saves pictures and frame times |
 
 ## The map in Unreal
 
@@ -55,7 +55,11 @@ The area is 10,240 by 6,144 m, cut into 40 by 24 squares of 256 m. The origin is
 
 - **Land:** one Unreal landscape for the whole area, always loaded, with real heights. Its material reads for each square how far the next road edge is, the kind of surface, yards, tree cover, paddy and bare soil.
 - **Everything else** is made while you move: a worker thread reads the file of a square, `OrbitCore` turns it into a list of parts, and the game thread shows them as instances of modelled parts. A house is about 40 parts. This keeps the download small and lets one shop be changed without touching the others.
-- **Light:** Lumen for bounced light and reflections, virtual shadow maps, a real sky with sun and moon by date and time.
+- **Plants:** big trees stand where the satellite map of tree crowns has them, and the rules add more where it sees a roof of leaves that no single tree of the table explains. Species and garden plants are made up from what grows round Piliyandala. Grass is not part of a square: it grows in tiles of 32 m round the camera (`OrbitGrass`).
+- **Paddy fields:** the rice and the ground under it are made in two places, by the plant rules and by the shader of the land. Both read one rule for where a field is wet, green or ripe (`Shaders/Plots.ush`), and a test holds them together.
+- **Rain:** 6,000 streaks and 3,000 splashes round the camera, moved by the graphics card (`OrbitRain`). A small map of heights, made by looking down from the sky, keeps them from under roofs.
+- **Beyond the map:** a ring of tree tops, roofs and sea out to the horizon (`OrbitBeyond`). It is class D apart from the line of the coast. Walls nobody sees stand 3 m inside the edge.
+- **Light:** Lumen for bounced light and reflections, virtual shadow maps, a real sky with sun and moon by date and time. `OrbitSky` writes the weather (wet, rain, wind) into one set of numbers that all materials read.
 
 ### Parts
 

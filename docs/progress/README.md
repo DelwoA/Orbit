@@ -13,6 +13,7 @@ Orbit moves from Godot to Unreal Engine 5.9. The Godot game in `game/` stays the
 | [Phase 6: The whole map](phase-6-whole-map.md) | 0 of 6 | 0% | 0 | 0 |
 | [Phase 7: The rest of the game](phase-7-game.md) | 0 of 6 | 0% | 0 | 0 |
 | [Phase 8: Checked and released](phase-8-release.md) | 0 of 5 | 0% | 0 | 0 |
+| [Phase 9: The graphics pass](phase-9-graphics.md) | 0 of 10 | 0% | 0 | 0 |
 
 Waiting on the owner: 2 open ([waiting-on-owner.md](waiting-on-owner.md)). Backlog: 0 must-fix, 0 later ([backlog.md](backlog.md)).
 <!-- progress:summary:end -->
