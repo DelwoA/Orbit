@@ -206,6 +206,22 @@ def by_chunk(rows, x=0, z=2):
     return {tuple(key[a]): rows[a:b] for a, b in zip(edge, edge[1:])}
 
 
+def write_graph(roads, ground):
+    """The road network for traffic and for the way on the map. Returns a row for every traffic light, and the names of the roads."""
+    nodes, edges = rd.traffic_graph(roads, ground)
+    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
+    starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
+    names = sorted({e["name"] for e in edges})
+    where = {n: k for k, n in enumerate(names)}
+    write_arrays(OUT / "graph.bin", dict(
+        nodes=nodes.astype(np.float32), pts=np.vstack([e["pts"] for e in edges]).astype(np.float32),
+        edges=np.array([[e["a"], e["b"], starts[k], len(e["pts"]), e["rank"], e["oneway"], where[e["name"]], e["elevated"]]
+                        for k, e in enumerate(edges)], np.int32),
+        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32), lights=lights))
+    log(f"{len(nodes)} junctions, {len(edges)} road links")
+    return light_rows, names
+
+
 def draw_map(roads, buildings, water, paddy, chm, path, size=6144):
     """The in-game map, about 1.7 m per pixel."""
     k = size / (-2 * tr.X0)
@@ -267,6 +283,10 @@ def main():
 
     def ground(x, z):
         return tr.sample(height, x, z)
+
+    if "--only-graph" in sys.argv:                          # after a change to the network alone
+        write_graph(roads, ground)
+        return
 
     def wet_or_field(x, z):
         i = np.clip(((np.asarray(x) - tr.X0) / tr.CELL).round().astype(int), 0, tr.NX - 1)
@@ -363,8 +383,7 @@ def main():
         trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]
     trees_c, walls_c, gates_c, poles_c, wires_c, stops_c, boards_c = map(by_chunk, (trees, walls, gates, poles, wires, stops, standing))
     marks_c = by_chunk(marks, 1, 3)
-    nodes, edges = rd.traffic_graph(roads, ground)
-    lights, light_rows = rd.traffic_lights(edges, list(street.mapped("traffic_signals")))
+    light_rows, names = write_graph(roads, ground)
     lights_c = by_chunk(light_rows)
     log(f"{len(light_rows)} traffic lights")
     log("meshes split")
@@ -437,14 +456,6 @@ def main():
         total = sum(pool.map(write_chunk, every))
     log(f"chunks {total / 1e6:.0f} MB")
 
-    starts = np.cumsum([0] + [len(e["pts"]) for e in edges])
-    names = sorted({e["name"] for e in edges})
-    where = {n: k for k, n in enumerate(names)}
-    write_arrays(OUT / "graph.bin", dict(
-        nodes=nodes.astype(np.float32), pts=np.vstack([e["pts"] for e in edges]).astype(np.float32),
-        edges=np.array([[e["a"], e["b"], starts[k], len(e["pts"]), e["rank"], e["oneway"], where[e["name"]], e["elevated"]]
-                        for k, e in enumerate(edges)], np.int32),
-        shape=np.array([[e["width"], e["speed"]] for e in edges], np.float32), lights=lights))
     small = height[::4, ::4]
     write_arrays(OUT / "far.bin", dict(height=small.astype(np.float32), canopy=ndi.uniform_filter(chm, 17)[8::16, 8::16],
                                        water=np.where(np.isfinite(level), level, -999)[::4, ::4].astype(np.float32)))
@@ -465,7 +476,7 @@ def main():
     json.dump(dict(chunk=256, x0=tr.CX0, x1=tr.CX1, z0=tr.CZ0, z1=tr.CZ1, landmarks=spots, roads=names,
                    clock_tower=tower, places=shops),
               open(OUT / "world.json", "w"), ensure_ascii=False, separators=(",", ":"))
-    log(f"{len(nodes)} junctions, {len(edges)} road links, {len(shops)} searchable places")
+    log(f"{len(shops)} searchable places")
     draw_map(roads, houses, water, paddy, chm, OUT / "map.jpg")
     landmarks.clock_face(OUT / "clock_face.png" if UNREAL else GAME / "assets" / "clock_face.png")
     log(f"{book.save(OUT)} signs drawn")
