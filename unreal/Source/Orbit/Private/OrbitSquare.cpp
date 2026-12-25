@@ -461,11 +461,11 @@ bool AOrbitSquare::IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Ve
 	return !bInside && Far > Doorway;
 }
 
-void AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
+bool AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
 {
 	constexpr float Often = 0.01f, Jump = 0.3f;                 // hours: about once a second, and more than time ever moves in between
 	const float Apart = FMath::Abs(Hour - GatesHour), Passed = FMath::Min(Apart, 24 - Apart);      // midnight is no jump
-	if (!Data || Data->Buildings.gates.empty() || Passed < Often) { return; }
+	if (!Data || Data->Buildings.gates.empty() || Passed < Often) { return false; }
 	const bool bFirst = GatesHour < 0;
 	GatesHour = Hour;
 	const std::vector<orbit::BuildingInfo::Gate>& Gates = Data->Buildings.gates;
@@ -474,7 +474,7 @@ void AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
 	const orbit::Vec3 At{float(Own.X), float(Own.Z), float(Own.Y)};
 	TBitArray<> Next(false, Shut.Num());
 	for (int32 N = 0; N < Next.Num(); ++N) { Next[N] = IsGateShut(N, Day, Hour, At, bFirst || Passed > Jump); }
-	if (!bFirst && Next == Shut) { return; }
+	if (!bFirst && Next == Shut) { return false; }
 	Shut = MoveTemp(Next);
 
 	for (UPrimitiveComponent* Old : GateParts) { if (Old) { Old->DestroyComponent(); } }
@@ -493,6 +493,7 @@ void AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
 	}
 	for (const TPair<FOrbitPartKey, FOrbitBatch>& B : Batches) { ShowBatch(B.Key, B.Value, &GateParts); }
 	if (!Boxes.IsEmpty()) { GateParts.Add(AddSolids(Boxes)); }
+	return !bFirst && Passed <= Jump;
 }
 
 void AOrbitSquare::SetClock(float Hour)

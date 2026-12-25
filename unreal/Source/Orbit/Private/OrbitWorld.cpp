@@ -98,12 +98,14 @@ void AOrbitWorld::Tick(float DeltaSeconds)
 		// The camera hangs behind the player, so it can still be in the street when the player is in a shop.
 		const APlayerController* P = GetWorld()->GetFirstPlayerController();
 		const FVector Player = P && P->GetPawn() ? P->GetPawn()->GetActorLocation() : Eye();
+		// Half the shops of the town open at the same minute. One square in a frame, or that frame takes a fifth of a second; the others follow at once.
+		bool bGatesMade = false;
 		for (const TPair<FIntPoint, FSlot>& S : Slots)
 		{
 			AOrbitSquare* Square = S.Value.Shown.Get();
 			if (!Square) { continue; }
 			Square->SetClock(Sky->Hour);
-			Square->SetGates(Sky->Day, Sky->Hour, Player);
+			if (!bGatesMade) { bGatesMade = Square->SetGates(Sky->Day, Sky->Hour, Player); }
 		}
 	}
 }

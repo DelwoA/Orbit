@@ -81,8 +81,9 @@ public:
 
 	/** Turns the hands of the clocks that stand here. */
 	void SetClock(float Hour);
-	/** Opens and shuts the shops. Where the player stands near, nothing changes, so nobody is locked in or sees a shutter jump; only a jump in time changes those too. */
-	void SetGates(int32 Day, float Hour, const FVector& Player);
+	/** Opens and shuts the shops. Where the player stands near, nothing changes, so nobody is locked in or sees a shutter jump; only a jump in time changes those too.
+	 *  Says whether shops changed because time went by, which can wait for the next frame, unlike those of a new square or after a jump. */
+	bool SetGates(int32 Day, float Hour, const FVector& Player);
 
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> ControlTexture;
 	UPROPERTY(Transient) TObjectPtr<UTexture2D> SoilTexture;

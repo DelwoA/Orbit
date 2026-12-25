@@ -28,6 +28,27 @@ TEST(a_full_moon_is_up_at_midnight_and_a_new_moon_is_not)
 	CHECK(moonDirection(359, 0, 0).y < -0.5f);
 }
 
+// Drawing all shadows in every frame halves the frame rate; a light that lags behind makes shadows jump.
+TEST(the_light_of_the_sun_turns_seldom_and_never_lags)
+{
+	const float each = 24.0f / (48 * 60) / 60;                 // hours in one frame of play: a day takes 48 minutes
+	Vec3 shown = sunDirection(359, 0);
+	int turns = 0, daily = 0, frames = 0;
+	float most = 0;
+	for (float hour = 0; hour < 24; hour += each)
+	{
+		const Vec3 now = sunDirection(359, hour);
+		const bool high = now.y > 0.3f;
+		if (lightHasTurned(shown, now)) { shown = now; ++turns; daily += high; }
+		frames += high;
+		most = std::max(most, length(now - shown) * 180 / Pi);
+	}
+	std::printf("  %d turns in a day of 48 minutes, at most %.2f degrees behind\n", turns, most);
+	CHECK(most < 0.26f);
+	CHECK(daily * 90 < frames);                                // while shadows are strong, at most once in 1.5 seconds
+	CHECK(lightHasTurned(sunDirection(359, 9), sunDirection(359, 9.1f)));       // a jump in time shows at once
+}
+
 // A flash that only fades looks like a lamp that is switched off, and one that never ends would leave the night lit.
 TEST(lightning_flickers_and_is_over_within_a_second)
 {

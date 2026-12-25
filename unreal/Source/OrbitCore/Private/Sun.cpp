@@ -44,6 +44,12 @@ Vec3 moonDirection(int day, float hour, float age)
 	return direction((hour + ahead(d) - 12) * 15 * Rad - turn * 2 * Pi, declinationOf(d + turn * 365.0f));
 }
 
+bool lightHasTurned(Vec3 shown, Vec3 now)
+{
+	const float step = lerp(0.04f, 0.25f, smooth(0.0f, 0.25f, std::abs(now.y))) * Rad;
+	return length(now - shown) > step;                         // for small angles as good as the angle itself
+}
+
 float lightning(float seconds, uint32_t seed)
 {
 	if (seconds < 0 || seconds > 0.9f) { return 0; }

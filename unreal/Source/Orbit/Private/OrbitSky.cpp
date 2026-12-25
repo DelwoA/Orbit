@@ -83,7 +83,7 @@ AOrbitSky::AOrbitSky()
 	P.bOverride_AutoExposureMethod = true;
 	P.AutoExposureMethod = AEM_Histogram;
 	P.bOverride_AutoExposureMinBrightness = P.bOverride_AutoExposureMaxBrightness = true;
-	P.AutoExposureMinBrightness = 3.2f;                          // EV100: a street under lamps. Darker places stay dark
+	P.AutoExposureMinBrightness = 2.6f;                          // EV100: a street under lamps. Darker places stay dark
 	P.AutoExposureMaxBrightness = 15.5f;                         // noon on a pale wall
 	P.bOverride_AutoExposureSpeedUp = P.bOverride_AutoExposureSpeedDown = true;
 	P.AutoExposureSpeedUp = 3.0f;
@@ -180,6 +180,13 @@ void AOrbitSky::Tick(float DeltaSeconds)
 	Apply();
 }
 
+static void TurnTo(UDirectionalLightComponent* Light, const orbit::Vec3& Towards)
+{
+	const FVector Shown = -Light->GetForwardVector(), Now = OrbitMap::DirToUnreal(Towards);
+	const auto Core = [](const FVector& D) { return orbit::Vec3{float(D.X), float(D.Z), float(D.Y)}; };
+	if (orbit::lightHasTurned(Core(Shown), Core(Now))) { Light->SetWorldRotation((-Now).Rotation()); }
+}
+
 void AOrbitSky::Apply()
 {
 	const orbit::Vec3 ToSun = orbit::sunDirection(Day, Hour);
@@ -189,7 +196,7 @@ void AOrbitSky::Apply()
 
 	// The sky dims the sun on its way through the air. Thick rain clouds take most of the rest.
 	const float Through = FMath::Lerp(1.0f, 0.05f, Storm);
-	Sun->SetWorldRotation((-OrbitMap::DirToUnreal(ToSun)).Rotation());
+	TurnTo(Sun, ToSun);
 	// It stays on at night: below the horizon the air lets nothing through, twilight comes from it, and without it the sky light would keep the
 	// colours of the evening.
 	Sun->SetIntensity(120000 * Through);
@@ -202,7 +209,7 @@ void AOrbitSky::Apply()
 	// Four times a real full moon, or a screen shows nothing at all. Lightning borrows its light: it comes from another side each time, and it has to
 	// be far brighter by day to be seen.
 	const bool bFlash = Flash > 0.02f;
-	Moon->SetWorldRotation(bFlash ? FRotator(-35.0f - Strike % 25, Strike % 360, 0) : (-OrbitMap::DirToUnreal(ToMoon)).Rotation());
+	if (bFlash) { Moon->SetWorldRotation(FRotator(-35.0f - Strike % 25, Strike % 360, 0)); } else { TurnTo(Moon, ToMoon); }
 	Moon->SetIntensity(bFlash ? Flash * FMath::Lerp(20000.0f, 400.0f, Darkness) : FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) * Darkness);
 	Moon->SetVisibility(bFlash || (Darkness > 0.01f && ToMoon.y > 0));
 

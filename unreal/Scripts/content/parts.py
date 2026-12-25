@@ -26,7 +26,7 @@ KIT = {
     "block": dict(rain=1, soil=1), "brick": dict(rain=0.8, soil=1), "concrete": dict(worn="concrete_moss", rain=1, soil=0.8), "roof_deck": dict(worn="concrete_moss", rain=1),
     "clay": dict(rain=0.75), "mortar": dict(rain=1), "asbestos": dict(rain=1), "sheet": dict(worn="rusty_metal", rain=0.15), "iron": dict(rain=0.2),
     "steel": dict(worn="rusty_metal", soil=0.6), "steel_grey": dict(worn="rusty_metal"), "timber": dict(rain=0.2, soil=0.5), "planks": dict(rain=0.7, soil=0.8),
-    "fascia": dict(rain=0.7), "white": dict(rain=0.7), "panel": dict(soil=0.5), "canvas": dict(rain=0.5), "sign_blank": dict(rain=0.2),
+    "paint_inner": dict(rain=-1, shows=0.3, relief=0.5), "fascia": dict(rain=0.7), "white": dict(rain=0.7), "panel": dict(soil=0.5), "canvas": dict(rain=0.5), "sign_blank": dict(rain=0.2),
 }
 KINDS = {"window_glass": 1, "lamp": 2, "sign_blank": 4}
 PANES = ("glass",)
@@ -127,7 +127,7 @@ def picture(name, kind):
 
 
 def instance(folder, name, s):
-    """One slot: `s` holds texture, metres, mapping, tint, vertex, rough, metal, colour, mean, relief, worn, rain, soil, kind, light, two_sided.
+    """One slot: `s` holds texture, metres, mapping, tint, vertex, rough, metal, colour, mean, relief, worn, rain, soil, kind, light, two_sided, shows (how much of the photo's own light and dark is seen).
     A rain of -1 keeps the slot dry: it stands under a roof."""
     path = f"/Game/{folder}/Materials/MI_{name}"
     m = oc.assets.load_asset(path) if oc.assets.does_asset_exist(path) else \
@@ -138,7 +138,7 @@ def instance(folder, name, s):
     rough_mean = s.get("mean_roughness") or (MEANS[texture] if texture else 0.5)
     vector("Map", s["metres"] or 1, s["mapping"], float(s["tint"]), float(s.get("vertex", False)))
     vector("Shine", s["rough"], s["metal"], s.get("relief", 1.0), rough_mean)
-    vector("Colour", *s["colour"], 1.0 if texture else 0.0)
+    vector("Colour", *s["colour"], s.get("shows", 1.0) if texture else 0.0)
     vector("Mean", *s.get("mean", (1, 1, 1)), s.get("kind", 0))
     vector("Worn", s.get("worn_metres", 1.6), 1.0 if worn else 0.0, s.get("rain", 0), s.get("soil", 0))
     vector("Light", *s.get("light", (0.92, 0.97, 1.0)), float(s.get("always", False)))

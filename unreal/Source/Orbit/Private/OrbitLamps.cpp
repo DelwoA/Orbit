@@ -5,10 +5,13 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "OrbitCore/Street.h"
+#include "OrbitSigns.h"
 #include "OrbitSky.h"
+#include "OrbitSquare.h"
 #include "OrbitWorld.h"
 
 static TAutoConsoleVariable<int32> CVarLamps(TEXT("orbit.Lamps"), 24, TEXT("Street lamps round the camera that light the street"), ECVF_Scalability);
+static TAutoConsoleVariable<int32> CVarRoomLamps(TEXT("orbit.RoomLamps"), 8, TEXT("Open shops round the camera whose lamps light the room"), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarLampShadows(TEXT("orbit.LampShadows"), 4, TEXT("How many of them cast shadows"), ECVF_Scalability);
 
 AOrbitLamps::AOrbitLamps()
@@ -18,48 +21,81 @@ AOrbitLamps::AOrbitLamps()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
-void AOrbitLamps::Choose(const FVector& Eye, int32 Count)
+void AOrbitLamps::Nearest(TArray<FLamp>& Found, int32 Count)
 {
-	struct FFound { FVector At; double Far; uint8 Kind; };
-	TArray<FFound> Found;
-	const AOrbitWorld* World = AOrbitWorld::Get(GetWorld());
-	if (!World) { return; }
+	Found.Sort([](const FLamp& A, const FLamp& B) { return A.Far < B.Far; });
+	if (Found.Num() > Count) { Found.SetNum(Count); }
+}
+
+void AOrbitLamps::FindStreet(const FVector& Eye, int32 Count, TArray<FLamp>& Out) const
+{
 	constexpr double Reach = 11000;
-	World->ForEachSquare([&](const FOrbitSquareData& Data)
+	TArray<FLamp> Found;
+	AOrbitWorld::Get(GetWorld())->ForEachSquare([&](const FOrbitSquareData& Data)
 	{
 		const FVector Corner(Data.At.X * OrbitMap::SquareCm, Data.At.Y * OrbitMap::SquareCm, 0);
 		for (const orbit::StreetLight& L : Data.Lights)
 		{
 			const FVector At = Corner + OrbitMap::ToUnreal(L.at);
 			const double Far = FVector::Dist(At, Eye);
-			if (Far < Reach) { Found.Add({At, Far, uint8(L.kind)}); }
+			if (Far > Reach) { continue; }
+			using Kind = orbit::StreetLight::Kind;
+			const float Lumen = L.kind == Kind::Sodium ? 9500 : L.kind == Kind::Led ? 8000 : L.kind == Kind::Canopy ? 6000 : 500;
+			const float Kelvin = L.kind == Kind::Sodium ? 2000 : L.kind == Kind::Led ? 5200 : L.kind == Kind::Canopy ? 6000 : 2700;
+			Found.Add({At, int32(L.kind), Lumen, L.kind == Kind::Shrine ? 600.0f : 3200.0f, FLinearColor::MakeFromColorTemperature(Kelvin), Far});
 		}
 	});
-	Found.Sort([](const FFound& A, const FFound& B) { return A.Far < B.Far; });
-	if (Found.Num() > Count) { Found.SetNum(Count); }
+	Nearest(Found, Count);
+	Out.Append(Found);
+}
+
+void AOrbitLamps::FindRooms(const FVector& Eye, int32 Count, int32 Day, float Hour, TArray<FLamp>& Out) const
+{
+	constexpr double Reach = 5000;
+	TArray<FLamp> Found;
+	AOrbitWorld::Get(GetWorld())->ForEachSquare([&](const FOrbitSquareData& Data)
+	{
+		const FVector Corner(Data.At.X * OrbitMap::SquareCm, Data.At.Y * OrbitMap::SquareCm, 0);
+		const TConstArrayView<FOrbitSigns::FShop> Shops = FOrbitSigns::Get().ShopsOf(Data.At);
+		for (const orbit::BuildingInfo::Room& R : Data.Buildings.rooms)
+		{
+			const FVector At = Corner + OrbitMap::ToUnreal(R.at + orbit::Vec3{0, R.half.y * 2 - 0.25f, 0});
+			const double Far = FVector::Dist(At, Eye);
+			if (Far > Reach) { continue; }
+			const FOrbitSigns::FShop* Shop = Shops.IsValidIndex(R.sign) ? &Shops[R.sign] : nullptr;
+			if (!orbit::isOpen(Shop ? Shop->Hours : orbit::ShopHours(), Day, Hour)) { continue; }
+			// Tubes on the ceiling: about 120 lumens for each square metre of a shop, less in a dim one.
+			const float Lumen = FMath::Clamp(480 * R.half.x * R.half.z, 2200.0f, 14000.0f) * (Shop ? FMath::Lerp(0.6f, 1.0f, Shop->RoomLight) : 0.8f);
+			const float Wide = FMath::Min(FMath::Sqrt(FMath::Square(R.half.x) + FMath::Square(R.half.z)) + R.half.y * 2, 18.0f);
+			Found.Add({At, Room, Lumen, Wide * 100, Shop ? Shop->RoomColour : FLinearColor::White, Far});
+		}
+	});
+	Nearest(Found, Count);
+	Out.Append(Found);
+}
+
+void AOrbitLamps::Choose(const TArray<FLamp>& Found)
+{
 	for (FSlot& S : Slots) { S.bWanted = false; }
 	// A lamp that is lit keeps its place; new ones take places that have gone dark.
-	TArray<FFound> New;
-	for (const FFound& F : Found)
+	TArray<const FLamp*> New;
+	for (const FLamp& F : Found)
 	{
 		FSlot* Has = Slots.FindByPredicate([&](const FSlot& S) { return S.Share > 0 && S.At.Equals(F.At, 1); });
-		if (Has) { Has->bWanted = true; } else { New.Add(F); }
+		if (Has) { Has->bWanted = true; } else { New.Add(&F); }
 	}
-	for (const FFound& F : New)
+	for (const FLamp* F : New)
 	{
 		const int32 Free = Slots.IndexOfByPredicate([](const FSlot& S) { return !S.bWanted && S.Share <= 0; });
 		if (Free == INDEX_NONE) { break; }                       // next time, when one has faded out
-		FSlot& S = Slots[Free];
-		S = {F.At, F.Kind, 0, 0, true};
+		Slots[Free] = {F->At, F->Kind, F->Lumen, 0, true};
+		const bool bWide = F->Kind == Room || F->Kind == int32(orbit::StreetLight::Kind::Shrine);
 		USpotLightComponent* L = Lights[Free];
-		using Kind = orbit::StreetLight::Kind;
-		const Kind K = Kind(F.Kind);
-		S.Lumen = K == Kind::Sodium ? 9500 : K == Kind::Led ? 8000 : K == Kind::Canopy ? 6000 : 500;
-		L->SetTemperature(K == Kind::Sodium ? 2000 : K == Kind::Led ? 5200 : K == Kind::Canopy ? 6000 : 2700);
-		L->SetOuterConeAngle(K == Kind::Shrine ? 80 : 74);
-		L->SetInnerConeAngle(K == Kind::Shrine ? 60 : 35);
-		L->SetAttenuationRadius(K == Kind::Shrine ? 600 : 3200);
-		L->SetWorldLocationAndRotation(F.At, FRotator(-90, 0, 0));
+		L->SetLightColor(F->Colour);
+		L->SetOuterConeAngle(bWide ? 80 : 74);
+		L->SetInnerConeAngle(bWide ? 60 : 35);
+		L->SetAttenuationRadius(F->Reach);
+		L->SetWorldLocationAndRotation(F->At, FRotator(-90, 0, 0));
 	}
 }
 
@@ -69,14 +105,13 @@ void AOrbitLamps::Tick(float DeltaSeconds)
 	const AOrbitSky* Sky = AOrbitSky::Get(GetWorld());
 	const APlayerController* P = GetWorld()->GetFirstPlayerController();
 	if (!Sky || !P || !P->PlayerCameraManager) { return; }
-	const int32 Count = FMath::Clamp(CVarLamps.GetValueOnGameThread(), 0, 64);
-	while (Lights.Num() < Count + 8)                             // some more, for those that fade out
+	const int32 Count = FMath::Clamp(CVarLamps.GetValueOnGameThread(), 0, 64), Rooms = FMath::Clamp(CVarRoomLamps.GetValueOnGameThread(), 0, 32);
+	while (Lights.Num() < Count + Rooms + 8)                             // some more, for those that fade out
 	{
 		USpotLightComponent* L = NewObject<USpotLightComponent>(this);
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetupAttachment(RootComponent);
 		L->IntensityUnits = ELightUnits::Lumens;
-		L->bUseTemperature = true;
 		L->SourceRadius = 8;
 		L->SetIntensity(0);
 		L->SetVisibility(false);
@@ -93,10 +128,16 @@ void AOrbitLamps::Tick(float DeltaSeconds)
 	if (Until <= 0)
 	{
 		Until = 0.4f;
-		if (Dark > 0.05f) { Choose(Eye, Count); } else { for (FSlot& S : Slots) { S.bWanted = false; } }
+		TArray<FLamp> Found;
+		if (AOrbitWorld::Get(GetWorld()))
+		{
+			if (Dark > 0.05f) { FindStreet(Eye, Count, Found); }
+			FindRooms(Eye, Rooms, Sky->Day, Sky->Hour, Found);
+		}
+		Choose(Found);
 		// Shadows for the nearest ones: people and vehicles under a lamp need them most.
 		TArray<int32> Order;
-		for (int32 N = 0; N < Slots.Num(); ++N) { if (Slots[N].Share > 0) { Order.Add(N); } }
+		for (int32 N = 0; N < Slots.Num(); ++N) { if (Slots[N].Share > 0 && Slots[N].Kind != Room) { Order.Add(N); } else { Lights[N]->SetCastShadows(false); } }
 		Order.Sort([&](int32 A, int32 B) { return FVector::DistSquared(Slots[A].At, Eye) < FVector::DistSquared(Slots[B].At, Eye); });
 		const int32 WithShadow = CVarLampShadows.GetValueOnGameThread();
 		for (int32 N = 0; N < Order.Num(); ++N) { Lights[Order[N]]->SetCastShadows(N < WithShadow); }
@@ -108,6 +149,6 @@ void AOrbitLamps::Tick(float DeltaSeconds)
 		S.Share = FMath::FInterpConstantTo(S.Share, S.bWanted ? 1.0f : 0.0f, DeltaSeconds, 1.2f);
 		if (Before <= 0 && S.Share <= 0) { continue; }
 		Lights[N]->SetVisibility(S.Share > 0);
-		Lights[N]->SetIntensity(S.Lumen * S.Share * Dark);
+		Lights[N]->SetIntensity(S.Lumen * S.Share * (S.Kind == Room ? 1.0f : Dark));
 	}
 }
