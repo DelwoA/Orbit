@@ -122,7 +122,9 @@ float ride(const VehicleModel& m, VehicleState& s, const Controls& c, float lean
 	const float v = std::abs(s.speed), h = m.centre.y, lever = Gravity * h;
 	const float roll = m.gyration.x * m.gyration.x + h * h;    // about the line where the tyres stand, per kg
 	const float tightest = std::atan(v * v * std::tan(m.lock * 0.8f) / (m.wheelbase * Gravity));
-	const float sensible = std::min({0.64f, tightest, std::atan(grip * 0.80f)});
+	// Loose ground lets go sooner, and whoever brakes in a bend sits up a little.
+	const float trusts = lerp(0.60f, 0.80f, smooth(0.5f, 0.8f, grip)) * lerp(1, 0.75f, c.brake);
+	const float sensible = std::min({0.64f, tightest, std::atan(grip * trusts)});
 	const float weight = std::clamp(c.lean, -1.f, 1.f) * 0.35f * smooth(3, 8, v);
 	const float goal = std::clamp(c.steer, -1.f, 1.f) * sensible + weight;
 	const float goalRate = clampTo((goal - s.wantedLean) * 4.5f, 1.6f);
@@ -513,17 +515,21 @@ void step(const VehicleModel& m, VehicleState& s, const Body& start, const Contr
 			const Axle& a = m.axles[static_cast<size_t>(w.axle)];
 			WheelState& q = s.wheels[n];
 			if (s.damage.wheels[n].lost) { q.spin = 0; }
-			float pressed = w.brake * c.brake;
+			float pressed = w.brake * c.brake, pulled = c.handbrake ? w.handbrake : 0.f;
 			q.release = 0;
-			if (m.abs && pressed > 0 && std::abs(s.speed) > 1.5f)
+			if (m.abs && pressed + pulled > 0 && std::abs(s.speed) > 1.5f)
 			{
-				// Holds the wheel just short of locking: never more than the road can take.
+				// Holds the wheel just short of locking: never more than the road can take. A leaning bike needs a part of that for the bend.
 				const SurfaceGrip g = gripOf(contacts[n].surface, contacts[n].wet);
-				const float slips = -q.along * sign(s.speed) / bestSlip(a.tyre, g);
-				const float road = mostForce(a.tyre, g, q.load, w.load) * w.radius * lerp(1.12f, 0.75f, clamp01((slips - 0.7f) / 0.6f));
+				const float bend = m.twoWheels ? std::min(1.f, 1.5f * std::abs(std::tan(s.lean)) / (a.tyre.grip * g.grip)) : 0.f;
+				// And its rear wheel, light under braking, swings out when it has nothing to spare.
+				const float left = std::sqrt(std::max(0.01f, 1 - bend * bend)) * (!m.twoWheels ? 1.f : w.axle == 0 ? 0.87f : 0.50f);
+				const float slips = -q.along * sign(s.speed) / (bestSlip(a.tyre, g) * left);
+				const float road = mostForce(a.tyre, g, q.load, w.load) * w.radius * left * lerp(1.12f, 0.75f, clamp01((slips - 0.7f) / 0.6f));
 				if (pressed > road) { q.release = 1 - road / pressed; pressed = road; }
+				if (m.twoWheels) { pulled = std::min(pulled, road - pressed); }
 			}
-			const float held = holds[n] + pressed + (c.handbrake ? w.handbrake : 0.f);
+			const float held = holds[n] + pressed + pulled;
 			q.spin = sign(q.spin) * std::max(0.f, std::abs(q.spin) - held * h / w.inertia);
 			q.turned = std::remainder(q.turned + q.spin * h, 2 * Pi);
 			turning += axles[n] * (w.inertia * (q.spin - before[n]) / h);

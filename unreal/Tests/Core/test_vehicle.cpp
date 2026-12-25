@@ -377,6 +377,44 @@ TEST(vehicle_motorbike_falls_when_hit_or_when_it_slides)
 	CHECK(mud.sane());
 }
 
+// The keys know only full brake and full steering, so whoever brakes in a bend must not fall for it. On loose ground that ends at about 50 km/h.
+TEST(vehicle_motorbike_brakes_in_a_bend)
+{
+	struct Road { Surface surface; float wet, fastest, slows; };
+	for (Kind k : {Kind::Pulsar, Kind::Scooter})
+	{
+		for (Road road : {Road{Surface::Asphalt, 0, 70, 3}, Road{Surface::Asphalt, 1, 70, 2}, Road{Surface::Laterite, 0, 45, 1.5f}, Road{Surface::Grass, 0, 45, 1.5f}})
+		{
+			for (float kmh = 15; kmh <= road.fastest; kmh += 10)
+			{
+				for (float steer : {0.f, 0.5f, 1.f})
+				{
+					for (int how = 0; how < 3; ++how)           // the bars go straight, stay turned, or it is the handbrake
+					{
+						Drive d(k, kmh / 3.6f);
+						d.surface = road.surface;
+						d.wet = road.wet;
+						d.run(0.5f);
+						d.c.steer = steer;
+						for (int i = 0; i < 144; ++i) { pedals(d.c, 0.6f, d.speed()); d.once(); }
+						const bool turned = !d.s.fallen;
+						const float before = d.speed();
+						if (how == 0) { d.c.steer = 0; }
+						d.c.handbrake = how == 2;
+						const auto brake = [&](int times) { for (int i = 0; i < times; ++i) { pedals(d.c, how == 2 ? 0.f : -1.f, d.speed()); d.once(); } };
+						brake(120);
+						const float after = d.speed();
+						brake(300);
+						CHECK(!d.s.fallen);
+						CHECK(how == 2 || before - after > std::min(road.slows, before - 2));
+						if (d.s.fallen) { std::printf("  ... %s at %g km/h, steering %g, ground %d, way %d: fell %s\n", d.m.name, kmh, steer, static_cast<int>(road.surface), how, turned ? "braking" : "in the bend"); }
+					}
+				}
+			}
+		}
+	}
+}
+
 TEST(vehicle_foot_goes_down_at_a_stop)
 {
 	Drive d(Kind::Pulsar, 6);
