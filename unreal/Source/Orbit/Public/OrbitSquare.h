@@ -6,6 +6,7 @@
 #include "OrbitCore/Chunk.h"
 #include "OrbitCore/Parts.h"
 #include "OrbitCore/Street.h"
+#include "OrbitMeshes.h"
 
 #include "OrbitSquare.generated.h"
 
@@ -13,16 +14,6 @@ class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
 class UTexture2D;
-
-/** Triangles made on a worker thread, in metres from the corner of the square, with x east, y up, z south. */
-struct FOrbitSheet
-{
-	TArray<FVector3f> Points;                    // already Unreal's axes and centimetres
-	TArray<FVector2f> Uv;
-	TArray<FVector4f> Colour;                    // for each point, or empty
-	TArray<int32> Index;
-	bool IsEmpty() const { return Index.IsEmpty(); }
-};
 
 /** All instances of one model in one square that are drawn up to the same distance. */
 struct FOrbitBatch
@@ -83,6 +74,8 @@ public:
 	bool Advance(double UntilSeconds);
 
 	const FOrbitSquareData* GetData() const { return Data.Get(); }
+	/** For work on other threads, which may still run when the square is gone. */
+	TSharedPtr<const FOrbitSquareData, ESPMode::ThreadSafe> ShareData() const { return Data; }
 
 	/** Turns the hands of the clocks that stand here. */
 	void SetClock(float Hour);
@@ -93,6 +86,7 @@ public:
 private:
 	void ShowSheet(const FOrbitSheet& Sheet, UMaterialInterface* Material, const TCHAR* Name);
 	void ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch);
+	UInstancedStaticMeshComponent* AddModel(UStaticMesh* Mesh, const FOrbitBatch& Batch, float Limit, TFunctionRef<void(UInstancedStaticMeshComponent&)> Setup);
 	/** The boxes to bump into of one piece of 64 m. Pieces are numbered row by row. */
 	void ShowSolids(int32 Piece);
 

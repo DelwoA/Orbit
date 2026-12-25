@@ -32,6 +32,20 @@ void AddPost(FOrbitSquareData& To, orbit::Vec3 Foot, float Height)
 	One.parts.push_back(P);
 	OrbitParts::Add(To, One);
 }
+
+/** Whether a post can stand here: off the road, and not in a wall or a house. Metres from the corner of the square. */
+bool Stands(const FOrbitSquareData& In, float X, float Z)
+{
+	const std::span<const uint8_t> Control = In.Arrays.bytes("ctrl");
+	const int32 I = int32(X * 2), J = int32(Z * 2), Side = OrbitSquare::ControlSize;
+	if (X < 0 || Z < 0 || I >= Side || J >= Side || Control.size() != size_t(Side * Side * 3)) { return false; }
+	if (Control[size_t(J * Side + I) * 3] > 128 - 0.4f * 31.75f) { return false; }     // 128 at the edge of the road, 31.75 for a metre
+	return std::none_of(In.Solids.begin(), In.Solids.end(), [X, Z](const orbit::Solid& B)
+	{
+		const float U = X - B.at.x, V = Z - B.at.z, C = FMath::Cos(B.yaw), D = FMath::Sin(B.yaw);
+		return FMath::Abs(U * C + V * D) < B.half.x + 0.3f && FMath::Abs(V * C - U * D) < B.half.z + 0.3f;
+	});
+}
 }
 
 const FOrbitSigns& FOrbitSigns::Get()
@@ -124,13 +138,17 @@ void FOrbitSigns::AddStreet(FOrbitSquareData& To, const orbit::HeightFn& Ground)
 		const FBoard* Picture = Board(S.Board);
 		if (!Picture) { continue; }
 		orbit::Vec3 Foot{S.At.X - To.At.X * orbit::ChunkSize, 0, S.At.Y - To.At.Y * orbit::ChunkSize};
-		// A place inside a wall or a house is no place for a sign.
-		const bool bTaken = std::any_of(To.Solids.begin(), To.Solids.end(), [&Foot](const orbit::Solid& B)
+		// Where roads meet, the side of one can be the middle of another. Such a sign moves to the nearest free place, or is left out.
+		bool bFree = Stands(To, Foot.x, Foot.z);
+		for (float Away = 0.5f; Away < 5 && !bFree; Away += 0.5f)
 		{
-			const float X = Foot.x - B.at.x, Z = Foot.z - B.at.z, C = FMath::Cos(B.yaw), D = FMath::Sin(B.yaw);
-			return FMath::Abs(X * C + Z * D) < B.half.x + 0.3f && FMath::Abs(Z * C - X * D) < B.half.z + 0.3f;
-		});
-		if (bTaken) { continue; }
+			for (int32 N = 0; N < 12 && !bFree; ++N)
+			{
+				const float X = Foot.x + Away * FMath::Cos(N * UE_TWO_PI / 12), Z = Foot.z + Away * FMath::Sin(N * UE_TWO_PI / 12);
+				if (Stands(To, X, Z)) { Foot.x = X; Foot.z = Z; bFree = true; }
+			}
+		}
+		if (!bFree) { continue; }
 		Foot.y = Ground(Foot.x, Foot.z);
 		Put(To, *Picture, Foot + orbit::Vec3{0, S.Up, 0}, S.Yaw, 0, FVector2f(Picture->Width, Picture->Height), 0.02f, orbit::Range::Middle, 0, 0.5f);
 		for (const float Side : {-0.35f, 0.35f}) { AddPost(To, Beside(Foot, S.Yaw, Side * Picture->Width, 0, -0.06f), S.Up + Picture->Height); }

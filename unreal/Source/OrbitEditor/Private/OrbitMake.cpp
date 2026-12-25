@@ -61,6 +61,18 @@ UStaticMesh* UOrbitMake::MakeMesh(const FString& File, const FString& Asset, con
 		UE_LOG(LogOrbit, Error, TEXT("%s %s: %s"), *File, *Node, Why.IsEmpty() ? TEXT("it is empty") : *Why);
 		return nullptr;
 	}
+	Sections.RemoveAll([&](const FOrbitGlbSection& S)
+	{
+		UMaterialInterface* const* M = Materials.Find(S.Material);
+		if (M && *M) { return false; }
+		UE_LOG(LogOrbit, Log, TEXT("%s: %s is left out"), *Asset, *S.Material);
+		return true;
+	});
+	if (Sections.IsEmpty())
+	{
+		UE_LOG(LogOrbit, Error, TEXT("%s: none of its materials is known"), *File);
+		return nullptr;
+	}
 	const FString Name = FPackageName::GetShortName(Asset);
 	UPackage* Package = CreatePackage(*Asset);
 	Package->FullyLoad();
@@ -88,10 +100,8 @@ UStaticMesh* UOrbitMake::MakeMesh(const FString& File, const FString& Asset, con
 	if (bTwoSets) { Uvs.SetNumChannels(2); }
 	for (const FOrbitGlbSection& S : Sections)
 	{
-		UMaterialInterface* const* Material = Materials.Find(S.Material);
-		if (!Material || !*Material) { UE_LOG(LogOrbit, Warning, TEXT("%s: no material %s"), *Name, *S.Material); }
 		const FName Slot(*S.Material);
-		Mesh->GetStaticMaterials().Add(FStaticMaterial(Material ? *Material : nullptr, Slot, Slot));
+		Mesh->GetStaticMaterials().Add(FStaticMaterial(Materials.FindChecked(S.Material), Slot, Slot));
 		const FPolygonGroupID Group = Description->CreatePolygonGroup();
 		Attributes.GetPolygonGroupMaterialSlotNames()[Group] = Slot;
 		TArray<FVertexID> Vertices;

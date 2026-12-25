@@ -23,7 +23,7 @@ namespace OrbitParts
 	/** Adds all parts and solids to a square. For worker threads. */
 	void Add(FOrbitSquareData& To, const orbit::Placed& From);
 
-	/** The names of a set, in the order of its numbers. Empty when the set does not exist yet. */
+	/** The names of a set, in the order of its numbers. Empty for the signs, which have pages. */
 	TConstArrayView<const char*> Names(orbit::PartSet Set);
 	const TCHAR* Folder(orbit::PartSet Set);
 }

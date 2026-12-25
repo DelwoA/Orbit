@@ -9,7 +9,7 @@
  * Visits a list of places, takes pictures and measures frame times, then quits:
  *   -tour=<file.json> -out=<folder> [-measure=<seconds>]
  * The file holds a list of stops: {"name", "x", "z" (metres on the map), "up" (metres over the ground, 1.7 if left out), "yaw" (degrees, 0 is east,
- * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (seconds), "run" (a console command)}.
+ * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (seconds), "run" (console commands, with | between them)}.
  * Everything keeps the last value it was given. Timings go to <out>/timings.json.
  */
 UCLASS(NotPlaceable, Transient)

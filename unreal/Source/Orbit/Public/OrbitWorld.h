@@ -43,13 +43,19 @@ public:
 
 	/** The model for a part, or null when there is none (a warning is written once). */
 	UStaticMesh* MeshOf(orbit::PartSet Set, uint16 Id);
+	/** The glass of a part, which is a model of its own, or null for the many that have none. */
+	UStaticMesh* PanesOf(orbit::PartSet Set, uint16 Id);
 	float DrawDistance(orbit::Range Range) const;                // centimetres; 0 is no limit
+	float TreeDistance() const;                                  // centimetres; from there on the light version of a tree stands in its place
 
 	/** Unreal height (cm) of the ground at a place, or of the coarse map where no square is loaded. */
 	double GroundHeight(double X, double Y) const;
 
 	/** What lies on the land there. Only what is loaded in full detail is known; elsewhere it is dry grass. */
 	FOrbitGroundFacts GroundFacts(double X, double Y) const;
+
+	/** What is known about a square that is shown, or null. */
+	TSharedPtr<const FOrbitSquareData, ESPMode::ThreadSafe> SquareData(FIntPoint Square) const;
 
 	/** All squares that are shown now. */
 	void ForEachSquare(TFunctionRef<void(const FOrbitSquareData&)> Do) const;
@@ -80,6 +86,7 @@ private:
 	orbit::Arrays Far;
 	TMap<FIntPoint, FSlot> Slots;
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UStaticMesh>> PartMeshes;
+	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UStaticMesh>> PaneMeshes;
 	TMap<FIntPoint, TWeakObjectPtr<ULandscapeComponent>> Land;
 	FIntPoint LastSquare{MAX_int32, 0};
 };

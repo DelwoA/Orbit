@@ -1,0 +1,7 @@
+[
+	{"name": "paddy_road", "x": 1300, "z": -277, "yaw": 30, "hour": 8.0, "weather": "clear", "settle": 6},
+	{"name": "paddy_above", "x": 1148, "z": -1035, "up": 35, "yaw": 170, "pitch": -12, "hour": 10},
+	{"name": "water_near", "x": -640, "z": 196, "up": 2.5, "yaw": 110, "pitch": -22},
+	{"name": "far_edge", "x": -2321, "z": -400, "up": 60, "yaw": -100, "pitch": -8, "hour": 9.5},
+	{"name": "trees_middle", "x": -612, "z": 199, "up": 6, "yaw": 90, "pitch": 0, "fov": 30}
+]

@@ -76,7 +76,12 @@ void AOrbitTour::Go()
 	{
 		Sky->SetWeather(Word == TEXT("rain") ? EOrbitWeather::Rain : Word == TEXT("cloudy") ? EOrbitWeather::Cloudy : EOrbitWeather::Clear, true);
 	}
-	if (Stop->TryGetStringField(TEXT("run"), Word)) { GEngine->Exec(GetWorld(), *Word); }
+	if (Stop->TryGetStringField(TEXT("run"), Word))
+	{
+		TArray<FString> Commands;
+		Word.ParseIntoArray(Commands, TEXT("|"));
+		for (const FString& Command : Commands) { GEngine->Exec(GetWorld(), *Command.TrimStartAndEnd()); }
+	}
 	Sky->bRunning = false;
 	Sky->SetHour(Hour);
 

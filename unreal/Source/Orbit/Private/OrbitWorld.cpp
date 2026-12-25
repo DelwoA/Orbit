@@ -17,6 +17,7 @@
 static TAutoConsoleVariable<int32> CVarNearRings(TEXT("orbit.NearRings"), 1, TEXT("Squares of 256 m round the camera with full detail"), ECVF_Scalability);
 static TAutoConsoleVariable<int32> CVarFarRings(TEXT("orbit.FarRings"), 6, TEXT("Squares of 256 m round the camera with walls, roofs and trees"), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarMiddleMetres(TEXT("orbit.MiddleMetres"), 250, TEXT("How far middle sized parts are drawn"), ECVF_Scalability);
+static TAutoConsoleVariable<float> CVarTreeMetres(TEXT("orbit.TreeMetres"), 90, TEXT("How far trees are drawn with each leaf; from there on Nanite would thin them out"), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarNearMetres(TEXT("orbit.NearMetres"), 70, TEXT("How far small parts are drawn"), ECVF_Scalability);
 static TAutoConsoleVariable<float> CVarBudget(TEXT("orbit.StreamMs"), 1.5f, TEXT("Milliseconds of each frame for showing new squares"), ECVF_Scalability);
 
@@ -49,7 +50,11 @@ void AOrbitWorld::BeginPlay()
 	// All models now, so that none is read from the disk while the player moves.
 	for (const orbit::PartSet Set : {orbit::PartSet::Kit, orbit::PartSet::Street, orbit::PartSet::Trees})
 	{
-		for (int32 Id = 0; Id < OrbitParts::Names(Set).Num(); ++Id) { MeshOf(Set, uint16(Id)); }
+		for (int32 Id = 0; Id < OrbitParts::Names(Set).Num(); ++Id)
+		{
+			MeshOf(Set, uint16(Id));
+			PanesOf(Set, uint16(Id));
+		}
 	}
 	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It)
 	{
@@ -226,15 +231,32 @@ bool AOrbitWorld::IsSettled() const
 	return LastSquare.X != MAX_int32;
 }
 
+static FString PathOf(orbit::PartSet Set, uint16 Id)
+{
+	const TConstArrayView<const char*> Names = OrbitParts::Names(Set);
+	const FString Name = Set == orbit::PartSet::Signs ? FString::Printf(TEXT("Page%03d"), Id) : Id == OrbitParts::Line ? TEXT("Line") : Names.IsValidIndex(Id) ? FString(ANSI_TO_TCHAR(Names[Id])) : FString();
+	return Name.IsEmpty() ? Name : FString::Printf(TEXT("/Game/%s/%s"), OrbitParts::Folder(Set), *Name);
+}
+
 UStaticMesh* AOrbitWorld::MeshOf(orbit::PartSet Set, uint16 Id)
 {
 	const uint32 Key = uint32(Set) << 16 | Id;
 	if (const TObjectPtr<UStaticMesh>* Found = PartMeshes.Find(Key)) { return *Found; }
-	const TConstArrayView<const char*> Names = OrbitParts::Names(Set);
-	const FString Name = Set == orbit::PartSet::Signs ? FString::Printf(TEXT("Page%03d"), Id) : Id == OrbitParts::Line ? TEXT("Line") : Names.IsValidIndex(Id) ? FString(ANSI_TO_TCHAR(Names[Id])) : FString();
-	UStaticMesh* Mesh = Name.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/%s/%s.%s"), OrbitParts::Folder(Set), *Name, *Name));
-	if (!Mesh) { UE_LOG(LogOrbit, Warning, TEXT("There is no model %s %d %s"), OrbitParts::Folder(Set), Id, *Name); }
+	const FString Path = PathOf(Set, Id);
+	UStaticMesh* Mesh = Path.IsEmpty() ? nullptr : LoadObject<UStaticMesh>(nullptr, *Path);
+	if (!Mesh) { UE_LOG(LogOrbit, Warning, TEXT("There is no model %s %d %s"), OrbitParts::Folder(Set), Id, *Path); }
 	PartMeshes.Add(Key, Mesh);
+	return Mesh;
+}
+
+UStaticMesh* AOrbitWorld::PanesOf(orbit::PartSet Set, uint16 Id)
+{
+	if (Set != orbit::PartSet::Kit && Set != orbit::PartSet::Street) { return nullptr; }
+	const uint32 Key = uint32(Set) << 16 | Id;
+	if (const TObjectPtr<UStaticMesh>* Found = PaneMeshes.Find(Key)) { return *Found; }
+	const FString Path = PathOf(Set, Id) + TEXT("_Panes");
+	UStaticMesh* Mesh = FPackageName::DoesPackageExist(Path) ? LoadObject<UStaticMesh>(nullptr, *Path) : nullptr;
+	PaneMeshes.Add(Key, Mesh);
 	return Mesh;
 }
 
@@ -243,6 +265,8 @@ float AOrbitWorld::DrawDistance(orbit::Range Range) const
 	return Range == orbit::Range::Middle ? CVarMiddleMetres.GetValueOnGameThread() * 100
 		: Range == orbit::Range::Near ? CVarNearMetres.GetValueOnGameThread() * 100 : 0;
 }
+
+float AOrbitWorld::TreeDistance() const { return CVarTreeMetres.GetValueOnGameThread() * 100; }
 
 double AOrbitWorld::GroundHeight(double X, double Y) const
 {
@@ -292,6 +316,12 @@ FOrbitGroundFacts AOrbitWorld::GroundFacts(double X, double Y) const
 		if (H > -900) { G.WaterLevel = H; }
 	}
 	return G;
+}
+
+TSharedPtr<const FOrbitSquareData, ESPMode::ThreadSafe> AOrbitWorld::SquareData(FIntPoint Square) const
+{
+	const FSlot* S = Slots.Find(Square);
+	return S && S->Shown.IsValid() ? S->Shown->ShareData() : nullptr;
 }
 
 void AOrbitWorld::ForEachSquare(TFunctionRef<void(const FOrbitSquareData&)> Do) const

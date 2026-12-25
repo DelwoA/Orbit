@@ -1,0 +1,64 @@
+// Falling rain and its splashes. One mesh of small cards, all at the same point: the numbers in their UVs say where each one is.
+// The rain fills a box round the eye and wraps round in it, so it stays where it is in the world while the eye moves.
+#pragma once
+
+static const float3 RainBox = float3(1700, 1700, 1100);         // centimetres
+static const float RoofCell = 60;                               // as Cell in OrbitRain.cpp
+static const int RoofCells = 32;
+
+/** The height of the first thing rain meets here, in centimetres of the world; far below everything where it is not known yet. */
+float OrbitRoof(Texture2D Roofs, float2 At)
+{
+	const int2 C = int2(floor(At / RoofCell));
+	return Roofs.Load(int3(C - RoofCells * int2(floor(float2(C) / RoofCells)), 0)).r;
+}
+
+struct FOrbitDrop
+{
+	float3 At;                                                  // from the eye, in centimetres
+	float Shows;                                                // 0 hidden, 1 seen
+	float Age;                                                  // of a splash, 0 to 1
+};
+
+/** Corner: 0 to 1 on the card. Place and Luck: random numbers of this card. Kind: 0 a drop, 1 a splash. */
+FOrbitDrop OrbitDrop(float2 Corner, float2 Place, float2 Luck, float Kind, float3 Eye, float Time, float Rain, float Wind, Texture2D Roofs)
+{
+	FOrbitDrop D;
+	D.Age = 0;
+	const float3 Fall = float3(float2(0.83, -0.56) * Wind * 160, -850 - 150 * Luck.y);
+	const float Heavy = smoothstep(Luck.x, Luck.x + 0.1, Rain * 1.1);
+	if (Kind < 0.5)
+	{
+		const float3 Middle = (frac(float3(Place, Luck.x * 7.13) + (Fall * Time - Eye) / RainBox) - 0.5) * RainBox;
+		const float Away = length(Middle);
+		const float3 Long = Fall * 0.026;                       // what falls past while a shutter is open
+		// Never thinner than a dot of the screen, or it would flicker.
+		const float3 Side = normalize(cross(Long, Middle) + 1e-3) * max(0.16, Away * 0.0013);
+		D.At = Middle + Long * (Corner.y - 0.5) + Side * (Corner.x - 0.5);
+		const float2 Edge = 1 - abs(Middle.xy) / (RainBox.xy * 0.5);
+		D.Shows = Heavy * smoothstep(0.0, 0.25, min(Edge.x, Edge.y)) * smoothstep(40, 110, Away) * step(OrbitRoof(Roofs, Middle.xy + Eye.xy), Middle.z + Eye.z);
+		return D;
+	}
+	const float Beat = Time * 5.0 + Luck.y * 9, Turn = floor(Beat);
+	D.Age = Beat - Turn;
+	const float2 Flat = (frac(Place + Turn * float2(0.7549, 0.5698) - Eye.xy / RainBox.xy) - 0.5) * RainBox.xy;
+	const float Ground = OrbitRoof(Roofs, Flat + Eye.xy);
+	const float3 Middle = float3(Flat, Ground - Eye.z);
+	const float Size = (1.2 + 2.8 * Luck.x) * (0.35 + D.Age);
+	const float3 Side = normalize(float3(-Middle.y, Middle.x, 0) + 1e-3);
+	D.At = Middle + Side * (Corner.x - 0.5) * Size * 1.7 + float3(0, 0, Corner.y * Size * (1 - D.Age * 0.45) + 0.2);
+	D.Shows = Heavy * step(-1e6, Ground) * smoothstep(850, 450, length(Middle));
+	return D;
+}
+
+/** How much of a card is water. A drop is a soft streak, a splash a small crown that opens and goes. */
+float OrbitDropLook(float2 Corner, float Kind, float Luck, float Time)
+{
+	const float Across = 1 - abs(Corner.x * 2 - 1);
+	if (Kind < 0.5) { return Across * sin(saturate(Corner.y) * 3.1416) * 0.38; }
+	const float Age = frac(Time * 5.0 + Luck * 9);
+	const float2 P = float2((Corner.x * 2 - 1), Corner.y);
+	const float Bowl = P.y - P.x * P.x * 0.75;                  // the rim of the crown
+	const float Rim = smoothstep(0.16, 0.0, abs(Bowl - 0.12)), Beads = 0.55 + 0.45 * sin(P.x * 21 + Luck * 40);
+	return Rim * Beads * (1 - Age) * 0.45 * step(P.y, 0.98);
+}

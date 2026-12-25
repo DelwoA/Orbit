@@ -27,7 +27,8 @@ KIT = {
     "steel": dict(worn="rusty_metal", soil=0.6), "steel_grey": dict(worn="rusty_metal"), "timber": dict(rain=0.2, soil=0.5), "planks": dict(rain=0.7, soil=0.8),
     "fascia": dict(rain=0.7), "white": dict(rain=0.7), "panel": dict(soil=0.5), "canvas": dict(rain=0.5), "sign_blank": dict(rain=0.2),
 }
-KINDS = {"window_glass": 1, "lamp": 2, "glass": 3, "sign_blank": 4}
+KINDS = {"window_glass": 1, "lamp": 2, "sign_blank": 4}
+PANES = ("glass",)
 
 
 def surface():
@@ -79,6 +80,31 @@ return L.Color;"""
     return g.finish()
 
 
+def glass():
+    """Panes one can see through. What they mirror is added to what is behind them, as real glass does it, with some dust."""
+    g = Graph(FOLDER, "M_Glass", blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True,
+              translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    shared = oc.assets.load_asset("/Game/Land/MPC_Weather")
+    noise = g.texture("Noise", oc.assets.load_asset("/Game/Land/T_Noise"), LINEAR)
+    c = g.custom("""
+const float3 P = LWCToFloat(World) * 0.01;
+const float2 At = float2(P.x + P.y, P.z);
+const float4 Slow = Noise.Sample(NoiseSampler, At / 2.3), Fine = Noise.Sample(NoiseSampler, At / 0.41);
+const float Dust = saturate((0.02 + 0.10 * Wear * Slow.r * (0.4 + Fine.g)) * (1 - 0.6 * Wet));
+// Both faces of a pane mirror: 8 percent from the front, everything from the side.
+const float Mirror = 0.08 + 0.92 * pow(1 - saturate(abs(dot(normalize(N), normalize(LWCToFloat(Eye) - LWCToFloat(World))))), 5);
+Opacity = 1 - (1 - Mirror) * (1 - Dust);
+Metal = Mirror / Opacity;
+Rough = lerp(0.02, 0.16, Dust * 4);
+return lerp(float3(0.30, 0.27, 0.22), 1, Metal);""",
+                 dict(World=g.node("WorldPosition"), Eye=g.node("CameraPositionWS"), N=g.node("VertexNormalWS"), Noise=noise, Wet=g.shared(shared, "Wet"),
+                      Wear=g.node("PerInstanceCustomData", data_index=3, const_default_value=0.4)), F3, dict(Opacity=F1, Metal=F1, Rough=F1), name="Pane")
+    g.material.set_editor_property("used_with_instanced_static_meshes", True)
+    for pin, prop in (("", "BASE_COLOR"), ("Opacity", "OPACITY"), ("Metal", "METALLIC"), ("Rough", "ROUGHNESS")):
+        g.to(c, pin, "MP_" + prop)
+    return g.finish()
+
+
 pictures = {}
 
 
@@ -118,15 +144,17 @@ def instance(folder, name, s):
         if name_:
             oc.mel.set_material_instance_texture_parameter_value(m, key, picture(name_, kind))
     over = m.get_editor_property("base_property_overrides")
-    masked = s.get("kind") == 3
-    over.set_editor_property("override_blend_mode", masked)
-    over.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED if masked else unreal.BlendMode.BLEND_OPAQUE)
+    over.set_editor_property("override_blend_mode", False)
     over.set_editor_property("override_two_sided", bool(s.get("two_sided")))
     over.set_editor_property("two_sided", bool(s.get("two_sided")))
     m.set_editor_property("base_property_overrides", over)
     oc.mel.update_material_instance(m)
     oc.assets.save_loaded_asset(m)
     return m
+
+
+def panes():
+    return {name: oc.assets.load_asset(f"/Game/{FOLDER}/M_Glass") for name in PANES}
 
 
 def kit_slots(facts):
@@ -146,7 +174,7 @@ STREET = {name: dict(rain=1, soil=1) for name in ("plaster", "plaster_mossy", "b
 def street_slots(facts):
     out = {}
     for name, s in facts["slots"].items():
-        kind = 5 if s.get("lamp") == "signal" else 2 if s.get("light") else 3 if s.get("opacity") else 0
+        kind = 5 if s.get("lamp") == "signal" else 2 if s.get("light") else 0
         out[name] = dict(texture=s["texture"], metres=s["metres"], mapping=("uv", "world", "own").index(s["mapping"]), tint=s["tint"], rough=s["roughness"], metal=s["metalness"],
                          colour=s["colour"], worn=s.get("worn"), kind=kind, light=s.get("light", (1, 1, 1)), always=kind == 2, two_sided=s.get("two_sided"),
                          **STREET.get(name, {}))
@@ -157,17 +185,17 @@ MEANS = json.loads((WORK / "means.json").read_text())           # mean roughness
 words = [w for w in sys.argv[1:] if w not in ("materials", "kit", "street")]
 everything = not {"materials", "kit", "street"} & set(sys.argv[1:])
 if everything or "materials" in sys.argv:
-    unreal.log(f"made {surface().get_path_name()}")
+    unreal.log(f"made {surface().get_path_name()} and {glass().get_path_name()}")
 if everything or "kit" in sys.argv:
     facts = json.loads((WORK / "kit" / "kit.json").read_text())
     slots = kit_slots(facts)
-    made = {name: instance("Kit", name, s) for name, s in slots.items()}
-    oc.meshes("Kit", WORK / "kit", facts["parts"], made, words)
+    made = {name: instance("Kit", name, s) for name, s in slots.items() if name not in PANES} | panes()
+    oc.meshes("Kit", WORK / "kit", facts["parts"], made, words, PANES)
 if everything or "street" in sys.argv:
     wire = instance("Street", "wire", dict(metres=1, mapping=0, tint=True, rough=0.55, metal=0, colour=(1, 1, 1)))
     if not oc.assets.save_loaded_asset(unreal.OrbitMake.make_mesh(str(WORK / "basics" / "Line.glb"), "/Game/Street/Line", {"wire": wire}, "", True)):
         raise RuntimeError("Line was not made")
     facts = json.loads((WORK / "street" / "street.json").read_text())
-    made = {name: instance("Street", name, s) for name, s in street_slots(facts).items()}
-    oc.meshes("Street", WORK / "street", facts["parts"], made, words)
+    made = {name: instance("Street", name, s) for name, s in street_slots(facts).items() if name not in PANES} | panes()
+    oc.meshes("Street", WORK / "street", facts["parts"], made, words, PANES)
 unreal.log("parts.py finished")

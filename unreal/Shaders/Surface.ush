@@ -52,7 +52,7 @@ struct FOrbitSkin
 	float4 Map;                                 // metres for one repeat, mapping (0 UVs in metres, 1 by the face, 2 its own UVs), tinted, uses the vertex colour
 	float4 Shine;                               // roughness, metalness, relief, mean roughness of the texture
 	float4 Colour;                              // own colour, and whether there is a texture
-	float4 Mean;                                // mean of the texture, and what the slot is: 0 plain, 1 window, 2 lamp, 3 clear glass, 4 lit sign, 5 traffic light
+	float4 Mean;                                // mean of the texture, and what the slot is: 0 plain, 1 window, 2 lamp, 4 lit sign, 5 traffic light
 	float4 Worn;                                // metres of the surface below, is there one, rain and moss, soiled from the ground
 	float4 Light;                               // the colour of a lamp, and whether it burns every night or only when the last number of the part says so
 };
@@ -95,7 +95,10 @@ float3 OrbitRoom(float2 At, float3 Ray, float Kind, float Seed, float Night, flo
 			const float Row = floor(Hit.y / 0.34), In = frac(Hit.y / 0.34);
 			const float Group = floor(Along / 0.55 + OrbitHash(Row + Seed) * 3), Item = floor(Along / 0.11);
 			const float A = OrbitHash(Group * 3.1 + Row * 17.3 + Seed), B = OrbitHash(Item + Row * 31.7);
-			const float3 Goods = saturate(0.5 + 0.5 * cos(6.283 * (A + float3(0, 0.33, 0.67)))) * lerp(0.35, 0.75, B);
+			// Soap, biscuits, tea, milk powder: red and yellow sell best.
+			const float3 Pack = A < 0.27 ? float3(0.40, 0.045, 0.030) : A < 0.45 ? float3(0.52, 0.34, 0.045) : A < 0.62 ? float3(0.50, 0.47, 0.40) : A < 0.74 ? float3(0.045, 0.10, 0.28)
+				: A < 0.85 ? float3(0.07, 0.20, 0.06) : float3(0.20, 0.11, 0.05);
+			const float3 Goods = lerp(Pack * lerp(0.6, 1.15, B), 0.45, 0.6 * step(abs(In - 0.34), 0.07));
 			const float Full = step(In, lerp(0.55, 0.85, B)) * step(0.06, frac(Along / 0.11)) * step(Hit.y, 2.3) * step(0.1, A);
 			Colour = lerp(lerp(Colour * 0.35, 0.30, step(0.94, In)), Goods, Full);
 		}
@@ -207,7 +210,7 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	BRANCH
 	if (S.Worn.y > 0.5)
 	{
-		const float Gone = smoothstep(0.0, 0.035, Slow.g * 0.55 + Fine.r * 0.45 + Low * 0.10 - lerp(1.02, 0.56, Wear));
+		const float Gone = smoothstep(0.0, 0.035, Slow.g * 0.55 + Fine.r * 0.45 + Low * 0.10 - lerp(1.05, 0.68, Wear * Wear));
 		const float K = 1 / S.Worn.x;
 		const float3 D = WornDiffuse.SampleGrad(WornDiffuseSampler, T * K + 0.31, Tdx * K, Tdy * K).rgb;
 		const float3 M = WornArm.SampleGrad(WornArmSampler, T * K + 0.31, Tdx * K, Tdy * K).rgb;
@@ -221,12 +224,12 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	if (S.Worn.z > 0.01 || S.Worn.w > 0.01)
 	{
 		const float Side = 1 - smoothstep(0.35, 0.75, abs(N.z)), Upward = smoothstep(0.45, 0.8, N.z);
-		const float4 Run = Noise.SampleGrad(NoiseSampler, Flat * float2(1 / 0.62, 1 / 7.0) + 0.21, FlatDx * float2(1 / 0.62, 1 / 7.0), FlatDy * float2(1 / 0.62, 1 / 7.0));
+		const float4 Run = Noise.SampleGrad(NoiseSampler, Flat * float2(1 / 1.9, 1 / 9.0) + 0.21, FlatDx * float2(1 / 1.9, 1 / 9.0), FlatDy * float2(1 / 1.9, 1 / 9.0));
 		const float Open = saturate(1 - Extra);
-		const float Streak = Side * Open * S.Worn.z * smoothstep(0.38, 0.72, Run.r * 0.75 + Run.g * 0.25 + Slow.r * 0.25 - 0.12) * exp(-F.Top / lerp(0.5, 2.6, Slow.b));
+		const float Streak = Side * Open * S.Worn.z * smoothstep(0.42, 0.95, Run.r * 0.62 + Run.g * 0.25 + Slow.r * 0.38 - 0.12) * exp(-F.Top / lerp(0.5, 2.6, Slow.b));
 		const float Lichen = Upward * S.Worn.z * smoothstep(0.42, 0.66, Slow.a * 0.6 + Fine.g * 0.4);
-		const float Black = saturate((Streak * 1.5 + Lichen * 0.8) * (0.15 + Wear * 0.95));
-		L.Color = lerp(L.Color, L.Color * 0.16 + float3(0.012, 0.014, 0.010), Black * 0.85);
+		const float Black = saturate((Streak * 1.3 + Lichen * 0.8) * (0.10 + Wear * Wear * 0.9));
+		L.Color = lerp(L.Color, L.Color * 0.22 + float3(0.012, 0.014, 0.010), Black * 0.75);
 		L.Rough = lerp(L.Rough, 0.92, Black);
 
 		const float Splash = S.Worn.w * Low * smoothstep(0.25, 0.75, Fine.b * 0.6 + Slow.r * 0.5 + Low * 0.25) * (0.35 + Wear * 0.65);
@@ -240,7 +243,16 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	L.Color *= lerp(1, lerp(0.86, 1.10, Slow.r), saturate(0.4 + Wear)) * lerp(0.96, 1.04, OrbitHash(Seed * 13));
 
 	// ---- Rain ----
-	const float Reached = Wet * saturate(0.15 + N.z * 0.95 + (1 - abs(N.z)) * smoothstep(0.35, 0.7, Slow.a + Low * 0.4) * 0.8) * step(-0.4, N.z);
+	float Reached = 0;
+	BRANCH
+	if (Wet > 0.01)
+	{
+		// On walls it runs down in narrow streaks: hardly any just below the eaves, most at the foot.
+		const float2 Down = float2(1 / 1.7, 1 / 13.0);
+		const float Runs = Noise.SampleGrad(NoiseSampler, Flat * Down + 0.57, FlatDx * Down, FlatDy * Down).g;
+		const float Wall = saturate(0.10 + Low * 0.55 + smoothstep(0.30, 0.85, Runs) * smoothstep(0.2, 3.0, F.Top) * 0.55);
+		Reached = Wet * saturate(N.z * 1.1 + (1 - abs(N.z)) * Wall) * step(-0.4, N.z);
+	}
 	L.Color *= lerp(1, 0.58, Reached * saturate(L.Rough * 1.2) * (1 - L.Metal));
 	L.Rough = lerp(L.Rough, 0.16, Reached * 0.7);
 
@@ -251,27 +263,21 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	// ---- Slots that are more than a surface ----
 	if (Kind == 1)
 	{
-		const float3 Right = normalize(WindowU + 1e-6), Above = normalize(WindowV + 1e-6), See = normalize(At - Eye);
+		// V of the models runs down.
+		const float3 Right = normalize(WindowU + 1e-6), Above = -normalize(WindowV + 1e-6), See = normalize(At - Eye);
 		const float3 Ray = float3(dot(See, Right), dot(See, Above), -dot(See, N));
 		const float Dust = saturate(Wear * 0.8 * (0.3 + Fine.r) + 0.04);
 		L.Color = lerp(0.012, float3(0.16, 0.14, 0.11), Dust * 0.30);
 		L.Rough = lerp(0.03, 0.28, Dust * 0.5);
 		L.Metal = 0;
 		L.Occlusion = 1;
-		L.Emit = OrbitRoom(Uv, Ray, Extra, Seed, Night, SkyLux) * (1 - Dust * 0.3);
+		L.Emit = OrbitRoom(float2(Uv.x, -Uv.y), Ray, Extra, Seed, Night, SkyLux) * (1 - Dust * 0.3);
 		// Float glass is never quite flat.
 		L.Normal = normalize(N + (AxisU * (Slow.r - 0.5) + AxisV * (Slow.g - 0.5)) * 0.010);
 	}
 	else if (Kind == 2)
 	{
 		L.Emit = S.Light.rgb * max(Extra, S.Light.a) * Night * 5200;
-	}
-	else if (Kind == 3)
-	{
-		// Nanite draws no glass that lets light through, so a third of its dots are drawn and the next frames fill the gaps.
-		L.Color = 0.03;
-		L.Rough = 0.04;
-		L.Mask = step(InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8), 0.30 + pow(1 - abs(dot(normalize(At - Eye), N)), 4) * 0.6);
 	}
 	else if (Kind == 4)
 	{

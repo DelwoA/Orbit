@@ -1,0 +1,7 @@
+[
+	{"name": "n0_all", "x": -2229, "z": -440, "yaw": 44, "hour": 21, "weather": "clear", "settle": 6},
+	{"name": "n1_no_skylight", "x": -2229, "z": -440, "run": "ShowFlag.SkyLighting 0", "settle": 3},
+	{"name": "n2_no_sun_or_moon", "x": -2229, "z": -440, "run": "ShowFlag.DirectionalLights 0"},
+	{"name": "n3_no_lumen", "x": -2229, "z": -440, "run": "ShowFlag.LumenGlobalIllumination 0"},
+	{"name": "n4_no_lamps", "x": -2229, "z": -440, "run": "ShowFlag.SpotLights 0"}
+]

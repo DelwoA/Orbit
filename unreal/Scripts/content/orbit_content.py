@@ -72,9 +72,14 @@ def stamp(file):
     return hashlib.sha1(Path(file).read_bytes()).hexdigest()
 
 
-def meshes(folder, source, names, materials, words):
-    """A mesh in /Game/<folder> for each .glb of `source`: those whose name holds one of the words, or without words all that have changed."""
+def meshes(folder, source, names, materials, words, panes=()):
+    """A mesh in /Game/<folder> for each .glb of `source`: those whose name holds one of the words, or without words all that have changed.
+
+    `panes` are slots one can see through. Nanite cannot draw those, so they go into a mesh of their own, <name>_Panes. `names` then has to be the
+    facts of the parts, with their slots.
+    """
     todo = [n for n in names if not words or any(w.lower() in n.lower() for w in words)]
+    solid, clear = {k: m for k, m in materials.items() if k not in panes}, {k: materials[k] for k in panes}
     failed, same = [], 0
     with unreal.ScopedSlowTask(len(todo), folder) as task:
         for n in todo:
@@ -83,11 +88,16 @@ def meshes(folder, source, names, materials, words):
             if not words and unchanged(f"/Game/{folder}/{n}", file):
                 same += 1
                 continue
-            mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{folder}/{n}", materials, "", True)
-            if mesh:
-                made_from(mesh, file)
-            if not mesh or not assets.save_loaded_asset(mesh):
-                failed.append(n)
+            slots = set(names[n]["slots"]) if panes else set()
+            jobs = [(n, solid, True)] if not slots or slots - set(panes) else []
+            if slots & set(panes):
+                jobs.append((f"{n}_Panes" if jobs else n, clear, False))
+            for name, own, nanite in jobs:
+                mesh = unreal.OrbitMake.make_mesh(str(file), f"/Game/{folder}/{name}", own, "", nanite)
+                if mesh:
+                    made_from(mesh, file)
+                if not mesh or not assets.save_loaded_asset(mesh):
+                    failed.append(name)
     unreal.log(f"{folder}: {len(todo) - len(failed) - same} of {len(todo)} parts made, {same} had not changed")
     if failed:
         raise RuntimeError(f"not made: {failed}")

@@ -5,6 +5,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "OrbitBeyond.h"
+#include "OrbitGrass.h"
+#include "OrbitRain.h"
 #include "OrbitLamps.h"
 #include "OrbitPlayer.h"
 #include "OrbitSky.h"
@@ -25,8 +28,11 @@ void AOrbitGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	FActorSpawnParameters How;
 	How.ObjectFlags |= RF_Transient;
 	GetWorld()->SpawnActor<AOrbitWorld>(How);
+	GetWorld()->SpawnActor<AOrbitBeyond>(How);
 	GetWorld()->SpawnActor<AOrbitSky>(How);
 	GetWorld()->SpawnActor<AOrbitLamps>(How);
+	GetWorld()->SpawnActor<AOrbitGrass>(How);
+	GetWorld()->SpawnActor<AOrbitRain>(How);
 	GetWorld()->SpawnActor<AOrbitTraffic>(How);
 	FString Tour;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-tour="), Tour)) { GetWorld()->SpawnActor<AOrbitTour>(How)->File = Tour; }

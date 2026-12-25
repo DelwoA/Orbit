@@ -4,15 +4,14 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
-#include "MeshDescription.h"
 #include "OrbitLog.h"
 #include "OrbitCore/Street.h"
+#include "OrbitCore/Trees.h"
 #include "OrbitMap.h"
 #include "OrbitParts.h"
 #include "OrbitSigns.h"
 #include "OrbitSolids.h"
 #include "OrbitWorld.h"
-#include "StaticMeshAttributes.h"
 #include "TextureResource.h"
 
 #include <numeric>
@@ -128,8 +127,8 @@ void BuildPaint(const orbit::StreetPlaced& From, FOrbitSheet& Out)
 	}
 }
 
-/** Houses, shops, schools and temples with everything on them. */
-void AddBuildings(FOrbitSquareData& Out, const orbit::HeightFn& Ground)
+/** Houses, shops, schools and temples with everything on them. Returns their parts. */
+orbit::Placed AddBuildings(FOrbitSquareData& Out, const orbit::HeightFn& Ground)
 {
 	const std::span<const float> Rows = Out.Arrays.floats("bld"), Rects = Out.Arrays.floats("rects");
 	const FOrbitSigns& Signs = FOrbitSigns::Get();
@@ -145,6 +144,25 @@ void AddBuildings(FOrbitSquareData& Out, const orbit::HeightFn& Ground)
 	}
 	OrbitParts::Add(Out, Made);
 	if (Out.bNear) { Signs.AddShops(Out, Out.Buildings); }
+	return Made;
+}
+
+/** Trees and plants. They keep out of doors, walls and everything that stands in the street. */
+void AddPlants(FOrbitSquareData& Out, orbit::Placed&& Houses, const orbit::StreetPlaced& Beside)
+{
+	orbit::TreesInput In{Out.Arrays, Out.At.X, Out.At.Y};
+	if (!Out.bNear)
+	{
+		OrbitParts::Add(Out, orbit::buildTreesFar(In));
+		return;
+	}
+	Houses.parts.insert(Houses.parts.end(), Beside.parts.begin(), Beside.parts.end());
+	In.hedges = Beside.hedges;
+	In.doors = Out.Buildings.doors;
+	In.solids = Out.Solids;                                 // of the houses and the street
+	In.parts = Houses.parts;
+	const orbit::Placed Plants = orbit::buildTrees(In);     // before Add, which makes Solids longer
+	OrbitParts::Add(Out, Plants);
 }
 
 /** The road network, read once and then only looked at, so every worker may use it. */
@@ -207,7 +225,7 @@ TSharedRef<FOrbitSquareData, ESPMode::ThreadSafe> FOrbitSquareData::Make(FIntPoi
 	BuildWater(A.floats("water"), Out->Water);
 
 	const orbit::HeightFn Land = [&Height](float X, float Z) { return Height.at(FMath::Clamp(X, 0.0f, 255.99f), FMath::Clamp(Z, 0.0f, 255.99f)); };
-	AddBuildings(*Out, Land);
+	orbit::Placed Houses = AddBuildings(*Out, Land);
 	const orbit::StreetInput Street{A, Roads(), At.X, At.Y, Control};
 	orbit::StreetPlaced Beside = bNear ? orbit::buildStreet(Street) : orbit::buildStreetFar(Street);
 	for (const orbit::Signal& S : Beside.signals)
@@ -216,6 +234,7 @@ TSharedRef<FOrbitSquareData, ESPMode::ThreadSafe> FOrbitSquareData::Make(FIntPoi
 		if (S.part >= 0 && size_t(S.part) < Beside.parts.size()) { Beside.parts[size_t(S.part)].extra = 1000.0f * int32(S.lens) + 100.0f * S.turn + FMath::Fmod(S.ahead, 60.0f); }
 	}
 	OrbitParts::Add(*Out, Beside);
+	AddPlants(*Out, MoveTemp(Houses), Beside);
 	AddWires(Beside.curves, *Out);
 	BuildPaint(Beside, Out->Paint);
 	if (bNear) { FOrbitSigns::Get().AddStreet(*Out, Land); }
@@ -278,46 +297,7 @@ bool AOrbitSquare::Advance(double UntilSeconds)
 void AOrbitSquare::ShowSheet(const FOrbitSheet& Sheet, UMaterialInterface* Material, const TCHAR* Name)
 {
 	if (Sheet.IsEmpty()) { return; }
-	FMeshDescription Description;
-	FStaticMeshAttributes Attributes(Description);
-	Attributes.Register();
-	TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
-	TVertexInstanceAttributesRef<FVector2f> Uvs = Attributes.GetVertexInstanceUVs();
-	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
-	TVertexInstanceAttributesRef<FVector4f> Colours = Attributes.GetVertexInstanceColors();
-	Description.ReserveNewVertices(Sheet.Points.Num());
-	Description.ReserveNewVertexInstances(Sheet.Index.Num());
-	Description.ReserveNewTriangles(Sheet.Index.Num() / 3);
-	const FPolygonGroupID Group = Description.CreatePolygonGroup();
-	Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("sheet");
-	TArray<FVertexID> Vertices;
-	Vertices.Reserve(Sheet.Points.Num());
-	for (const FVector3f& P : Sheet.Points)
-	{
-		Vertices.Add(Description.CreateVertex());
-		Positions[Vertices.Last()] = P;
-	}
-	for (int32 I = 0; I < Sheet.Index.Num(); I += 3)
-	{
-		FVertexInstanceID Corners[3];
-		for (int32 K = 0; K < 3; ++K)
-		{
-			const int32 V = Sheet.Index[I + K];
-			Corners[K] = Description.CreateVertexInstance(Vertices[V]);
-			Uvs[Corners[K]] = Sheet.Uv[V];
-			Normals[Corners[K]] = FVector3f::UpVector;
-			if (!Sheet.Colour.IsEmpty()) { Colours[Corners[K]] = Sheet.Colour[V]; }
-		}
-		Description.CreateTriangle(Group, Corners);
-	}
-	UStaticMesh* Mesh = NewObject<UStaticMesh>(this, NAME_None, RF_Transient);
-	Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("sheet"), TEXT("sheet")));
-	UStaticMesh::FBuildMeshDescriptionsParams Params;
-	Params.bFastBuild = true;
-	Params.bBuildSimpleCollision = false;
-	Params.bCommitMeshDescription = false;
-	Params.bMarkPackageDirty = false;
-	Mesh->BuildFromMeshDescriptions({&Description}, Params);
+	UStaticMesh* Mesh = OrbitMeshes::Make(this, Sheet, Material);
 	Meshes.Add(Mesh);
 
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, Name);
@@ -330,10 +310,8 @@ void AOrbitSquare::ShowSheet(const FOrbitSheet& Sheet, UMaterialInterface* Mater
 	C->RegisterComponent();
 }
 
-void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch)
+UInstancedStaticMeshComponent* AOrbitSquare::AddModel(UStaticMesh* Mesh, const FOrbitBatch& Batch, float Limit, TFunctionRef<void(UInstancedStaticMeshComponent&)> Setup)
 {
-	UStaticMesh* Mesh = Owner_->MeshOf(Key.Set, Key.Id);
-	if (!Mesh || Batch.Places.IsEmpty()) { return; }
 	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this);
 	C->SetMobility(EComponentMobility::Static);
 	C->SetStaticMesh(Mesh);
@@ -341,21 +319,69 @@ void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch)
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetGenerateOverlapEvents(false);
 	C->SetCanEverAffectNavigation(false);
-	const float Limit = Owner_->DrawDistance(Key.Range);
 	if (Limit > 0) { C->SetCullDistances(int32(Limit * 0.9f), int32(Limit)); }
-	if (Key.Set == orbit::PartSet::Trees)
-	{
-		// Far leaves stand still, and shadows of leaves do not follow them: every moving shadow would have to be drawn again.
-		C->SetWorldPositionOffsetDisableDistance(7000);
-		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
-	}
-	// Lumen and distance field shadows see the walls and roofs. Thousands of small things would only cost time there.
-	C->bAffectDistanceFieldLighting = Key.Range == orbit::Range::Far;
+	Setup(*C);
 	C->SetupAttachment(RootComponent);
 	C->PreAllocateInstancesMemory(Batch.Places.Num());
 	C->AddInstances(Batch.Places, false, false, false);
 	C->SetCustomData(0, Batch.Places.Num() - 1, Batch.Data, false);
 	C->RegisterComponent();
+	return C;
+}
+
+/**
+ * How much sharper the page of some boards has to be than Unreal thinks. It takes a board for the whole page; with most of the page on other
+ * boards it would load a picture too small to read.
+ */
+static float PageSharpness(const FOrbitBatch& Batch)
+{
+	double Least = 1, Sizes = 0, Squares = 0;                    // page widths for each metre of a board, and Unreal's mean size of them
+	for (int32 I = 0; I < Batch.Places.Num(); ++I)
+	{
+		const FVector Size = Batch.Places[I].GetScale3D();
+		const float* Rect = &Batch.Data[I * DataFloats];         // left, top, right and bottom on the page
+		Least = FMath::Min(Least, double(Rect[2] - Rect[0]) / FMath::Max(Size.X, 0.01));
+		Sizes += Size.GetAbsMax();
+		Squares += FMath::Square(Size.GetAbsMax());
+	}
+	return float(FMath::Clamp(Sizes / FMath::Max(Squares * Least, 1e-6), 1.0, 32.0));
+}
+
+void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch)
+{
+	UStaticMesh* Mesh = Owner_->MeshOf(Key.Set, Key.Id);
+	if (!Mesh || Batch.Places.IsEmpty()) { return; }
+	const bool bTree = Key.Set == orbit::PartSet::Trees;
+	const orbit::TreeKind Kind = bTree ? orbit::kindOf(orbit::TreePart(Key.Id)) : orbit::TreeKind();
+	const float Limit = bTree && Kind == orbit::TreeKind::Tree ? Owner_->TreeDistance() : Owner_->DrawDistance(Key.Range);
+	AddModel(Mesh, Batch, Limit, [&](UInstancedStaticMeshComponent& C)
+	{
+		if (Key.Set == orbit::PartSet::Signs) { C.StreamingDistanceMultiplier = PageSharpness(Batch); }
+		if (bTree)
+		{
+			// Far leaves stand still, and shadows of leaves do not follow them: every moving shadow would have to be drawn again.
+			C.SetWorldPositionOffsetDisableDistance(7000);
+			C.ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+			// The light version of a tree starts where the full one ends. Nanite looks at the start only when there is an end too.
+			if (Kind == orbit::TreeKind::Light)
+			{
+				C.InstanceMinDrawDistance = int32(Owner_->TreeDistance());
+				C.SetCullDistances(0, 10000000);
+			}
+		}
+		// Lumen and distance field shadows see the walls and roofs. Thousands of small things would only cost time there.
+		C.bAffectDistanceFieldLighting = Key.Range == orbit::Range::Far;
+	});
+	if (UStaticMesh* Panes = Owner_->PanesOf(Key.Set, Key.Id))
+	{
+		// From further away the frame alone is enough.
+		constexpr float PanesUntil = 9000;
+		AddModel(Panes, Batch, Limit > 0 ? FMath::Min(Limit, PanesUntil) : PanesUntil, [](UInstancedStaticMeshComponent& C)
+		{
+			C.SetCastShadow(false);
+			C.bAffectDistanceFieldLighting = false;
+		});
+	}
 }
 
 void AOrbitSquare::ShowSolids(int32 Piece)

@@ -7,11 +7,17 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "OrbitCore/Sun.h"
 #include "OrbitMap.h"
+
+static TAutoConsoleVariable<float> CVarClouds(TEXT("orbit.Clouds"), -10, TEXT("How much of the sky is clouds, for trying; -10 leaves it to the weather"));
+
+/** For the cloud material: at -0.5 there are none, at 0 half of the sky is covered, from 0.4 on all of it. */
+static float CoverOf(EOrbitWeather Weather) { return Weather == EOrbitWeather::Clear ? -0.18f : Weather == EOrbitWeather::Cloudy ? 0.15f : 0.6f; }
 
 AOrbitSky::AOrbitSky()
 {
@@ -27,6 +33,10 @@ AOrbitSky::AOrbitSky()
 	Sun->bUseTemperature = false;
 	Sun->bCastCloudShadows = true;
 	Sun->CloudShadowStrength = 0.85f;
+	// Only the map lies under them, not the 150 km round it that Unreal starts with: 94 m for each dot instead of 586, at a tenth of the time.
+	Sun->CloudShadowExtent = 12;
+	Sun->CloudShadowMapResolutionScale = 0.5f;
+	Sun->CloudShadowRaySampleCountScale = 0.5f;
 	Sun->DynamicShadowDistanceMovableLight = 30000;
 	Sun->bCastVolumetricShadow = true;
 
@@ -48,6 +58,8 @@ AOrbitSky::AOrbitSky()
 	Clouds->SetupAttachment(RootComponent);
 	Clouds->LayerBottomAltitude = 1.1f;                          // kilometres: low cumulus over the west coast
 	Clouds->LayerHeight = 6.0f;
+	Clouds->ViewSampleCountScale = 0.6f;
+	Clouds->ShadowViewSampleCountScale = 0.6f;
 
 	SkyLight = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyLight"));
 	SkyLight->SetupAttachment(RootComponent);
@@ -58,6 +70,8 @@ AOrbitSky::AOrbitSky()
 	Haze = CreateDefaultSubobject<UExponentialHeightFogComponent>(TEXT("Haze"));
 	Haze->SetupAttachment(RootComponent);
 	Haze->SetFogInscatteringColor(FLinearColor::Black);          // the sky gives it its colour
+	// Water in the air scatters all colours, so far haze is paler than the blue sky over it. These make it as bright as the sky just above it.
+	Haze->SkyAtmosphereAmbientContributionColorScale = FLinearColor(4.2f, 2.9f, 1.85f);
 	Haze->SetSecondFogDensity(0);
 
 	Eye = CreateDefaultSubobject<UPostProcessComponent>(TEXT("Eye"));
@@ -67,14 +81,19 @@ AOrbitSky::AOrbitSky()
 	P.bOverride_AutoExposureMethod = true;
 	P.AutoExposureMethod = AEM_Histogram;
 	P.bOverride_AutoExposureMinBrightness = P.bOverride_AutoExposureMaxBrightness = true;
-	P.AutoExposureMinBrightness = -1.0f;                         // EV100: a street with few lamps
+	P.AutoExposureMinBrightness = 3.2f;                          // EV100: a street under lamps. Darker places stay dark
 	P.AutoExposureMaxBrightness = 15.5f;                         // noon on a pale wall
 	P.bOverride_AutoExposureSpeedUp = P.bOverride_AutoExposureSpeedDown = true;
 	P.AutoExposureSpeedUp = 3.0f;
 	P.AutoExposureSpeedDown = 1.5f;
+	P.bOverride_AutoExposureBias = true;
 	P.bOverride_AutoExposureLowPercent = P.bOverride_AutoExposureHighPercent = true;
 	P.AutoExposureLowPercent = 40;
 	P.AutoExposureHighPercent = 88;
+	// A bright sky keeps its colour over a street in the shade, as it does for an eye.
+	P.bOverride_LocalExposureHighlightContrastScale = P.bOverride_LocalExposureShadowContrastScale = true;
+	P.LocalExposureHighlightContrastScale = 0.80f;
+	P.LocalExposureShadowContrastScale = 1.0f;
 	P.bOverride_BloomIntensity = true;
 	P.BloomIntensity = 0.35f;
 	P.bOverride_VignetteIntensity = true;
@@ -112,7 +131,7 @@ void AOrbitSky::SetWeather(EOrbitWeather To, bool bNow)
 	Weather = To;
 	if (bNow)
 	{
-		Cover = To == EOrbitWeather::Clear ? 0.4f : To == EOrbitWeather::Cloudy ? 0.65f : 1;
+		Cover = CoverOf(To);
 		Storm = Rain = Wetness = To == EOrbitWeather::Rain ? 1.0f : 0.0f;
 	}
 }
@@ -136,7 +155,7 @@ void AOrbitSky::Tick(float DeltaSeconds)
 		}
 	}
 	const bool bRains = Weather == EOrbitWeather::Rain;
-	Cover = FMath::FInterpConstantTo(Cover, Weather == EOrbitWeather::Clear ? 0.4f : bRains ? 1.0f : 0.65f, DeltaSeconds, 0.02f);
+	Cover = FMath::FInterpConstantTo(Cover, CoverOf(Weather), DeltaSeconds, 0.02f);
 	Storm = FMath::FInterpConstantTo(Storm, bRains ? 1.0f : 0.0f, DeltaSeconds, 0.05f);
 	Rain = bRains ? FMath::Clamp((Storm - 0.5f) * 2, 0.0f, 1.0f) : FMath::FInterpConstantTo(Rain, 0.0f, DeltaSeconds, 0.2f);
 	Wetness = FMath::FInterpConstantTo(Wetness, Rain > 0.3f ? 1.0f : 0.0f, DeltaSeconds, Rain > 0.3f ? 0.05f : 0.008f);
@@ -155,12 +174,26 @@ void AOrbitSky::Apply()
 	// The sky dims the sun on its way through the air. Thick rain clouds take most of the rest.
 	const float Through = FMath::Lerp(1.0f, 0.05f, Storm);
 	Sun->SetWorldRotation((-OrbitMap::DirToUnreal(ToSun)).Rotation());
-	Sun->SetIntensity(120000 * Through * orbit::smooth(-0.06f, 0.0f, SunHeight));
-	Sun->SetVisibility(SunHeight > -0.06f);
+	// It stays on at night: below the horizon the air lets nothing through, twilight comes from it, and without it the sky light would keep the
+	// colours of the evening.
+	Sun->SetIntensity(120000 * Through);
+	// Unreal does not let the earth stand in its way: the town must not be lit from below, only the air and the clouds.
+	const bool bUp = SunHeight > -0.02f;
+	Sun->SetCastShadows(bUp);
+	Sun->SetLightingChannels(bUp, false, false);
+	Sun->SetIndirectLightingIntensity(bUp ? 1.0f : 0.0f);        // bounced light does not look at the channel
+	Sun->SetVolumetricScatteringIntensity(bUp ? 1.0f : 0.0f);
 	Moon->SetWorldRotation((-OrbitMap::DirToUnreal(ToMoon)).Rotation());
-	// Ten times a real full moon, or a screen shows nothing at all.
-	Moon->SetIntensity((2.5f * FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) + Flash * 400) * Darkness);
+	// Four times a real full moon, or a screen shows nothing at all.
+	Moon->SetIntensity((1.0f * FMath::Lerp(1.0f, 0.1f, Storm) * orbit::smooth(0.0f, 0.1f, ToMoon.y) + Flash * 400) * Darkness);
 	Moon->SetVisibility(Darkness > 0.01f && (ToMoon.y > 0 || Flash > 0));
+
+	// Under rain clouds the sky is grey, not white, and the street a little darker than an eye would make it.
+	Eye->Settings.LocalExposureHighlightContrastScale = FMath::Lerp(0.80f, 0.55f, Storm);
+	Eye->Settings.AutoExposureBias = -0.8f * Storm * (1 - Darkness);
+	Air->SetSkyLuminanceFactor(FLinearColor(FVector(FMath::Lerp(1.0f, 0.6f, Storm))));
+	// The haze over a town shines a little at night from all its lamps.
+	Haze->SetFogInscatteringColor(FLinearColor(0.055f, 0.055f, 0.070f) * Darkness);
 
 	const float Morning = orbit::smooth(0.30f, 0.0f, SunHeight) * orbit::smooth(-0.05f, 0.02f, SunHeight);
 	Haze->SetFogDensity(FMath::Lerp(0.006f, 0.035f, Storm) + 0.012f * Morning);
@@ -170,7 +203,7 @@ void AOrbitSky::Apply()
 	Haze->SetVolumetricFogExtinctionScale(1);
 	Haze->SetVolumetricFogDistance(12000);
 
-	if (CloudMaterial) { CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), Cover); }
+	if (CloudMaterial) { CloudMaterial->SetScalarParameterValue(TEXT("Cloud_GlobalCoverage"), CVarClouds.GetValueOnGameThread() > -10 ? CVarClouds.GetValueOnGameThread() : Cover); }
 	if (Shared)
 	{
 		if (UMaterialParameterCollectionInstance* I = GetWorld()->GetParameterCollectionInstance(Shared))

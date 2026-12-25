@@ -21,7 +21,7 @@ public:
 
 	/**
 	 * Makes a mesh from a .glb file of the pipeline, in metres with y up. `Asset` is the path in the game, such as /Game/Kit/Wall. Each material
-	 * of the file gets the one of the same name from `Materials`. `Node` picks one node of the file with all below it, and its own place becomes
+	 * of the file gets the one of the same name from `Materials`; what has none there is left out. `Node` picks one node of the file with all below it, and its own place becomes
 	 * the middle of the mesh; empty takes the whole file; `bAlone` leaves out what is below the node. Gives null, and says why in the log, when something does not fit.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Orbit")
