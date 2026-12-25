@@ -12,10 +12,11 @@ None open.
 
 ## Release approvals
 
-- [ ] later: publish the Unreal version when phase 8 is complete.
+None open.
 
 ## Done
 
+- [x] Publish the Unreal version and merge #8 once phase 8 is complete: yes (25 December 2026).
 - [x] There are traffic lights at the junction by the clock tower in Piliyandala: Delwo knows them, so both maps have them (25 December 2026).
 - [x] Publish the last Godot version, 0.2.4: yes (25 December 2026).
 - [x] Shop boards: from open map data now, from Delwo's own videos later; nothing read from KartaView photos (25 December 2026).

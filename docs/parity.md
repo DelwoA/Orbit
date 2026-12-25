@@ -5,13 +5,13 @@ Taken on 25 December 2026 from the README, the options and the 63 tests of the G
 | | What the Godot game does | In Unreal |
 |---|---|---|
 | | **Moving** | |
-| 1 | Walk, stroll (Alt), sprint (Shift) and jump; the feet match the ground they pass | |
+| 1 | Walk, stroll (Alt), sprint (Shift) and jump; the feet match the ground they pass | yes |
 | 2 | A camera that stays out of walls, nearer and further with the mouse wheel, first person with C | |
 | 3 | Climb garden walls, cars and roofs; hand over hand up a house; get down to a lower roof; let go | |
 | 4 | A fall of 2 m does nothing, one of 9 m hurts; the body falls loosely and gets up; strength comes back later | |
-| 5 | Swim in deep water; a jump into water does not hurt | |
-| 6 | Punch, kick and guard; a blow lands when the fist arrives, and only on somebody in front | |
-| 7 | Nobody and nothing leaves the map; what is searched, driven or walked stays inside it | |
+| 5 | Swim in deep water; a jump into water does not hurt | yes |
+| 6 | Punch, kick and guard; a blow lands when the fist arrives, and only on somebody in front | yes |
+| 7 | Nobody and nothing leaves the map; what is searched, driven or walked stays inside it | yes |
 | | **Vehicles** | |
 | 8 | Take any of the vehicles: walk round to the driver's door, open it, pull the driver out, get in; break it off half way | |
 | 9 | Drivers differ: some run, some fight back; people near see a theft | |
@@ -19,7 +19,7 @@ Taken on 25 December 2026 from the README, the options and the 63 tests of the G
 | 11 | Each kind reaches its own speed, stops, stands level and does not tip over in a normal bend | |
 | 12 | A push moves a parked vehicle a little and never throws it; two vehicles are never inside each other | |
 | 13 | Horn (H), back on its wheels (R), lights at night, handbrake | |
-| 14 | An engine under water stops, and runs again after travelling to dry land | |
+| 14 | An engine under water stops, and runs again after travelling to dry land | yes |
 | | **The town** | |
 | 15 | Traffic keeps left, waits before the line at red, goes on green, brakes for the player, never gets stuck for good | |
 | 16 | Shops have customers and parked vehicles in front, none of them in the road | |

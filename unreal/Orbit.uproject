@@ -17,6 +17,8 @@
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
+		{ "Name": "ChaosCloth", "Enabled": false },
+		{ "Name": "AllToolsets", "Enabled": false },
 		{ "Name": "AndroidFileServer", "Enabled": false }
 	],
 	"TargetPlatforms": [ "Mac" ]
