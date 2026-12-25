@@ -101,8 +101,8 @@ replace() {
 # The only copy left is in $work, which would be deleted at the end.
 keep_old() {
 	trap - EXIT
-	echo "The old version is in $work/old.app" >&2
 	open -R "$work/old.app" || true                                         # shows it in the Finder: there may be no game now that could say where it is
+	echo "The old version is in $work/old.app" >&2
 }
 
 # Asks the signed app itself, in case its release has no table.

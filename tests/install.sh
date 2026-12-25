@@ -343,6 +343,9 @@ restarted crash
 check "the old one cannot be put back: it is kept" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 1.0
 check "and the message says where" "$(status)" "failed Orbit 2.0 did not start on this Mac. The old version is in $(ls -d "$box/My Apps/".orbit.*)/old.app."
 check "and the Finder shows it" "$(grep -e "^-R" "$box/opened")" "-R $(ls -d "$box/My Apps/".orbit.*)/old.app"
+# A full disk cannot take the log either, and then the Finder is all that tells the player.
+shown=$(bash -ec "work=here; open() { echo \"\$*\"; }; $(sed -n '/^keep_old() {/,/^}/p' "$here/install.sh"); keep_old" 2>&-)
+check "and shows it when the log cannot be written" "$shown" "-R here/old.app"
 rm "$box/stuck_back"
 fresh
 comes_out 2.0
