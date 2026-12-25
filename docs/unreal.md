@@ -1,0 +1,56 @@
+# Orbit in Unreal Engine
+
+Orbit moves from Godot to Unreal Engine 5.9. This page says what stays, what is new and how the parts fit. What is done and what is left: [progress](progress/README.md).
+
+## What the audit found
+
+| Part of the Godot game | What happens to it |
+|---|---|
+| `pipeline/`: 977 km of real roads, 93,483 building footprints, 2,288 places, heights, tree cover | Stays. It is the source of both games. `build_world.py --unreal` writes the Unreal world |
+| Boards and house fronts read from KartaView photos | Not used. Unreal's licence (section 6c) does not allow share-alike content in a game, and those readings are CC BY-SA |
+| `game/src/world`, 3,500 lines that draw houses, streets and plants from triangles | Written again as rules that place modelled parts |
+| `game/src/actors`: player, vehicles, traffic, people | Written again in C++, with real suspension, tyres and engines |
+| `game/src/rays`, our own ray tracer | Gone. Lumen does this |
+| Menus, map, phone, sound, updates | Written again, same behaviour. The updater keeps working for installed copies |
+
+The Godot game in `game/` stays the public version until the Unreal one does everything it does.
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| `unreal/Source/OrbitCore` | The rules of the world in plain C++20: how a house is put together, how a car drives, how traffic decides. No Unreal types. Tests in `unreal/Tests/Core` |
+| `unreal/Source/Orbit` | The game: loads the world round the player, draws it, input, camera, sound, menus |
+| `unreal/Source/OrbitEditor` | Makes the map, the land and the materials. Not in the finished game |
+| `unreal/Scripts` | Commands to build, test, make the content and take pictures |
+| `pipeline/unreal` | Blender and Python scripts that make models, boards and textures for Unreal |
+| `data/work/unreal` | What those scripts make. Not in git |
+| `unreal/Content` | What Unreal imports and saves. Not in git: `unreal/Scripts/content.sh` makes it again |
+
+## Rules for everyone who works on it
+
+1. **Units.** The map, `OrbitCore` and the models use metres, x to the east, y up, z to the south (the axes of glTF). Unreal is `(x, z, y) * 100`. Only the `Orbit` module converts.
+2. **Heavy commands go through `unreal/Scripts/gate.sh`**, one at a time: Unreal builds, the editor, Blender. Small clang builds and Python scripts do not need it.
+3. **Same building, same look.** Everything random comes from `orbit::Rng` with a seed from the map, so a house looks the same in every session.
+4. **Say what is real.** Each fact about the world has a class: A surveyed or official, B open map data, C worked out from B, D invented. Never show D as if it were A or B.
+5. **Licences.** Allowed: CC0, CC BY (with credit), MIT, ODbL map data, Epic content for Unreal (kept out of this public repository). Not allowed: share-alike art or data (CC BY-SA), non-commercial, anything traced or copied from Google. Nothing from `pipeline/street/readings.json` or `game/world/signs`.
+6. **No fixed real people.** No faces, number plates or telephone numbers of real people.
+7. **Tests.** Each rule in `OrbitCore` has a test that names the mistake it catches. `unreal/Scripts/test_core.sh [part of a name]` runs them in seconds.
+
+## The map in Unreal
+
+The area is 10,240 by 6,144 m, cut into 40 by 24 squares of 256 m. The origin is the middle, at 6.7965 N 79.9440 E, in a transverse Mercator projection on that point, so distances are true to about 1 part in a million.
+
+- **Land:** one Unreal landscape for the whole area, always loaded, with real heights. Its material reads for each square how far the next road edge is, the kind of surface, yards, tree cover, paddy and bare soil.
+- **Everything else** is made while you move: a worker thread reads the file of a square, `OrbitCore` turns it into a list of parts, and the game thread shows them as instances of modelled parts. A house is about 40 parts. This keeps the download small and lets one shop be changed without touching the others.
+- **Light:** Lumen for bounced light and reflections, virtual shadow maps, a real sky with sun and moon by date and time.
+
+### Parts
+
+A part is a model of its own with the origin where it is put. `OrbitCore` says which part goes where:
+
+- a transform: position, turn, and a size for each axis (never slanted);
+- a colour (linear), how worn it is (0 to 1), a random number (0 to 1), and one more number that depends on the part;
+- how far away it is still drawn: far (always), middle (about 250 m) or near (about 70 m).
+
+Models are glTF files (`.glb`), one for each part, in `data/work/unreal/<set>/<Name>.glb`. +z is the side that looks at the street, x runs along the wall, y is up. Material slots have plain names (`paint`, `glass`, `clay_tile`); a file `<set>.json` beside them lists the parts, their slots and which scanned surface each slot uses. The importer makes the Unreal materials from that list.

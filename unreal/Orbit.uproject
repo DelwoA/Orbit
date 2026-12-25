@@ -1,0 +1,17 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Orbit: the real streets south of Colombo.",
+	"Modules": [
+		{ "Name": "Orbit", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "OrbitEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "ModelingToolsEditorMode", "Enabled": false }
+	],
+	"TargetPlatforms": [ "Mac", "Windows" ]
+}

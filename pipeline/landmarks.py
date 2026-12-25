@@ -92,7 +92,7 @@ def clear_trees(trees, rows):
     return trees[keep]
 
 
-def clock_face(size=512):
+def clock_face(path, size=512):
     im = Image.new("RGB", (size * 2, size * 2), "#d9d6c6")
     d = ImageDraw.Draw(im)
     c = size
@@ -105,4 +105,4 @@ def clock_face(size=512):
     for n in range(1, 13):
         a = n / 12 * 2 * math.pi
         d.text((c + math.sin(a) * c * 0.70, c - math.cos(a) * c * 0.70), str(n), font=font, fill="#1b1b1a", anchor="mm")
-    im.resize((size, size), Image.LANCZOS).save(GAME / "assets" / "clock_face.png")
+    im.resize((size, size), Image.LANCZOS).save(path)

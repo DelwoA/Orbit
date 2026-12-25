@@ -1,4 +1,7 @@
-"""Build every file under game/world from the raw map data."""
+"""Build every file of the world from the raw map data: game/world for the Godot game, or unreal/Content/World with --unreal.
+
+The licence of Unreal Engine does not allow share-alike content in a game made with it. So the Unreal world uses nothing that was
+read from the KartaView street photos (CC BY-SA 4.0): no boards, colours, floors or uses from street/readings.json."""
 import io
 import json
 import math
@@ -16,6 +19,7 @@ from scipy.spatial import cKDTree
 
 import boards
 import buildings as bld
+import cache
 import config
 import inside
 import landmarks
@@ -26,13 +30,16 @@ import terrain as tr
 import vegetation as veg
 from binfile import write_arrays
 from cache import stage
-from config import GAME, to_local
+from config import GAME, ROOT, to_local
 from signs import SignBook
 
 FINE = 0.5                                                  # metres per pixel of the ground control map
 FX, FZ = int((tr.NX - 1) * tr.CELL / FINE), int((tr.NZ - 1) * tr.CELL / FINE)
 SDF_SCALE = 127 / 4.0                                       # signed distances are stored for +-4 m
-OUT = GAME / "world"
+UNREAL = "--unreal" in sys.argv
+OUT = ROOT / "unreal" / "Content" / "World" if UNREAL else GAME / "world"
+if UNREAL:
+    cache.FOLDER = config.WORK / "cache_unreal"             # the stages differ, because the houses do
 
 LANDMARKS = [
     ("Piliyandala Clock Tower", 79.92297, 6.80138, "town"), ("Kesbewa Junction", 79.9411, 6.7950, "town"),
@@ -268,6 +275,10 @@ def main():
 
     def settle():
         found, shops, signbook = bld.load(roads, water), bld.load_places(), SignBook()
+        if UNREAL:
+            bld.classify(found, shops, signbook.place, signbook.generic)
+            bld.other_fronts(found, roads)
+            return found, shops, signbook, []
         if not (config.WORK / "goods").exists():
             log("data/work/goods is missing: boards that show goods get no picture (see docs/building.md)")
         seen = boards.fix_buildings(roads, found)
@@ -348,7 +359,8 @@ def main():
             x, z = spot
         rows.append((x, float(ground(x, z)), z, *rest))
     standing = rows
-    trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]     # no trunk through a board
+    if standing:                                            # no trunk through a board
+        trees = trees[cKDTree([(r[0], r[2]) for r in standing]).query(trees[:, [0, 2]])[0] > 1.6]
     trees_c, walls_c, gates_c, poles_c, wires_c, stops_c, boards_c = map(by_chunk, (trees, walls, gates, poles, wires, stops, standing))
     marks_c = by_chunk(marks, 1, 3)
     nodes, edges = rd.traffic_graph(roads, ground)
@@ -451,8 +463,8 @@ def main():
               open(OUT / "world.json", "w"), ensure_ascii=False, separators=(",", ":"))
     log(f"{len(nodes)} junctions, {len(edges)} road links, {len(shops)} searchable places")
     draw_map(roads, houses, water, paddy, chm, OUT / "map.jpg")
-    landmarks.clock_face()
-    log(f"{book.save()} signs drawn")
+    landmarks.clock_face(OUT / "clock_face.png" if UNREAL else GAME / "assets" / "clock_face.png")
+    log(f"{book.save(OUT)} signs drawn")
 
 
 if __name__ == "__main__":
