@@ -1,0 +1,14 @@
+[
+	{"name": "clock_morning", "x": -2321, "z": -530, "yaw": -150, "pitch": 14, "fov": 25, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "clock_afternoon", "x": -2321, "z": -530, "yaw": -150, "pitch": 14, "fov": 25, "hour": 16.25, "settle": 4},
+	{"name": "street_clear", "x": -2229, "z": -440, "yaw": 44, "pitch": 0, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6},
+	{"name": "street_cloudy", "x": -2229, "z": -440, "weather": "cloudy", "settle": 6},
+	{"name": "street_rain", "x": -2229, "z": -440, "pitch": -8, "weather": "rain", "settle": 20},
+	{"name": "street_rain_night", "x": -2229, "z": -440, "pitch": -4, "hour": 20.5, "settle": 8},
+	{"name": "haze", "x": -2229, "z": -440, "pitch": 0, "yaw": 180, "hour": 17.8, "weather": "clear", "settle": 8},
+	{"name": "dusk", "x": -2291.5, "z": -649, "yaw": 121, "hour": 18.6, "settle": 6},
+	{"name": "night_town", "x": -2291.5, "z": -649, "yaw": 121, "hour": 21, "settle": 8},
+	{"name": "night_moon", "x": 4837.7, "z": -1341.2, "yaw": 34.7, "pitch": -4, "hour": 22, "settle": 10},
+	{"name": "night_field", "x": -2720, "z": 900, "yaw": 0, "pitch": 4, "hour": 22, "settle": 8},
+	{"name": "lake", "x": -612, "z": 199, "up": 12, "yaw": 90, "pitch": -8, "hour": 17.3, "settle": 6}
+]

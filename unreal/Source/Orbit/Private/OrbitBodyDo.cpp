@@ -4,7 +4,7 @@
 //   orbit.Do @player.txt                                     the same from a file next to the tour file, or with a full path
 //
 // The words, with their numbers in metres, seconds and degrees, stand in AOrbitBodyDo::Do in the order: moving, looking, vehicles, harm, fights.
-// Pictures go to the folder of -out. "expect" writes "ok" or "WRONG" to the log. While it runs, time goes in steps of 1/30 s, however slow the Mac is.
+// Pictures go to the folder of -out. "expect" writes "ok" or "WRONG" to the log and to checks.txt in the same folder. While it runs, time goes in steps of 1/30 s, however slow the Mac is.
 #include "OrbitBodyDo.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -182,7 +182,10 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 	}
 	else { bRight = Doing == What; }
 	Wrong += bRight ? 0 : 1;
-	UE_LOG(LogOrbit, Display, TEXT("Do: %s expect %s: %s, %.2f m up, %.2f m away, health %.0f"), bRight ? TEXT("ok") : TEXT("WRONG"), *FString::Join(TArrayView<const FString>(W).RightChop(1), TEXT(" ")), *Doing, Up, Far, P.GetHealth());
+	const FString Found = FString::Printf(TEXT("%s expect %s: %s, %.2f m up, %.2f m away, health %.0f"), bRight ? TEXT("ok") : TEXT("WRONG"), *FString::Join(TArrayView<const FString>(W).RightChop(1), TEXT(" ")), *Doing, Up, Far, P.GetHealth());
+	UE_LOG(LogOrbit, Display, TEXT("Do: %s"), *Found);
+	// The packaged game writes no log.
+	FFileHelper::SaveStringToFile(Found + LINE_TERMINATOR, *FPaths::Combine(Folder(), TEXT("checks.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 }
 
 /** Does one action, and gives the seconds until the next one. */
