@@ -7,6 +7,7 @@
 		{ "Name": "OrbitShaders", "Type": "Runtime", "LoadingPhase": "PostConfigInit" },
 		{ "Name": "OrbitCore", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "Orbit", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "OrbitSound", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "OrbitUi", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "OrbitEditor", "Type": "Editor", "LoadingPhase": "Default" }
 	],

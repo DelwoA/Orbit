@@ -7,7 +7,6 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformMisc.h"
-#include "Misc/App.h"
 #include "OrbitPlayer.h"
 #include "Scalability.h"
 #include "UiFiles.h"
@@ -120,7 +119,6 @@ void FUiOptions::Apply(APlayerController* Player) const
 	CVarSurroundings->Set(Surroundings, ECVF_SetByGameSetting);
 	CVarMusic->Set(Music, ECVF_SetByGameSetting);
 	CVarVoices->Set(Voices, ECVF_SetByGameSetting);
-	FApp::SetVolumeMultiplier(Master);
 
 	IConsoleManager& Console = IConsoleManager::Get();
 	const auto Amount = [&Console](const TCHAR* Name, float Of)
