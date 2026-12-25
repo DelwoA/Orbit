@@ -9,7 +9,7 @@
  * Visits a list of places, takes pictures and measures frame times, then quits:
  *   -tour=<file.json> -out=<folder> [-measure=<seconds>]
  * The file holds a list of stops: {"name", "x", "z" (metres on the map), "up" (metres over the ground, 1.7 if left out), "yaw" (degrees, 0 is east,
- * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (seconds), "run" (console commands, with | between them)}.
+ * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (the least seconds before the picture), "run" (console commands, with | between them)}.
  * Everything keeps the last value it was given. Timings go to <out>/timings.json.
  */
 UCLASS(NotPlaceable, Transient)
@@ -32,7 +32,9 @@ private:
 	TArray<TSharedPtr<class FJsonValue>> Stops;
 	TArray<TSharedPtr<class FJsonValue>> Results;
 	FString Out;
-	int32 At = 0;
+	int32 At = 0, Drawn = 0;                     // the stop, and the frames since it was loaded
+	static constexpr int32 LeastFrames = 90;     // what Lumen, TSR and the clouds need after a jump
+	static constexpr double LongestWait = 45;    // seconds more for textures, which may not all fit into their memory
 	EStep Step = EStep::Go;
 	double Since = 0, SettleSeconds = 3, MeasureSeconds = 0;
 	float Hour = 16.2f;

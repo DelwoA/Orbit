@@ -1,6 +1,7 @@
 #include "OrbitTour.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "ContentStreaming.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -116,12 +117,15 @@ void AOrbitTour::Tick(float DeltaSeconds)
 	case EStep::Load:
 	{
 		const AOrbitWorld* World = AOrbitWorld::Get(GetWorld());
-		if (World && World->IsSettled() && ShadersReady()) { Step = EStep::Settle; Since = Now; }
+		if (World && World->IsSettled() && ShadersReady()) { Step = EStep::Settle; Since = Now; Drawn = 0; }
 		return;
 	}
 	case EStep::Settle:
-		if (Now - Since > SettleSeconds)
+		// Seconds are not enough: on a busy Mac six of them can be four frames, and then light, clouds and textures are still on their way.
+		++Drawn;
+		if (Now - Since > SettleSeconds && Drawn >= LeastFrames && (IStreamingManager::Get().GetNumWantingResources() == 0 || Now - Since > SettleSeconds + LongestWait))
 		{
+			UE_LOG(LogOrbit, Display, TEXT("%s: settled after %.0f s and %d frames, %d textures still missing"), *Stops[At]->AsObject()->GetStringField(TEXT("name")), Now - Since, Drawn, IStreamingManager::Get().GetNumWantingResources());
 			Frames.Reset(); Gpu.Reset(); Game.Reset(); Render.Reset();
 			Step = MeasureSeconds > 0 ? EStep::Measure : EStep::Picture;
 			Since = Now;
