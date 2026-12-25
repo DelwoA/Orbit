@@ -192,13 +192,13 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	L.Emit = 0;
 	float2 Slope = 0;
 	BRANCH
-	if (S.Colour.a > 0.5)
+	if (S.Colour.a > 0)                            // how much of the photo's own light and dark shows: less on a wall in a room
 	{
 		const float K = 1 / S.Map.x;
 		const float3 D = Diffuse.SampleGrad(DiffuseSampler, T * K, Tdx * K, Tdy * K).rgb;
 		const float3 M = Arm.SampleGrad(ArmSampler, T * K, Tdx * K, Tdy * K).rgb;
 		const float2 B = Bumps.SampleGrad(BumpsSampler, T * K, Tdx * K, Tdy * K).rg * 2 - 1;
-		L.Color = D / max(S.Mean.rgb, 0.01) * Base;
+		L.Color = lerp(1, D / max(S.Mean.rgb, 0.01), S.Colour.a) * Base;
 		L.Rough = S.Shine.x + (M.g - S.Shine.w) * 0.8;
 		L.Occlusion = lerp(1, M.r, 0.8);
 		Slope = float2(-B.x, B.y) * S.Shine.z;                    // the pictures have y up, V runs down
@@ -245,7 +245,7 @@ FOrbitLook OrbitSurface(FMaterialPixelParameters Parameters, FOrbitSkin S, float
 	// ---- Rain ----
 	float Reached = 0;
 	BRANCH
-	if (Wet > 0.01 && S.Worn.z >= 0)               // below zero: it stands under a roof
+	if (Wet > 0.01 && S.Worn.z >= 0 && Extra >= 0)               // below zero: it stands under a roof, by its material or as this one part
 	{
 		// On walls it runs down in narrow streaks: hardly any just below the eaves, most at the foot.
 		const float2 Down = float2(1 / 1.7, 1 / 13.0);
