@@ -46,6 +46,9 @@ public:
 	TConstArrayView<FShop> ShopsOf(FIntPoint Square) const;
 	const FBoard* Board(int32 Index) const { return Boards.IsValidIndex(Index) ? &Boards[Index] : nullptr; }
 
+	/** How many pictures the boards are on: /Game/Signs/Page000 and so on. */
+	int32 Pages() const;
+
 	/** Hangs the boards of all buildings of a square. The sign numbers in `Info` count the signs of the square. */
 	void AddShops(FOrbitSquareData& To, const orbit::BuildingInfo& Info) const;
 	/** Road names, directions and towns, on posts of their own. */

@@ -148,8 +148,8 @@ void Maker::groundOfShops(const Face& f, int units, bool market, bool enter)
 			holes.push_back(o);
 			if (o.open)
 			{
-				// A glass front lets one through its door only.
-				const float mid = (o.u0 + o.u1) / 2, half = o.part == Kit::ShopGlassOpen ? 0.45f * (o.u1 - o.u0) / 3 : o.part == Kit::SuperDoor ? 1.0f * (o.u1 - o.u0) / 4 : (o.u1 - o.u0) / 2 - 0.05f;
+				// A glass front lets one through its door only, and the narrowest one still lets a person through.
+				const float mid = (o.u0 + o.u1) / 2, half = o.part == Kit::ShopGlassOpen ? std::max(0.45f * (o.u1 - o.u0) / 3, 0.35f) : o.part == Kit::SuperDoor ? 1.0f * (o.u1 - o.u0) / 4 : (o.u1 - o.u0) / 2 - 0.05f;
 				solid(f, {shut, 0, -Skin}, {mid - half, door, 0});
 				shut = mid + half;
 				info.doors.push_back({f.point(mid, 0, 0), f.yaw, true});

@@ -12,6 +12,7 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "OrbitCore/Sun.h"
+#include "OrbitLog.h"
 #include "OrbitMap.h"
 
 static TAutoConsoleVariable<float> CVarClouds(TEXT("orbit.Clouds"), -10, TEXT("How much of the sky is clouds, for trying; -10 leaves it to the weather"));
@@ -123,6 +124,7 @@ void AOrbitSky::BeginPlay()
 		CloudMaterial = UMaterialInstanceDynamic::Create(M, this);
 		Clouds->SetMaterial(CloudMaterial);
 	}
+	else { UE_LOG(LogOrbit, Error, TEXT("The material of the clouds is not in this app")); }
 	SetWeather(Weather, true);
 	Apply();
 }

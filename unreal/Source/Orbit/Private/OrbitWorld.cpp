@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "LandscapeComponent.h"
@@ -11,6 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OrbitLog.h"
 #include "OrbitParts.h"
+#include "OrbitSigns.h"
 #include "OrbitSky.h"
 #include "Tasks/Task.h"
 
@@ -48,6 +50,7 @@ void AOrbitWorld::BeginPlay()
 	WaterMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Land/M_Water.M_Water"));
 	PaintMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Land/M_RoadPaint.M_RoadPaint"));
 	// All models now, so that none is read from the disk while the player moves.
+	for (int32 Page = 0; Page < FOrbitSigns::Get().Pages(); ++Page) { MeshOf(orbit::PartSet::Signs, uint16(Page)); }
 	for (const orbit::PartSet Set : {orbit::PartSet::Kit, orbit::PartSet::Street, orbit::PartSet::Trees, orbit::PartSet::Inside})
 	{
 		for (int32 Id = 0; Id < OrbitParts::Names(Set).Num(); ++Id)
@@ -88,25 +91,39 @@ int32 AOrbitWorld::Rings(FIntPoint Square, const FVector& From) const
 void AOrbitWorld::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	const FVector From = Eye();
-	Choose(From);
+	Choose(Eye());
 	Advance(CVarBudget.GetValueOnGameThread() * 0.001);
 	if (const AOrbitSky* Sky = AOrbitSky::Get(GetWorld()))
 	{
+		// The camera hangs behind the player, so it can still be in the street when the player is in a shop.
+		const APlayerController* P = GetWorld()->GetFirstPlayerController();
+		const FVector Player = P && P->GetPawn() ? P->GetPawn()->GetActorLocation() : Eye();
 		for (const TPair<FIntPoint, FSlot>& S : Slots)
 		{
 			AOrbitSquare* Square = S.Value.Shown.Get();
 			if (!Square) { continue; }
 			Square->SetClock(Sky->Hour);
-			Square->SetGates(Sky->Day, Sky->Hour, From);
+			Square->SetGates(Sky->Day, Sky->Hour, Player);
 		}
 	}
 }
 
+FIntPoint AOrbitWorld::WantedRings() const
+{
+	const int32 NearRings = CVarNearRings.GetValueOnGameThread();
+	return {NearRings, FMath::Max(NearRings, CVarFarRings.GetValueOnGameThread())};
+}
+
+FVector3f AOrbitWorld::Distances() const
+{
+	return {DrawDistance(orbit::Range::Near), DrawDistance(orbit::Range::Middle), TreeDistance()};
+}
+
 void AOrbitWorld::Choose(const FVector& From)
 {
-	const FIntPoint Middle = OrbitMap::SquareOf(From);
-	const int32 NearRings = CVarNearRings.GetValueOnGameThread(), FarRings = FMath::Max(NearRings, CVarFarRings.GetValueOnGameThread());
+	const FIntPoint Middle = OrbitMap::SquareOf(From), WantRings = WantedRings();
+	const FVector3f Drawn = Distances();
+	const int32 NearRings = WantRings.X, FarRings = WantRings.Y;
 	// Squares go one ring later than they come, so that walking along a border does not load and drop them again and again.
 	TArray<FIntPoint> Gone;
 	int32 Making = 0;
@@ -120,7 +137,7 @@ void AOrbitWorld::Choose(const FVector& From)
 		Drop(At, Slots[At]);
 		Slots.Remove(At);
 	}
-	if (Middle == LastSquare && Making == 0 && Gone.IsEmpty()) { return; }
+	if (Middle == LastSquare && WantRings == LastRings && Drawn == LastDistances && Making == 0 && Gone.IsEmpty()) { return; }
 
 	TArray<FIntPoint> Wanted;
 	for (int32 Y = -FarRings; Y <= FarRings; ++Y)
@@ -133,7 +150,7 @@ void AOrbitWorld::Choose(const FVector& From)
 			const FSlot* Has = Slots.Find(At);
 			const bool bWantNear = Away <= NearRings;
 			const bool bKeepNear = Has && Has->bNear && Away <= NearRings + 1;
-			if (!Has || (Has->Stage == EStage::Shown && Has->bNear != (bWantNear || bKeepNear))) { Wanted.Add(At); }
+			if (!Has || (Has->Stage == EStage::Shown && (Has->bNear != (bWantNear || bKeepNear) || Has->Drawn != Drawn))) { Wanted.Add(At); }
 		}
 	}
 	const FVector2D Here(From.X / OrbitMap::SquareCm - 0.5, From.Y / OrbitMap::SquareCm - 0.5);
@@ -144,10 +161,13 @@ void AOrbitWorld::Choose(const FVector& From)
 		FSlot& S = Slots.FindOrAdd(At);
 		S.Stage = EStage::Making;
 		S.bNear = FMath::Max(FMath::Abs(At.X - Middle.X), FMath::Abs(At.Y - Middle.Y)) <= NearRings;
+		S.Drawn = Drawn;
 		S.Task = UE::Tasks::Launch(UE_SOURCE_LOCATION, [At, bNear = S.bNear] { return FOrbitSquareData::Make(At, bNear); }, UE::Tasks::ETaskPriority::BackgroundNormal);
 		++Making;
 	}
 	LastSquare = Middle;
+	LastRings = WantRings;
+	LastDistances = Drawn;
 }
 
 void AOrbitWorld::Advance(double Budget)
@@ -200,7 +220,9 @@ void AOrbitWorld::DressLand(FIntPoint Square, const AOrbitSquare* Actor)
 	{
 		if (M)
 		{
-			if (bNear)
+			// Or the land would keep the textures of every square that was ever near.
+			if (!bNear) { M->ClearParameterValues(); }
+			else
 			{
 				M->SetTextureParameterValue(TEXT("Control"), Actor->ControlTexture);
 				M->SetTextureParameterValue(TEXT("Soil"), Actor->SoilTexture);
@@ -224,7 +246,7 @@ void AOrbitWorld::LoadNow(const FVector& Around)
 
 bool AOrbitWorld::IsSettled() const
 {
-	const int32 Rings = FMath::Max(CVarNearRings.GetValueOnGameThread(), CVarFarRings.GetValueOnGameThread());
+	const int32 Rings = WantedRings().Y;
 	for (int32 Y = -Rings; Y <= Rings; ++Y)
 	{
 		for (int32 X = -Rings; X <= Rings; ++X)

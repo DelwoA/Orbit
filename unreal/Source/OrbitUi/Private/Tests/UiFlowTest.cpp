@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
@@ -63,6 +64,7 @@ struct FFlow
 		Down.Reset();
 	}
 	void Picture(const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(OrbitFiles::Folder() / FString(Name) + TEXT(".png"), true, false); }
+	static IConsoleVariable* Rings() { return IConsoleManager::Get().FindConsoleVariable(TEXT("orbit.FarRings")); }
 	void Next() { ++Step; Since = FPlatformTime::Seconds(); }
 
 	/** True when it is over. */
@@ -188,24 +190,37 @@ struct FFlow
 			return false;
 		case 16:
 			if (Waited < 1) { return false; }
+			// Further to see, and then a way inside the same square: both need squares that were not wanted a moment ago.
+			Rings()->Set(Rings()->GetInt() + 1, ECVF_SetByCode);
+			Ui->Travel(Ui->Here(), FText::FromString(TEXT("the same place")));
+			Next();
+			return false;
+		case 17:
+			if (!Ui->IsPlaying() || Waited < 3) { return false; }
+			Test->TestTrue(TEXT("the new squares are there"), AOrbitWorld::Get(World)->IsSettled());
+			Rings()->Unset(ECVF_SetByCode);
+			Next();
+			return false;
+		case 18:
+			if (Waited < 1) { return false; }
 			SavedAt = Ui->Here();
 			SavedHour = AOrbitSky::Get(World)->Hour;
 			Ui->ToTitle();
 			Next();
 			return false;
-		case 17:
+		case 19:
 			if (!Ui->IsReady() || Ui->IsBusy() || Waited < 4) { return false; }
 			Test->TestTrue(TEXT("back at the title"), Ui->IsOpen() && !Ui->HasGame());
 			Test->TestNull(TEXT("without a player"), P);
 			Picture(TEXT("7 title"));
 			Next();
 			return false;
-		case 18:
+		case 20:
 			if (Waited < 1) { return false; }
 			Press(EKeys::Enter, EUiAct::Accept);             // Continue
 			Next();
 			return false;
-		case 19:
+		case 21:
 			if (!Ui->IsPlaying() || Waited < 5) { return false; }
 			if (!Test->TestNotNull(TEXT("there is a player again"), P)) { return true; }
 			Test->TestTrue(FString::Printf(TEXT("where the game was saved, %.1f m away"), orbit::length(Ui->Here() - SavedAt)), orbit::length(Ui->Here() - SavedAt) < 6);

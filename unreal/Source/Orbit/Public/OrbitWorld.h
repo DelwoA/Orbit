@@ -71,6 +71,7 @@ private:
 	{
 		EStage Stage = EStage::Making;
 		bool bNear = false;
+		FVector3f Drawn = FVector3f::ZeroVector;                 // Distances() when it was made: its models keep them
 		UE::Tasks::TTask<TSharedRef<FOrbitSquareData, ESPMode::ThreadSafe>> Task;
 		TWeakObjectPtr<AOrbitSquare> Coming, Shown;
 	};
@@ -81,6 +82,8 @@ private:
 	void Advance(double Budget);
 	void Drop(FIntPoint Square, FSlot& Slot);
 	void DressLand(FIntPoint Square, const AOrbitSquare* Actor);
+	FIntPoint WantedRings() const;                               // near and far, as the options are now
+	FVector3f Distances() const;
 
 	FOrbitWorldInfo WorldInfo;
 	orbit::Arrays Far;
@@ -88,5 +91,7 @@ private:
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UStaticMesh>> PartMeshes;
 	UPROPERTY(Transient) TMap<uint32, TObjectPtr<UStaticMesh>> PaneMeshes;
 	TMap<FIntPoint, TWeakObjectPtr<ULandscapeComponent>> Land;
-	FIntPoint LastSquare{MAX_int32, 0};
+	// What the last complete pass of Choose was for. It has nothing to do as long as this is the same.
+	FIntPoint LastSquare{MAX_int32, 0}, LastRings{0, 0};
+	FVector3f LastDistances = FVector3f::ZeroVector;
 };

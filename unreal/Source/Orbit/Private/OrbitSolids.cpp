@@ -26,7 +26,7 @@ void UOrbitSolids::Take(TConstArrayView<orbit::Solid> Solids)
 		FKBoxElem& B = Body->AggGeom.BoxElems.Emplace_GetRef(FMath::Max(S.half.x, 0.01f) * 200, FMath::Max(S.half.z, 0.01f) * 200, FMath::Max(S.half.y, 0.01f) * 200);
 		const FTransform At(OrbitParts::Turn(S.yaw, S.pitch), OrbitMap::ToUnreal(S.at));
 		B.SetTransform(At);
-		Around += B.CalcAABB(At, 1);
+		Around += B.CalcAABB(FTransform::Identity, 1);            // the box knows its own place already
 	}
 	Body->CreatePhysicsMeshes();
 }

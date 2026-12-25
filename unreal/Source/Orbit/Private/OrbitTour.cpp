@@ -83,7 +83,8 @@ void AOrbitTour::Go()
 		Word.ParseIntoArray(Commands, TEXT("|"));
 		for (const FString& Command : Commands) { GEngine->Exec(GetWorld(), *Command.TrimStartAndEnd()); }
 	}
-	Sky->bRunning = false;
+	Stop->TryGetBoolField(TEXT("clock"), bClock);
+	Sky->bRunning = bClock;
 	Sky->SetHour(Hour);
 
 	const FVector Ground(X * 100, Z * 100, 0);

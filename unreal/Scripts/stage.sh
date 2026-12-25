@@ -15,7 +15,7 @@ if [ -n "${ORBIT_COMMIT:-}" ]; then
 	mkdir "$STAGE/commit"
 	git -C "$PROJECT_DIR/.." archive "$ORBIT_COMMIT" unreal/Source unreal/Orbit.uproject unreal/Scripts/unfinished.txt | tar -x -C "$STAGE/commit"
 fi
-grep -v '^#' "$FROM/Scripts/unfinished.txt" >"$STAGE/unfinished.txt"
+grep -v '^#' "$FROM/Scripts/unfinished.txt" >"$STAGE/unfinished.txt" || true          # nothing left is no mistake
 # By content, and never with the times of the originals: a header that somebody saves while a compile runs would arrive with a time older than the
 # object made from the version before it, and would never be compiled again. Two files then disagree about a struct, and the game crashes anywhere.
 rsync -rlpc --delete --delete-excluded --exclude-from="$STAGE/unfinished.txt" "$FROM/Source/" "$STAGE/Source/"

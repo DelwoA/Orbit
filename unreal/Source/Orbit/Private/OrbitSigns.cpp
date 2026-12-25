@@ -91,6 +91,13 @@ TConstArrayView<FOrbitSigns::FShop> FOrbitSigns::ShopsOf(FIntPoint Square) const
 	return Which && Which->Key >= 0 && Which->Value >= 0 && Which->Key + Which->Value <= Shops.Num() ? MakeConstArrayView(Shops).Mid(Which->Key, Which->Value) : TConstArrayView<FShop>();
 }
 
+int32 FOrbitSigns::Pages() const
+{
+	int32 Count = 0;
+	for (const FBoard& B : Boards) { Count = FMath::Max(Count, B.Page + 1); }
+	return Count;
+}
+
 void FOrbitSigns::Put(FOrbitSquareData& To, const FBoard& Board, orbit::Vec3 At, float Yaw, float Pitch, FVector2f Size, float Thick, orbit::Range Range, float Until, float Seed) const
 {
 	FOrbitBatch& B = To.Batches.FindOrAdd({orbit::PartSet::Signs, Range, uint16(Board.Page)});

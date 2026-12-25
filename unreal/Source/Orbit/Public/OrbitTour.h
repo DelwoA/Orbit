@@ -9,7 +9,7 @@
  * Visits a list of places, takes pictures and measures frame times, then quits:
  *   -tour=<file.json> -out=<folder> [-measure=<seconds>]
  * The file holds a list of stops: {"name", "x", "z" (metres on the map), "up" (metres over the ground, 1.7 if left out), "yaw" (degrees, 0 is east,
- * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (the least seconds before the picture), "run" (console commands, with | between them)}.
+ * 90 is south), "pitch", "fov", "hour", "day", "weather" (clear, cloudy, rain), "settle" (the least seconds before the picture), "clock" (true: the time goes on, so the sun moves), "run" (console commands, with | between them)}.
  * Everything keeps the last value it was given. Timings go to <out>/timings.json.
  */
 UCLASS(NotPlaceable, Transient)
@@ -38,6 +38,7 @@ private:
 	EStep Step = EStep::Go;
 	double Since = 0, SettleSeconds = 3, MeasureSeconds = 0;
 	float Hour = 16.2f;
+	bool bClock = false;
 	TArray<float> Frames, Gpu, Game, Render;
 	FString Picture;
 };

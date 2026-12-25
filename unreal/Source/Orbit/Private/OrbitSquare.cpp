@@ -447,11 +447,12 @@ bool AOrbitSquare::IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Ve
 	const orbit::BuildingInfo::Shop& Shop = B.shops[size_t(G.shop)];
 	const TConstArrayView<FOrbitSigns::FShop> Shops = FOrbitSigns::Get().ShopsOf(Data->At);
 	const bool bShut = !orbit::isOpen(Shops.IsValidIndex(Shop.sign) ? Shops[Shop.sign].Hours : orbit::ShopHours(), Day, Hour);
+	if (!bShut) { return false; }                                // it always opens by the hour, or somebody inside would stay there
 	constexpr float Sees = 40, Doorway = 1.5f;
 	const orbit::Vec3 Away = Player - G.solid.at;
 	const float Far = orbit::length(Away);
 	if (!bJump && Far < Sees) { return Shut[Gate]; }
-	if (!bShut || Far > Sees) { return bShut; }
+	if (Far > Sees) { return true; }
 	// After a jump in time the player may stand in the shop.
 	const orbit::BuildingInfo::Room& Room = B.rooms[size_t(Shop.inside)];
 	const orbit::Vec3 In = Player - Room.at;
@@ -463,7 +464,7 @@ bool AOrbitSquare::IsGateShut(int32 Gate, int32 Day, float Hour, const orbit::Ve
 void AOrbitSquare::SetGates(int32 Day, float Hour, const FVector& Player)
 {
 	constexpr float Often = 0.01f, Jump = 0.3f;                 // hours: about once a second, and more than time ever moves in between
-	const float Passed = FMath::Abs(Hour - GatesHour);
+	const float Apart = FMath::Abs(Hour - GatesHour), Passed = FMath::Min(Apart, 24 - Apart);      // midnight is no jump
 	if (!Data || Data->Buildings.gates.empty() || Passed < Often) { return; }
 	const bool bFirst = GatesHour < 0;
 	GatesHour = Hour;
