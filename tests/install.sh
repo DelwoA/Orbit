@@ -26,9 +26,16 @@ pack() {
 	plutil -insert CFBundleIdentifier -string "${signer:-orbit.test}" "$app/Contents/Info.plist"
 	plutil -insert CFBundleShortVersionString -string "${inside:-$1}" "$app/Contents/Info.plist"
 	plutil -insert LSMinimumSystemVersion -string "${needs:-14.0}" "$app/Contents/Info.plist"
+	if [[ -n ${unreal:-} ]]; then plutil -insert OrbitNotOn -json '["Apple M1"]' "$app/Contents/Info.plist"; fi    # tells when it is up
 	codesign -s - --force -r="designated => identifier \"${signer:-orbit.test}\"" "$app" 2>/dev/null
 	if [[ ${2:-} == tampered ]]; then echo changed > "$app/Contents/Resources/version"; fi
 	(cd "$box/pack" && zip -qry "$box/web/Orbit-$1-macOS-arm64.zip" Orbit)
+	release "$1"
+}
+
+# Adds the table that says what version $1 needs: the chips it does not run on, the oldest macOS and the bytes it takes.
+table() {
+	echo "{\"version\": \"$1\", \"macos\": \"$3\", \"not_on\": [$2], \"unpacked\": ${4:-5000}, \"files\": []}" > "$box/web/Orbit-$1-macOS-arm64.json"
 	release "$1"
 }
 
@@ -75,6 +82,7 @@ cat > "$box/bin/curl" <<'C'
 [[ -e $box/offline ]] && exit 6
 on=
 while [[ $# -gt 0 ]]; do case $1 in -o) out=$2; shift ;; -C) on=1; shift ;; https://*) url=$1 ;; esac; shift; done
+if [[ $url == *.json ]]; then cp "$box/web/${url##*/}" "$out"; exit; fi
 if [[ $url != *.zip ]]; then cp "$box/release.json" "$out"; exit; fi
 have=0
 if [[ $on && -e $out ]]; then have=$(stat -f %z "$out"); else : > "$out"; fi
@@ -85,9 +93,23 @@ if [[ -e $box/breaks_off ]]; then tail -c +$((have + 1)) "$box/web/${url##*/}" |
 tail -c +$((have + 1)) "$box/web/${url##*/}" >> "$out"
 C
 printf '#!/bin/bash\n/bin/sleep 0.05\n' > "$box/bin/sleep"
-printf '#!/bin/bash\necho "$1" >> "$box/opened"\n' > "$box/bin/open"
+cat > "$box/bin/open" <<'O'
+#!/bin/bash
+echo "$1" >> "$box/opened"
+does=$(cat "$box/start_does" 2>/dev/null)
+rm -f "$box/start_does"
+[[ $does != refuse ]] || exit 1
+[[ -n $does ]] || exit 0
+touch "$box/running"
+if [[ $does == up ]]; then
+	(/bin/sleep 0.3; plutil -extract CFBundleShortVersionString raw "$1/Contents/Info.plist" | tr -d '\n' > "$box/player data/update/started") &
+else
+	(/bin/sleep 0.3; rm "$box/running") &
+fi
+O
+printf '#!/bin/bash\n[[ -e $box/small_disk ]] || exec /bin/df "$@"\nprintf "Filesystem 1M-blocks Used Available Capacity Mounted on\\n/dev/disk1 9000 8300 700 92%%%% /\\n"\n' > "$box/bin/df"
 printf '#!/bin/bash\n[[ -e $box/pgrep_fails ]] && exit 3\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
-printf '#!/bin/bash\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
+printf '#!/bin/bash\n[[ $* != *brand* ]] || { cat "$box/chip" 2>/dev/null || echo "Apple M2"; exit; }\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
 printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n[[ -e $box/slow_disk && $2 == */new.app ]] && /bin/sleep 3\n/bin/mv "$@"\n' > "$box/bin/mv"
 printf '#!/bin/bash\n[[ -e $box/no_room ]] && exit 1\n/usr/bin/head "$@"\n' > "$box/bin/head"
 printf '#!/bin/bash\n[[ -e $box/no_folder ]] && exit 1\n/usr/bin/mktemp "$@"\n' > "$box/bin/mktemp"
@@ -193,6 +215,82 @@ look 2>/dev/null
 check "no internet" "$(status)" "failed GitHub did not answer. Try again in a few minutes."
 rm "$box/offline"
 
+echo "versions that are not for every Mac"
+fresh
+pack 2.0
+table 2.0 '"Apple M1"' 14.0
+for chip in "Apple M1" "Apple M1 Pro" "Apple M1 Ultra"; do
+	echo "$chip" > "$box/chip"
+	look
+	check "$chip" "$(status)" "newest 1.0 2.0 chip"
+done
+update
+check "and it is not downloaded either" "$(status) $(cat "$box/fetched" 2>/dev/null)" "newest 1.0 2.0 chip "
+for chip in "Apple M2" "Apple M10" "Apple M3 Max"; do
+	echo "$chip" > "$box/chip"
+	look
+	check "$chip" "$(status | cut -d' ' -f1,2)" "found 2.0"
+done
+table 2.0 '"Apple M1"' 99.0
+look
+check "an older macOS, known before the download" "$(status)" "newest 1.0 2.0 macos 99.0"
+echo "{" >> "$box/web/Orbit-2.0-macOS-arm64.json"
+look 2>/dev/null
+check "a table with another SHA-256" "$(status)" "failed the description of version 2.0 is damaged. Try again."
+pack 2.0
+table 2.0 '"Apple M1"' 14.0
+mv "$box/web" "$box/web2"
+mv "$box/release.json" "$box/release2.json"
+pack 1.5
+mv "$box/web2"/* "$box/web/"
+echo "[$(sed 's/^\[//; s/\]$//' "$box/release.json"), $(sed 's/^\[//; s/\]$//' "$box/release2.json")]" > "$box/both.json"    # 1.5 came out after 2.0
+cp "$box/both.json" "$box/release.json"
+look
+check "the newest is the one with the highest number" "$(status | cut -d' ' -f1,2)" "found 2.0"
+echo "Apple M1" > "$box/chip"
+look
+check "a Mac with an M1 still gets what is made for it" "$(status | cut -d' ' -f1,2)" "found 1.5"
+update
+check "and that works" "$(installed) $(cat "$box/fetched")" "1.5 Orbit-1.5-macOS-arm64.zip from 0"
+look
+check "after that there is nothing more" "$(status)" "newest 1.5 2.0 chip"
+rm -rf "$app"
+install >/dev/null
+check "a first install takes that one as well" "$(installed)" 1.5
+echo "[$(sed 's/^\[//; s/\]$//' "$box/release2.json")]" > "$box/release.json"
+check "or says that there is none" "$(install)" "Orbit was not installed: version 2.0 does not run on this Mac, and there is no older one."
+rm "$box/chip"
+
+echo "a version that says when it is up"
+restarted() {                                                       # the player chose Restart, and the new version then does $1
+	fresh
+	unreal=1 pack 2.0
+	table 2.0 '"Apple M1"' 14.0
+	touch "$box/running"
+	update 2>/dev/null &
+	until_says ready
+	touch "$stage/reopen"
+	echo "$1" > "$box/start_does"
+	rm "$box/running"
+	wait $!
+}
+restarted up
+check "it stays when it is up" "$(installed) $(status)" "2.0 newest 2.0"
+check "it is opened once" "$(wc -l < "$box/opened" | tr -d ' ')" 1
+check "nothing stays behind" "$(ls -A "$box/My Apps") $(ls "$stage" | grep -c -e reopen -e zip -e new)" "Orbit.app 0"
+rm "$box/running"
+for how in crash refuse; do
+	restarted $how
+	check "$how: the old one is back" "$(installed) $(status)" "1.0 failed Orbit 2.0 did not start on this Mac, so the old version is back."
+	check "$how: and opened" "$(wc -l < "$box/opened" | tr -d ' ')" 2
+	check "$how: nothing stays behind" "$(ls -A "$box/My Apps")" Orbit.app
+	look
+	check "$how: it is not offered again" "$(status)" "newest 1.0"
+done
+pack 2.1
+look
+check "but the next one is" "$(status | cut -d' ' -f1,2)" "found 2.1"
+
 echo "update from inside the game"
 for kind in full small; do
 	fresh
@@ -280,6 +378,13 @@ touch "$box/full_disk"
 fails "no room for the download" "the disk is full."
 check "what it had downloaded makes room again" "$(ls "$stage" | grep -c zip)" 0
 rm "$box/full_disk"
+fresh
+pack 2.0
+table 2.0 "" 14.0 3000000000
+touch "$box/small_disk"
+fails "too little room for the new version" "the disk is too full: 4 GB have to be free."
+check "known before the download" "$(cat "$box/fetched" 2>/dev/null)" ""
+rm "$box/small_disk"
 pack_small 2.0
 touch "$box/no_room"
 fails "no room to put a small update together" "the new version could not be put together. Is the disk full?"

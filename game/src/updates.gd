@@ -18,6 +18,7 @@ var version := ""                                                 # the newest o
 var bytes_here := 0
 var bytes_all := 0
 var reason := ""                                                  # why it failed
+var beyond := ""                                                  # what a newer version needs that this Mac does not have
 var _app: String
 var _folder: String
 var _command := ""
@@ -93,6 +94,8 @@ func offer() -> String:
 ## The line under the button.
 func note() -> String:
 	match state:
+		State.NEWEST when beyond != "":
+			return beyond
 		State.NEWEST when _asked:
 			return "Orbit %s is the newest version." % _own_version()
 		State.FOUND when fetching():
@@ -158,12 +161,22 @@ func _read() -> void:
 	else:
 		var parts := text.split(" ")
 		version = parts[1] if parts.size() > 1 else ""
-		bytes_here = parts[2].to_int() if parts.size() > 3 else 0
-		bytes_all = parts[3].to_int() if parts.size() > 3 else 0
+		beyond = _needs(parts.slice(2)) if state == State.NEWEST else ""
+		bytes_here = parts[2].to_int() if parts.size() > 3 and state != State.NEWEST else 0
+		bytes_all = parts[3].to_int() if parts.size() > 3 and state != State.NEWEST else 0
 	if state in AT_WORK and _age() > SILENCE:
 		_fail("the update stopped.")
 	elif before != [state, bytes_here, reason]:
 		changed.emit()
+
+
+## install.sh says "newest 0.2.4 0.3.0 chip" or "newest 0.2.4 0.3.0 macos 15.0" when there is a version that is not for this Mac.
+static func _needs(words: PackedStringArray) -> String:
+	if words.size() < 2:
+		return ""
+	if words[1] == "chip":
+		return "Orbit %s needs a Mac with an M2 chip or newer. You have the last version for this Mac." % words[0]
+	return "Orbit %s needs macOS %s or newer." % [words[0], words[2] if words.size() > 2 else ""]
 
 
 func _fail(why: String) -> void:

@@ -19,6 +19,7 @@ func _ready() -> void:
 	await _no_script()
 	await _whole_way()
 	await _nobody_asked()
+	await _not_for_this_mac()
 	await _goes_silent()
 	await _second_start()
 	await _menu()
@@ -70,6 +71,16 @@ func _no_script() -> void:
 	updates.look()
 	await get_tree().create_timer(0.7).timeout
 	check(updates.state == State.OFF, "a game without install.sh looks for updates")
+
+
+func _not_for_this_mac() -> void:
+	for words: Array in [["newest 0.2.4 0.3.0 chip", "M2 chip"], ["newest 0.2.4 0.3.0 macos 15.0", "macOS 15.0"], ["newest 0.2.4", "You have Orbit"]]:
+		_script(words[0])
+		_new_updates()
+		updates.look()
+		await _until(State.NEWEST)
+		check(updates.note().contains(words[1]), "after \"%s\" the note is: %s" % [words[0], updates.note()])
+		check(updates.offer() == "Check for updates", "the button says: " + updates.offer())
 
 
 func _whole_way() -> void:
