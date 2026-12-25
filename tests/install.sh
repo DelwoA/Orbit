@@ -167,7 +167,8 @@ plutil -replace CFBundleIdentifier -string orbit.test "$box/My Apps/Orbit.app/Co
 touch "$box/stuck_twice"
 install >/dev/null
 check "the old version is kept when it cannot be put back" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 2.0
-check "opened only after the two installs" "$(wc -l < "$box/opened" | tr -d ' ')" 2
+check "and the Finder shows it" "$(grep -e "^-R" "$box/opened")" "-R $(ls -d "$box/My Apps/".orbit.*)/old.app"
+check "opened only after the two installs" "$(grep -vc -e "^-R" "$box/opened")" 2
 rm "$box/stuck_twice"
 
 # From here on the way the game does it: it starts the script inside the app, and reads what that writes into a file.
@@ -319,6 +320,15 @@ for what in refused unfit; do
 	check "$what cannot be changed: the old one is back all the same" "$(installed) $(status)" "1.0 failed Orbit 2.0 did not start on this Mac, so the old version is back."
 	chflags -R nouchg "$stage"
 done
+fresh
+mkdir -p "$stage"
+printf 2.0 > "$stage/started"
+chflags uchg "$stage/started"
+comes_out 2.0
+restarts crash
+check "what an earlier try wrote cannot be deleted: nothing changes" "$(installed) $(status)" "1.0 failed $stage cannot be written to."
+check "and the game is open again" "$(wc -l < "$box/opened" | tr -d ' ')" 1
+chflags nouchg "$stage/started"
 restarted crash
 pack 2.1
 look

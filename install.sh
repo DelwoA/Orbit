@@ -102,6 +102,7 @@ replace() {
 keep_old() {
 	trap - EXIT
 	echo "The old version is in $work/old.app" >&2
+	open -R "$work/old.app" || true                                         # shows it in the Finder: there may be no game now that could say where it is
 }
 
 # Asks the signed app itself, in case its release has no table.
@@ -232,6 +233,7 @@ update() {
 	wait_for_quit                                                           # to another disk the move takes a while, and the game may have been started again
 	asked_for_restart
 	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
+	[[ -z $only ]] || rm -f "$stage/started" || stop "$stage cannot be written to."    # an old one would count as the new version being up
 	replace "$work/new.app" "$app"
 	tidy
 	if [[ -n $only ]]; then watch_start; fi
@@ -251,15 +253,13 @@ asked_for_restart() {
 # back: until then it is in $work.
 watch_start() {
 	local seconds=0
-	rm -f "$stage/started"
 	open "$app" || seconds=60
 	until running || [[ $seconds -ge 60 ]]; do sleep 1; seconds=$((seconds + 1)); done
 	while running && ! is_up; do sleep 1; done
 	if is_up; then rm -f "$stage/reopen"; return; fi
 	echo "$version" >> "$stage/refused" || true                             # not offered again until the player asks for it. A full disk must not end this here
 	if ! { mv "$app" "$work/new.app" && mv "$work/old.app" "$app"; }; then
-		trap - EXIT                                                         # the only copy that works is in $work, which would be deleted at the end
-		open -R "$work/old.app" || true                                     # shows it in the Finder: there is no game now that could say where it is
+		keep_old
 		stop "Orbit $version did not start on this Mac. The old version is in $work/old.app."
 	fi
 	stop "Orbit $version did not start on this Mac, so the old version is back."
