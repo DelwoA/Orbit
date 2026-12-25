@@ -33,6 +33,7 @@ look 55.5 -3
 view eyes
 wait 6
 shot shop
+view shoulder
 
 # Driving after sunset.
 hour 18.75

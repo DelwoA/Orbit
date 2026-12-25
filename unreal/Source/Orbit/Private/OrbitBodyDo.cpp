@@ -16,6 +16,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "InputKeyEventArgs.h"
+#include "TimerManager.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
@@ -162,7 +164,12 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 		for (TActorIterator<AOrbitFightBody> It(GetWorld()); It; ++It) { Count += It->IsDown(); }
 		bRight = Count == int32(Than);
 	}
-	else if (What == TEXT("speed")) { bRight = (P.GetRiding() ? FMath::Abs(P.GetRiding()->SpeedKmh()) : float(P.GetVelocity().Size()) * 0.036f) > Than; }
+	else if (What == TEXT("speed"))
+	{
+		const float Fast = P.GetRiding() ? FMath::Abs(P.GetRiding()->SpeedKmh()) : float(P.GetVelocity().Size()) * 0.036f;
+		bRight = Fast > Than;
+		UE_LOG(LogOrbit, Display, TEXT("Do: %.0f km/h"), Fast);
+	}
 	else if (What == TEXT("engine")) { bRight = P.GetRiding() && P.GetRiding()->State.running == (W.IsValidIndex(2) && W[2] == TEXT("on")); }
 	else if (What == TEXT("upright")) { bRight = P.GetRiding() && P.GetRiding()->GetActorUpVector().Z > 0.9; }
 	else if (What == TEXT("low"))
@@ -209,8 +216,13 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 		bRight &= Count > 0;
 	}
 	else { bRight = Doing == What; }
+	Note(bRight, FString::Printf(TEXT("expect %s: %s, %.2f m up, %.2f m away, health %.0f"), *FString::Join(TArrayView<const FString>(W).RightChop(1), TEXT(" ")), *Doing, Up, Far, P.GetHealth()));
+}
+
+void AOrbitBodyDo::Note(bool bRight, const FString& Text)
+{
 	Wrong += bRight ? 0 : 1;
-	const FString Found = FString::Printf(TEXT("%s expect %s: %s, %.2f m up, %.2f m away, health %.0f"), bRight ? TEXT("ok") : TEXT("WRONG"), *FString::Join(TArrayView<const FString>(W).RightChop(1), TEXT(" ")), *Doing, Up, Far, P.GetHealth());
+	const FString Found = (bRight ? TEXT("ok ") : TEXT("WRONG ")) + Text;
 	UE_LOG(LogOrbit, Display, TEXT("Do: %s"), *Found);
 	// The packaged game writes no log.
 	FFileHelper::SaveStringToFile(Found + LINE_TERMINATOR, *FPaths::Combine(Folder(), TEXT("checks.txt")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
@@ -245,6 +257,16 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 	if (Verb == TEXT("face")) { P.SetActorRotation(FRotator(0, P.GetControlRotation().Yaw + Number(1, 0), 0)); return 0; }
 	if (Verb == TEXT("jump")) { H.bJump = true; P.PressJump(); return Number(1, 0.1f); }
 	if (Verb == TEXT("letgo")) { H = FOrbitHands(); return 0; }
+	if (Verb == TEXT("key"))
+	{
+		// key <T|Y|C ...>: presses it, as a hand would
+		APlayerController* Hand = Cast<APlayerController>(C);
+		const FKey Key(*(W.IsValidIndex(1) ? W[1] : FString()));
+		if (!Hand || !Key.IsValid()) { Note(false, TEXT("key: there is none of that name")); return 0; }
+		Hand->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1.0f));
+		GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Hand, [Hand, Key] { Hand->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0.0f)); }));
+		return 0.2f;
+	}
 	if (Verb == TEXT("horn")) { H.bHorn = true; return Number(1, 1); }
 	if (Verb == TEXT("lights")) { if (AOrbitVehicle* V = P.GetRiding()) { V->bLights = !V->bLights; } return 0; }
 	if (Verb == TEXT("tip")) { if (AOrbitVehicle* V = P.GetRiding()) { V->SetActorLocationAndRotation(V->GetActorLocation() + FVector(0, 0, 150), FRotator(Number(1, 170), V->GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::ResetPhysics); } return 0; }
@@ -269,6 +291,36 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 		FVector At(Number(1, 0) * 100, Number(2, 0) * 100, 0);
 		if (AOrbitWorld* World = AOrbitWorld::Get(GetWorld())) { World->LoadNow(At); At.Z = World->GroundHeight(At.X, At.Y); }
 		P.Travel(At, Number(3, 0));
+		bSettled = false;
+		return 0.5f;
+	}
+	if (Verb == TEXT("seek"))
+	{
+		// seek <dog|cow|bread> [metres]: stands that far from the nearest dog, cow or bread van of the street and looks at it
+		const AOrbitPeople* People = AOrbitPeople::Get(GetWorld());
+		const AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld());
+		const FVector Here = P.GetActorLocation();
+		TOptional<FVector> Found;
+		const auto Nearer = [&](const orbit::Vec3& At)
+		{
+			const FVector There = OrbitMap::ToUnreal(At);
+			if (!Found || FVector::DistSquared2D(Here, There) < FVector::DistSquared2D(Here, *Found)) { Found = There; }
+		};
+		if (Has(TEXT("bread")))
+		{
+			if (Traffic && Traffic->Cars()) { for (const orbit::TrafficCar& Car : Traffic->Cars()->cars()) { if (Car.role == orbit::TrafficRole::Bread) { Nearer(Car.at); } } }
+		}
+		else if (People && People->Rules())
+		{
+			const orbit::PersonKind Kind = Has(TEXT("cow")) ? orbit::PersonKind::Cow : orbit::PersonKind::Dog;
+			for (const orbit::CrowdPerson& One : People->Rules()->people()) { if (One.kind == Kind) { Nearer(One.at); } }
+		}
+		Note(Found.IsSet(), Found ? FString::Printf(TEXT("%s: %.0f m away"), *FString::Join(W, TEXT(" ")), FVector::Dist2D(Here, *Found) * 0.01) : FString::Join(W, TEXT(" ")) + TEXT(": none"));
+		if (!Found) { return 0; }
+		const FVector Way = (*Found - Here).GetSafeNormal2D();
+		FVector At = *Found - Way * Number(2, 4) * 100;
+		At.Z = AOrbitWorld::Get(GetWorld())->GroundHeight(At.X, At.Y);
+		P.Travel(At, float(Way.Rotation().Yaw));
 		bSettled = false;
 		return 0.5f;
 	}

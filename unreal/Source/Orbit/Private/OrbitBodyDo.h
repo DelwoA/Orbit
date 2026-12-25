@@ -23,6 +23,8 @@ private:
 	AOrbitPlayer* Player();
 	float Do(AOrbitPlayer& P, const TArray<FString>& Words);
 	void Expect(const AOrbitPlayer& P, const TArray<FString>& Words);
+	/** Writes what was found to the log and to checks.txt. */
+	void Note(bool bRight, const FString& Text);
 	void Watch(const AOrbitPlayer& P);
 	void Box(AOrbitPlayer& P, const TArray<FString>& Words);
 	FVector Ahead(const AOrbitPlayer& P, float Metres, float Right = 0) const;

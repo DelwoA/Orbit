@@ -64,13 +64,13 @@ wait 21
 expect felled 0
 clear
 
-# A bus that begins inside a wall and a hedge is moved out of them and not thrown into the air.
-place 4881.4 -1312.6 28.4
-look 28.4 -4
+# A bus that begins inside a wall is moved out of it and not thrown into the air.
+place -2720 900 0
+look 0 -8
 wait 1
-go 1.2
-car bus 9 -1 90
-film in_the_hedge 6 0.6
+box 2.5 1 8 6
+car bus 6.5 -1 90
+film in_the_wall 6 0.6
 wait 0.7
 expect low 1.5
 wait 1

@@ -1,12 +1,10 @@
 [
-	{"name": "high_31", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 2|r.ScreenPercentage 31|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "high_40", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 2|r.ScreenPercentage 40|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "high_50", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 2|r.ScreenPercentage 50|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "high_soft", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 2|r.ScreenPercentage 62|r.SecondaryScreenPercentage.GameViewport 50"},
-	{"name": "ultra_50", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 3|r.ScreenPercentage 50|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "ultra_60", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 3|r.ScreenPercentage 60|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "medium_33", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 1|r.ScreenPercentage 33|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "medium_soft", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 1|r.ScreenPercentage 58|r.SecondaryScreenPercentage.GameViewport 50"},
-	{"name": "low_33", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 0|r.ScreenPercentage 33|r.SecondaryScreenPercentage.GameViewport 100"},
-	{"name": "low_soft", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "Scalability 0|r.ScreenPercentage 50|r.SecondaryScreenPercentage.GameViewport 50"}
+	{"name": "low_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=0"},
+	{"name": "low_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "medium_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=1"},
+	{"name": "medium_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "high_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=2"},
+	{"name": "high_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4},
+	{"name": "ultra_town", "x": -2291.5, "z": -649, "yaw": 121, "fov": 75, "hour": 9.5, "weather": "clear", "settle": 6, "run": "orbit.Screen None preset=3"},
+	{"name": "ultra_shops", "x": -2331.76, "z": -589.96, "yaw": 55.5, "fov": 75, "hour": 9.5, "settle": 4}
 ]
