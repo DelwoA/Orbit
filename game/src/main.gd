@@ -157,7 +157,7 @@ func _tell_update() -> void:
 	if _told == Updates.State.FOUND:
 		hud.say("Orbit %s is out. Press Esc to update." % updates.version, 8.0)
 	elif _told == Updates.State.READY:
-		hud.say("Orbit %s is ready. Press Esc to restart, or quit when you like." % updates.version, 8.0)
+		hud.say("Orbit %s is ready. Press Esc to restart%s." % [updates.version, "" if updates.only_restart else ", or quit when you like"], 8.0)
 	elif _told == Updates.State.FAILED and updates.fetching():
 		hud.say("The update stopped. Press Esc to try again.", 8.0)
 
