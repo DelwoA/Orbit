@@ -18,6 +18,7 @@ var version := ""                                                 # the newest o
 var bytes_here := 0
 var bytes_all := 0
 var reason := ""                                                  # why it failed
+var only_restart := false                                         # the new version starts with Restart, and not when the player quits
 var beyond := ""                                                  # what a newer version needs that this Mac does not have
 var _app: String
 var _folder: String
@@ -49,6 +50,8 @@ func look(asked := false) -> void:
 
 ## What the button does.
 func act() -> void:
+	if state in [State.NEWEST, State.FAILED] and FileAccess.file_exists(_folder.path_join("refused")):
+		DirAccess.remove_absolute(_folder.path_join("refused"))    # versions that did not start: the player wants to try again
 	match state:
 		State.NEWEST:
 			look(true)
@@ -102,6 +105,8 @@ func note() -> String:
 			return "The small update does not fit your copy, so this is the whole game."
 		State.LOADING, State.PREPARING:
 			return "You can go on playing."
+		State.READY when only_restart:
+			return "If you quit instead, it is offered again the next time."
 		State.READY:
 			return "Or quit when you like. The next start is the new version."
 		State.FAILED when _asked:
@@ -161,6 +166,7 @@ func _read() -> void:
 	else:
 		var parts := text.split(" ")
 		version = parts[1] if parts.size() > 1 else ""
+		only_restart = parts.size() > 4 and parts[4] == "restart"
 		beyond = _needs(parts.slice(2)) if state == State.NEWEST else ""
 		bytes_here = parts[2].to_int() if parts.size() > 3 and state != State.NEWEST else 0
 		bytes_all = parts[3].to_int() if parts.size() > 3 and state != State.NEWEST else 0

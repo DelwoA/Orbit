@@ -122,7 +122,8 @@ The game (`game/src/updates.gd`) only shows an update and asks for it. The work 
 2. When the player agrees, `install.sh --update` downloads it into the player's data folder. A download that broke off goes on where it stopped.
 3. It checks the SHA-256, and that the new app is whole and signed by the same developer as the installed one.
 4. It waits until the game has quit, puts the new app in the place of the old one, and opens it if the player chose Restart. If anything goes wrong, the old one stays.
-   A version made with Unreal says when it is up; when it ends before that, the old one comes back.
+   A version made with Unreal says when it is up; when it ends before that, the old one comes back and that version is not offered again until the player asks. So it is
+   only put in place with Restart, when somebody is there to see it start. After quitting without Restart the download stays, and the game offers it again.
 
 A small update, `Orbit-<new>-from-<old>.zip`, holds the new app without its game file, the parts of that file that changed, and a list that says how to put it together
 (`pipeline/small_update.py`). `release.sh` makes one from each of the last three versions, and runs the updater inside that older version to see that the result is

@@ -107,10 +107,10 @@ else
 	(/bin/sleep 0.3; rm "$box/running") &
 fi
 O
-printf '#!/bin/bash\n[[ -e $box/small_disk ]] || exec /bin/df "$@"\nprintf "Filesystem 1M-blocks Used Available Capacity Mounted on\\n/dev/disk1 9000 8300 700 92%%%% /\\n"\n' > "$box/bin/df"
+printf '#!/bin/bash\n[[ -e $box/small_disk ]] || exec /bin/df "$@"\nfree=700; [[ $1 != *P* ]] || free=$((free * 2048))\nprintf "Filesystem 1M-blocks Used Available Capacity Mounted on\\n/dev/disk1 9000 8300 $free 92%%%% /\\n"\n' > "$box/bin/df"
 printf '#!/bin/bash\n[[ -e $box/pgrep_fails ]] && exit 3\n[[ -e $box/running && $1 == -a* ]]\n' > "$box/bin/pgrep"                  # without -a the real one leaves out the parents of this script, so the game
 printf '#!/bin/bash\n[[ $* != *brand* ]] || { cat "$box/chip" 2>/dev/null || echo "Apple M2"; exit; }\n[[ -e $box/intel ]] || echo 1\n' > "$box/bin/sysctl"
-printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n[[ -e $box/slow_disk && $2 == */new.app ]] && /bin/sleep 3\n/bin/mv "$@"\n' > "$box/bin/mv"
+printf '#!/bin/bash\n[[ -e $box/stuck && $1 == *new* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_twice && $1 == */.orbit.* && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/stuck_back && $1 == */.orbit.*/* && $1 != */new.app && $2 == */Orbit.app ]] && exit 1\n[[ -e $box/started_again && $2 == */new.app ]] && touch "$box/running"\n[[ -e $box/slow_disk && $2 == */new.app ]] && /bin/sleep 3\n/bin/mv "$@"\n' > "$box/bin/mv"
 printf '#!/bin/bash\n[[ -e $box/no_room ]] && exit 1\n/usr/bin/head "$@"\n' > "$box/bin/head"
 printf '#!/bin/bash\n[[ -e $box/no_folder ]] && exit 1\n/usr/bin/mktemp "$@"\n' > "$box/bin/mktemp"
 chmod +x "$box/bin/"*
@@ -261,11 +261,22 @@ echo "[$(sed 's/^\[//; s/\]$//' "$box/release2.json")]" > "$box/release.json"
 check "or says that there is none" "$(install)" "Orbit was not installed: version 2.0 does not run on this Mac, and there is no older one."
 rm "$box/chip"
 
+fresh
+pack 2.0
+table 2.0 "" 14.0 "\"size[\$(touch $box/ran)]\""
+update
+check "a table cannot run a command" "$(ls "$box/ran" 2>/dev/null) $(installed)" " 2.0"
+fresh
+unreal=1 pack 2.0
+echo "Apple M1" > "$box/chip"
+update 2>/dev/null
+check "a release without its table: the app itself says it" "$(installed) $(status)" "1.0 failed Orbit 2.0 does not run on this Mac."
+check "at a first install too" "$(install) $(installed)" "Orbit was not installed: Orbit 2.0 does not run on this Mac. 1.0"
+rm "$box/chip"
+
 echo "a version that says when it is up"
-restarted() {                                                       # the player chose Restart, and the new version then does $1
-	fresh
-	unreal=1 pack 2.0
-	table 2.0 '"Apple M1"' 14.0
+comes_out() { unreal=1 pack "$1"; table "$1" '"Apple M1"' 14.0; }
+restarts() {                                                        # the player gets the new version and chooses Restart, and it then does $1
 	touch "$box/running"
 	update 2>/dev/null &
 	until_says ready
@@ -274,13 +285,18 @@ restarted() {                                                       # the player
 	rm "$box/running"
 	wait $!
 }
+restarted() { fresh; comes_out 2.0; restarts "$1"; }
 restarted up
 check "it stays when it is up" "$(installed) $(status)" "2.0 newest 2.0"
 check "it is opened once" "$(wc -l < "$box/opened" | tr -d ' ')" 1
 check "nothing stays behind" "$(ls -A "$box/My Apps") $(ls "$stage" | grep -c -e reopen -e zip -e new)" "Orbit.app 0"
 rm "$box/running"
 for how in crash refuse; do
-	restarted $how
+	fresh
+	mkdir -p "$stage"
+	printf 2.0 > "$stage/started"                                   # from an earlier try
+	comes_out 2.0
+	restarts $how
 	check "$how: the old one is back" "$(installed) $(status)" "1.0 failed Orbit 2.0 did not start on this Mac, so the old version is back."
 	check "$how: and opened" "$(wc -l < "$box/opened" | tr -d ' ')" 2
 	check "$how: nothing stays behind" "$(ls -A "$box/My Apps")" Orbit.app
@@ -290,6 +306,30 @@ done
 pack 2.1
 look
 check "but the next one is" "$(status | cut -d' ' -f1,2)" "found 2.1"
+comes_out 2.1
+restarts crash
+pack 2.0
+look
+check "two that did not start: neither is offered" "$(status)" "newest 1.0"
+touch "$box/stuck_back"
+restarted crash
+check "the old one cannot be put back: it is kept" "$(cat "$box/My Apps/".orbit.*/old.app/Contents/Resources/version)" 1.0
+check "and the message says where" "$(status)" "failed Orbit 2.0 did not start on this Mac. The old version is in $(ls -d "$box/My Apps/".orbit.*)/old.app."
+rm "$box/stuck_back"
+fresh
+comes_out 2.0
+touch "$box/running"
+update 2>/dev/null &
+until_says ready
+check "the game knows that it needs Restart" "$(status | cut -d' ' -f5)" restart
+rm "$box/running"
+wait $!
+check "after quitting nothing changes, because nobody would see whether it starts" "$(installed) $(ls -A "$box/My Apps")" "1.0 Orbit.app"
+look
+check "it is offered again, already here" "$(status)" "found 2.0 $(stat -f '%z %z' "$box/web/Orbit-2.0-macOS-arm64.zip")"
+restarts up
+check "and is not fetched twice" "$(installed) $(wc -l < "$box/fetched" | tr -d ' ')" "2.0 1"
+rm -f "$box/running" "$box/start_does"
 
 echo "update from inside the game"
 for kind in full small; do

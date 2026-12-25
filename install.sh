@@ -17,7 +17,7 @@
 
 set -euo pipefail
 
-RELEASES=${ORBIT_RELEASES:-"https://api.github.com/repos/DelwoA/Orbit/releases?per_page=20"}    # not /latest, which leaves out test versions. release.sh rehearses with its own
+RELEASES=${ORBIT_RELEASES:-"https://api.github.com/repos/DelwoA/Orbit/releases?per_page=100"}    # not /latest, which leaves out test versions. release.sh rehearses with its own
 
 stop() {
 	if [[ -n ${stage:-} ]]; then
@@ -60,6 +60,7 @@ install() {
 	ditto -x -k "$work/orbit.zip" "$work/new" || stop "the download could not be unpacked. Is the disk full?"
 	local app=$work/new/Orbit/Orbit.app
 	codesign --verify --deep --strict "$app" 2>/dev/null || stop "the app in the download is damaged."
+	fits_this_chip "$app"
 
 	not_running                                                             # the download takes a while
 	replace "$app" "$folder/Orbit.app"
@@ -103,6 +104,11 @@ keep_old() {
 	echo "The old version is in $work/old.app" >&2
 }
 
+# Asks the signed app itself, in case its release has no table.
+fits_this_chip() {
+	if names_this_chip "$1/Contents/Info.plist" OrbitNotOn; then stop "Orbit $version does not run on this Mac."; fi
+}
+
 info() {
 	plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null
 }
@@ -121,7 +127,7 @@ look_up() {
 	[[ -n $list ]] || stop "the newest release has no version number."
 	while read -r version release; do
 		if [[ -z $version ]] || at_least "$2" "$version"; then break; fi
-		[[ $version != "$(cat "$1/refused" 2>/dev/null)" ]] || continue
+		if grep -qxF "$version" "$1/refused" 2>/dev/null; then continue; fi
 		if runs_here "$1"; then return; fi
 		beyond=${beyond:-$version $reason}
 	done < <(sort -rV <<< "$list")
@@ -130,19 +136,32 @@ look_up() {
 
 # False when the release says in its table that it is not for this Mac. Then $reason is why. A release without a table runs everywhere.
 runs_here() {
-	local table=$1/table.json chip model least i=0
+	local table=$1/table.json least
 	unpacked=
 	find_file "Orbit-$version-macOS-arm64.json" || return 0
 	curl -fsSL --connect-timeout 20 --max-time 60 "$url" -o "$table" || stop "GitHub did not answer. Try again in a few minutes."
 	matches "$table" || stop "the description of version $version is damaged. Try again."
-	chip=$(sysctl -n machdep.cpu.brand_string) || chip=
-	while model=$(plutil -extract "not_on.$i" raw -o - "$table" 2>/dev/null); do
-		if [[ $chip == "$model" || $chip == "$model "* ]]; then reason=chip; return 1; fi    # M1, M1 Pro, but not M10
-		i=$((i + 1))
-	done
+	if names_this_chip "$table" not_on; then reason=chip; return 1; fi
 	least=$(plutil -extract macos raw -o - "$table") || least=0
 	at_least "$(sw_vers -productVersion)" "$least" || { reason="macos $least"; return 1; }
 	unpacked=$(plutil -extract unpacked raw -o - "$table" 2>/dev/null) || unpacked=
+	is_number "$unpacked" || unpacked=
+}
+
+# True when the list $2 in the file $1 has the chip of this Mac: M1 stands for M1 Pro as well, but not for M10.
+names_this_chip() {
+	local chip model i=0
+	chip=$(sysctl -n machdep.cpu.brand_string) || chip=
+	while model=$(plutil -extract "$2.$i" raw -o - "$1" 2>/dev/null); do
+		if [[ $chip == "$model" || $chip == "$model "* ]]; then return 0; fi
+		i=$((i + 1))
+	done
+	return 1
+}
+
+# Asked of everything that comes from a release before it is counted with, because bash runs commands that it finds inside a number.
+is_number() {
+	[[ $1 =~ ^[0-9]+$ ]]
 }
 
 # Finds the file $1 in the release with the number $release. Sets $file, $url, $size and $sum.
@@ -150,7 +169,7 @@ find_file() {
 	local i=0
 	while file=$(field "assets.$i.name"); do
 		if [[ $file == "$1" ]]; then
-			url=$(field "assets.$i.browser_download_url") && size=$(field "assets.$i.size") && sum=$(field "assets.$i.digest")
+			url=$(field "assets.$i.browser_download_url") && size=$(field "assets.$i.size") && is_number "$size" && sum=$(field "assets.$i.digest")
 			return
 		fi
 		i=$((i + 1))
@@ -176,7 +195,7 @@ check() {
 }
 
 update() {
-	app=$1 stage=$2
+	app=$1 stage=$2 only=
 	mkdir -p "$stage"
 	exec >"$stage/log.txt" 2>&1
 	rm -f "$stage/reopen"
@@ -198,12 +217,19 @@ update() {
 		return
 	fi
 	[[ $(info "$new" CFBundleShortVersionString) == "$version" ]] || stop "the release holds another version than it says."
+	fits_this_chip "$new"
 	local least
 	least=$(info "$new" LSMinimumSystemVersion) || least=0
 	at_least "$(sw_vers -productVersion)" "$least" || stop "Orbit $version needs macOS $least."
 
+	if info "$new" OrbitNotOn >/dev/null; then only=" restart"; fi           # it tells when it is up, so somebody has to be there to see it
 	trap '' INT HUP TERM                                                    # shutting down ends the game first, and then there is time for the swap
 	wait_for_quit
+	if [[ -n $only && ! -e $stage/reopen ]]; then
+		rm -rf "$stage/new"
+		say "found $version $(here) $size"
+		return
+	fi
 	step ready same_maker "$new" || stop "the new version was changed while it waited. Try again."    # that can be days
 	work_in "$(dirname "$app")"
 	step ready mv "$new" "$work/new.app" || stop "the new version could not be moved to $(dirname "$app"). Is the disk full?"
@@ -211,7 +237,7 @@ update() {
 	[[ $(info "$app" CFBundleShortVersionString) == "$have" ]] || stop "Orbit was moved or replaced in the meantime."
 	replace "$work/new.app" "$app"
 	tidy
-	if [[ -e $stage/reopen ]] && info "$app" OrbitNotOn >/dev/null; then watch_start; fi
+	if [[ -n $only ]]; then watch_start; fi
 	say "newest $version"
 	reopen
 }
@@ -225,9 +251,11 @@ watch_start() {
 	until running || [[ $seconds -ge 60 ]]; do sleep 1; seconds=$((seconds + 1)); done
 	while running && ! is_up; do sleep 1; done
 	if is_up; then rm -f "$stage/reopen"; return; fi
-	echo "$version" > "$stage/refused"                                      # not offered again
-	mv "$work/old.app" "$work/back.app"
-	replace "$work/back.app" "$app"
+	echo "$version" >> "$stage/refused"                                     # not offered again until the player asks for it
+	if ! { mv "$app" "$work/new.app" && mv "$work/old.app" "$app"; }; then
+		trap - EXIT                                                         # the only copy that works is in $work, which would be deleted at the end
+		stop "Orbit $version did not start on this Mac. The old version is in $work/old.app."
+	fi
 	stop "Orbit $version did not start on this Mac, so the old version is back."
 }
 
@@ -241,7 +269,7 @@ enough_room() {
 	[[ -n $unpacked ]] || unpacked=$(($(du -sm "$app" | cut -f1) * 1000000))
 	needed=$(((size - $(here) + unpacked) / 1000000 + 500))
 	for place in "$stage" "$(dirname "$app")"; do
-		free=$(df -mP "$place" | awk 'NR == 2 { print $4 }')
+		free=$(df -m "$place" | awk 'NR == 2 { print $4 }')                 # not -P: with it the answer is in blocks of 512 bytes
 		[[ $free -ge $needed ]] || stop "the disk is too full: $((needed / 1000 + 1)) GB have to be free."
 	done
 }
@@ -250,7 +278,7 @@ enough_room() {
 wait_for_quit() {
 	local seconds=0
 	while running; do
-		say "ready $version $size $size"
+		say "ready $version $size $size$only"
 		sleep 1
 		if [[ -e $stage/reopen ]]; then seconds=$((seconds + 1)); fi
 		[[ $seconds -lt 30 ]] || stop "another Orbit is still open. Quit it, then try again."
