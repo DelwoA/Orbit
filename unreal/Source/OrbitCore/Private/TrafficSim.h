@@ -131,6 +131,8 @@ struct Traffic::Sim
 	vehicle::Kind pick(int rank, const Scene& scene);
 	void furnish(Driver& d, vehicle::Kind kind, TrafficRole role);
 	bool isFree(Vec2 at, Vec2 along, Vec2 half, float room, int except = -1) const;
+	/** Whether this way ends at the edge of the map, where the road goes on without us. */
+	bool leaves(int way) const { return net.junctions()[static_cast<size_t>(net.ways()[static_cast<size_t>(way)].to)].leaves; }
 	void publish(const Scene& scene);
 
 	// TrafficParked.cpp

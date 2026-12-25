@@ -16,8 +16,10 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	/** Walls nobody sees, just inside the edge, so that people and vehicles do not fall off the last square. */
-	void AddWalls(const FBox2D& Map);
+	/** Walls nobody sees, a strip inside the edge: see OrbitMap::Strip. */
+	void AddWalls(const FBox2D& Open);
+	/** A belt of trees along the outside of the edge. It hides where the streets and gardens end. */
+	void AddTrees(class AOrbitWorld& World, const FBox2D& Map);
 
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Land;
 	UPROPERTY(Transient) TObjectPtr<class UStaticMesh> Mesh;

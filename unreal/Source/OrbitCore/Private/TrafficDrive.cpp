@@ -174,7 +174,7 @@ void Traffic::Sim::claimTurns(int i, const Scene& scene)
 		const float l = net.piece(p).length;
 		if (!net.isTurn(p))
 		{
-			if (!net.ways()[at_(p)].turns) { d.stopAt = std::min(d.stopAt, start + l - d.front - 0.5f); }       // the map ends here
+			if (!net.ways()[at_(p)].turns && !leaves(p)) { d.stopAt = std::min(d.stopAt, start + l - d.front - 0.5f); }       // no way on
 			start += l;
 			continue;
 		}

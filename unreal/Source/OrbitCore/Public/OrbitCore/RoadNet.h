@@ -65,14 +65,16 @@ public:
 	enum class First : uint8_t { Mine, Theirs, Same };        // who goes first; the same: whoever comes first
 	struct Clash { int turn; float from, to, theirFrom, theirTo; First first; };
 
-	struct Junction { Vec3 at; float radius; int firstLeg, legs; bool lit; int rank; };       // the highest rank of its roads
+	struct Junction { Vec3 at; float radius; int firstLeg, legs; bool lit; int rank; bool leaves = false; };       // the highest rank of its roads; whether the road leaves the map here
 	/** The end of an edge at a junction. Legs go round the junction by their angle, x towards z. `trim`: metres along the edge that belong to the junction. */
 	struct Leg { int edge; bool back; float angle, trim; };                                    // back: the edge ends here
 
 	struct Spot { Vec3 at; Vec2 along; float left, right, speed; };
 
-	/** False when the tables are missing or damaged; then there are no roads. */
-	bool read(const Arrays& graph);
+	/** A rectangle of the map. */
+	struct Area { Vec2 lo, hi; };
+	/** False when the tables are missing or damaged; then there are no roads. Roads end where they leave `within`: the file goes on past the edge of the map. */
+	bool read(const Arrays& graph, const Area* within = nullptr);
 	/** Takes what one square knows about its roads: surface, walls beside them, pavements, zebra crossings, mapped bus stops. Call it once for each square. */
 	void readSquare(int cx, int cz, const Arrays& chunk);
 

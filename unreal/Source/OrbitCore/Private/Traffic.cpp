@@ -221,7 +221,10 @@ void Traffic::Sim::step(float dt, const Scene& scene, std::span<const RoadUser> 
 		const Vec3 at{d.axle.x, d.height, d.axle.y};
 		const float far = length(d.axle - scene.eye.flat());
 		const bool lost = d.still > 25 && d.why != Driver::Why::Light && d.why != Driver::Why::Call && d.held <= 0;
-		const bool away = far > settings.radius + Beyond, end = d.pieces == 1 && !net.isTurn(d.path[0]) && net.ways()[at_(d.path[0])].turns == 0;
+		const bool last = d.pieces == 1 && !net.isTurn(d.path[0]);
+		// Out of the map. The player cannot come near this place, so it may be seen.
+		if (last && leaves(d.path[0]) && d.s + d.front + 1 > net.piece(d.path[0]).length) { drivers.erase(drivers.begin() + static_cast<std::ptrdiff_t>(i)); continue; }
+		const bool away = far > settings.radius + Beyond, end = last && !leaves(d.path[0]) && net.ways()[at_(d.path[0])].turns == 0;
 		if (!away && !lost && !end) { continue; }
 		if (away ? !wouldSee(scene, at, NearLimit, FarLimit) || far > settings.radius * 1.6f : !wouldSee(scene, at, lost ? LostLimit : NearLimit, FarLimit))
 		{
@@ -419,7 +422,9 @@ void Traffic::Sim::fill(const Scene& scene, bool first)
 	{
 		const float at = rng.unit() * roads.back().sum;
 		const int way = std::lower_bound(roads.begin(), roads.end(), at, [](const Road& r, float v) { return r.sum < v; })->way;
-		const float s = rng.unit() * net.piece(way).length;
+		// Some come from outside the map, as others drive out of it.
+		const bool comes = net.junctions()[at_(net.ways()[at_(way)].from)].leaves && rng.chance(0.4f);
+		const float s = comes ? 0 : rng.unit() * net.piece(way).length;
 		const int rank = net.edgeOf(way).rank;
 		K kind = pick(rank, scene);
 		TrafficRole role = kind == K::Bus ? TrafficRole::Bus : TrafficRole::Ordinary;
@@ -428,7 +433,7 @@ void Traffic::Sim::fill(const Scene& scene, bool first)
 		else if (kind == K::Micra && !learners && h > 8 && h < 17 && rng.chance(0.25f)) { role = TrafficRole::Learner; }
 		const Vec3 p = net.spot(way, s).at;
 		const float far = length((p - scene.eye).flat());
-		if (far > settings.radius || (first ? far < 14 : wouldSee(scene, p, NearLimit, std::max(FarLimit, settings.radius * 0.6f)))) { continue; }
+		if (far > settings.radius || (first ? far < 14 : comes ? far < NearLimit : wouldSee(scene, p, NearLimit, std::max(FarLimit, settings.radius * 0.6f)))) { continue; }
 		add(kind, role, way, s, scene);
 	}
 }

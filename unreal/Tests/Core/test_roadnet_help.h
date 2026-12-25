@@ -77,10 +77,10 @@ struct Town
 		add(head, data, "nodes", nodes); add(head, data, "pts", pts); add(head, data, "shape", shape); add(head, data, "edges", edges); add(head, data, "lights", lights);
 		return arrays(head + "}", data);
 	}
-	RoadNet net() const
+	RoadNet net(const RoadNet::Area* within = nullptr) const
 	{
 		RoadNet n;
-		CHECK(n.read(graph()));
+		CHECK(n.read(graph(), within));
 		return n;
 	}
 };
@@ -110,6 +110,8 @@ inline Arrays load(const std::filesystem::path& path)
 }
 
 inline const std::filesystem::path World = "Content/World";
+inline constexpr RoadNet::Area Map{{-20 * ChunkSize, -12 * ChunkSize}, {20 * ChunkSize, 12 * ChunkSize}};
+inline bool isIn(const RoadNet::Area& a, Vec2 p, float room = 0.01f) { return p.x > a.lo.x - room && p.x < a.hi.x + room && p.y > a.lo.y - room && p.y < a.hi.y + room; }
 inline bool haveMap()
 {
 	if (std::filesystem::exists(World / "graph.bin")) { return true; }
@@ -123,7 +125,7 @@ inline Arrays square(int cx, int cz) { return load(World / "chunks" / (std::to_s
 inline RoadNet realNet(Vec2 middle, float reach)
 {
 	RoadNet n;
-	CHECK(n.read(load(World / "graph.bin")));
+	CHECK(n.read(load(World / "graph.bin"), &Map));
 	const auto cell = [](float v) { return static_cast<int>(std::floor(v / ChunkSize)); };
 	for (int z = cell(middle.y - reach); z <= cell(middle.y + reach); ++z) { for (int x = cell(middle.x - reach); x <= cell(middle.x + reach); ++x) { n.readSquare(x, z, square(x, z)); } }
 	return n;

@@ -105,6 +105,35 @@ TEST(roadnet_a_goal_far_beside_the_road_gets_the_same_way_as_one_on_it)
 	CHECK(first > 5 && second > 5);
 }
 
+TEST(roadnet_ends_where_the_map_ends)
+{
+	Town t = net_test::cross(true);
+	t.road({{150, 150}, {250, 150}}, 2, 5, 30);               // wholly outside
+	t.road({{-60, 60}, {-60, 140}, {-20, 140}, {-20, 60}}, 2, 5, 30);        // out and in again
+	t.road({{96, 50}, {140, 50}}, 1, 3, 20);                  // four metres of it are inside
+	const RoadNet::Area map{{-100, -100}, {100, 100}};
+	const RoadNet n = t.net(&map);
+	CHECK(n.edges().size() == 6);
+	int ends = 0;
+	for (int e = 0; e < static_cast<int>(n.edges().size()); ++e) { for (const Vec3& p : n.line(e)) { CHECK(net_test::isIn(map, p.flat())); } }
+	for (const RoadNet::Junction& j : n.junctions()) { ends += j.leaves && j.legs == 1; }
+	CHECK(ends == 6);
+	for (int e = 0; e < 4; ++e) { CHECK(std::abs(n.edges()[static_cast<size_t>(e)].length - 100) < 0.1f); }
+	// Whoever drives to the edge does not turn round there, and the light in the middle still stands where it stood.
+	for (const RoadNet::Way& w : n.ways()) { CHECK(!n.junctions()[static_cast<size_t>(w.to)].leaves || (w.lanes > 0 && w.turns == 0)); }
+	const RoadNet whole = net_test::cross(true).net();
+	for (const int way : {0, 3, 4, 7})
+	{
+		const RoadNet::Way &a = n.ways()[static_cast<size_t>(way)], &b = whole.ways()[static_cast<size_t>(way)];
+		CHECK(a.turn == b.turn && a.turn >= 0);
+		CHECK(std::abs((n.piece(way).length - a.stop) - (whole.piece(way).length - b.stop)) < 0.1f);
+	}
+	CHECK(n.route({-90, 3}, {3, 90}).found);
+	const RoadNet::Area nowhere{{900, 900}, {1000, 1000}};
+	RoadNet none;
+	CHECK(!none.read(t.graph(), &nowhere) && none.edges().empty());
+}
+
 TEST(roadnet_damaged_tables_give_no_roads)
 {
 	Town t = net_test::cross(false);
@@ -122,9 +151,10 @@ TEST(roadnet_of_the_real_map)
 	const Arrays graph = net_test::load(net_test::World / "graph.bin");
 	RoadNet n;
 	const net_test::Watch reading;
-	CHECK(n.read(graph));
+	CHECK(n.read(graph, &net_test::Map));
 	CHECK(reading.ms() < 4000);                               // with sanitizers; about 0.1 s without
-	CHECK(n.edges().size() > 9000);
+	CHECK(n.edges().size() > 6500);                           // the file has 9,800, a quarter of them outside the map
+	for (int e = 0; e < static_cast<int>(n.edges().size()); ++e) { for (const Vec3& p : n.line(e)) { CHECK(net_test::isIn(net_test::Map, p.flat())); } }
 	int stuck = 0, lanes = 0;
 	for (const RoadNet::Way& w : n.ways()) { lanes += w.lanes > 0; stuck += w.lanes > 0 && w.turns == 0; }
 	std::printf("  %zu links, %d ways, %d without a way on, %.0f ms\n", n.edges().size(), lanes, stuck, reading.ms());

@@ -230,6 +230,21 @@ struct FFlow
 			Picture(TEXT("8 continue"));
 			Next();
 			return false;
+		case 22:
+			// The university at the edge of the map: one arrives on this side of the wall.
+			if (Waited < 1) { return false; }
+			Ui->Travel({5114, -1705}, FText::FromString(TEXT("the edge of the map")));
+			Next();
+			return false;
+		case 23:
+		{
+			if (!Ui->IsPlaying() || Waited < 5) { return false; }
+			const orbit::Vec2 Here = Ui->Here();
+			Test->TestTrue(FString::Printf(TEXT("inside the wall, at %.0f %.0f"), Here.x, Here.y), OrbitMap::Open(AOrbitWorld::Get(World)->Info().Bounds).IsInside(FVector2D(Here.x, Here.y)) && Here.x > 4300);
+			Picture(TEXT("9 edge"));
+			Next();
+			return false;
+		}
 		default:
 			return Waited > 1.5;
 		}

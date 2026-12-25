@@ -32,6 +32,8 @@ public:
 	void SeeWalkers(std::span<const orbit::RoadUser> Users) { Walkers = TArray<orbit::RoadUser>(Users.data(), int32(Users.size())); }
 	/** The vehicle that shows this car, or null while there is none. */
 	AOrbitVehicle* VehicleOf(uint32 Car) const { const TObjectPtr<AOrbitVehicle>* Found = Shown.Find(Car); return Found ? Found->Get() : nullptr; }
+	/** What the rules know about this vehicle, or null when it is not theirs. Valid until the next step. */
+	const orbit::TrafficCar* CarOf(const AOrbitVehicle* Vehicle) const;
 	/** Vehicles that physics moves: left behind, hit, or driven by the player. */
 	TConstArrayView<TObjectPtr<AOrbitVehicle>> LooseVehicles() const { return Loose; }
 
@@ -42,7 +44,7 @@ public:
 	/** After a jump to another place. */
 	void Clear();
 	/** Puts a parked vehicle there, for a test. Gives its number in the rules, or 0 when there is no room. `NoseYaw` is in degrees. */
-	uint32 Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw);
+	uint32 Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw, uint8 People = 1, uint32 Look = 5);
 	/** Somebody wants to get in: the driver waits. */
 	void Hold(const AOrbitVehicle* Vehicle);
 

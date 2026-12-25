@@ -33,7 +33,7 @@ template <class Visit> void RoadNet::segmentsNear(Vec2 p, float reach, Visit&& v
 class RoadNetMaker
 {
 public:
-	explicit RoadNetMaker(RoadNet& n) : net(n) {}
+	explicit RoadNetMaker(RoadNet& n, const RoadNet::Area* map) : net(n), area(map) {}
 	bool make(const Arrays& graph);
 
 private:
@@ -41,6 +41,10 @@ private:
 	using Point = RoadNet::Point;
 
 	bool readTables(const Arrays& graph);
+	/** The stretches of a line that lie inside the map, and which of their ends are where the edge cuts the road. */
+	struct Stretch { std::vector<Vec3> line; bool cutStart = false, cutEnd = false; };
+	std::vector<Stretch> clip(const std::vector<Vec3>& line) const;
+	void addEdge(const Edge& like, const std::vector<Vec3>& line);
 	void makeGrid();
 	void closeDoubles();
 	void joinNodes();
@@ -67,7 +71,9 @@ private:
 	RoadNet::Piece add(const std::vector<Point>& line, float step);
 
 	RoadNet& net;
+	const RoadNet::Area* area;
 	std::vector<Vec3> nodes;
+	size_t mapped = 0;                                        // nodes of the file; those after them lie on the edge of the map
 	std::vector<uint8_t> open_;                               // by way
 	std::vector<uint8_t> inner;                               // by edge: it lies inside a junction of several nodes
 	std::vector<float> speeds;                                // km/h of each edge

@@ -1,0 +1,153 @@
+# What docs/parity.md asks for and neither the other tours of the player nor the tests of the menus show. See player.txt.
+# The numbers in the comments are the lines of that list.
+wait 1
+
+# 7: nobody leaves the map. The wall crosses this road at x = 5020. The road and its traffic go on for another 100 m, up to the trees.
+place 5009 -1251 11
+look 11 -8
+mark
+go 6 run
+expect foot
+expect within 13
+shot edge_foot
+film edge_traffic 8 2
+wait 17
+place 4974.7 -1269.5 27
+look 27 -8
+park corolla_e80 3 0 0 empty
+wait 1
+use
+wait 8
+expect ride
+mark
+go 9
+expect far 20
+expect within 80
+shot edge_car
+use
+wait 4
+clear
+
+# 12: a lorry pushes a parked motorbike out of its way and goes on.
+place -2720 900 0
+look 0 -10
+park lorry 4 0 0 empty
+wait 0.5
+park pulsar 24 0 90
+wait 1
+use
+wait 9
+expect ride
+film push 14 0.35
+go 3.5
+cars
+expect speed 8
+wait 2
+expect pushed 0.5 40
+use
+wait 4
+clear
+
+# A car touches a parked car gently: it moves a little.
+place -2720 860 0
+look 0 -10
+car corolla_e80 4 0 0
+park corolla_e70 12 0 90
+wait 1
+use
+wait 8
+expect ride
+film nudge 10 0.35
+push 0 0.6 2.4
+wait 2
+expect pushed 0.05 5
+use
+wait 4
+clear
+
+# 13: horn, handbrake, lights at night, back on its wheels. The field is empty now, so nothing stands in the way.
+place -2720 780 0
+look 0 -10
+car corolla_e80 4 0 0
+wait 1
+use
+wait 8
+expect ride
+horn 1
+go 3
+expect speed 15
+film handbrake 6 0.25
+jump 1.6
+wait 1
+hour 19.8
+lights
+wait 3
+shot lights_night
+hour 9.5
+tip 170
+wait 3
+shot upside_down
+flip
+wait 2
+expect upright
+
+# 14: an engine under water stops, and runs again on dry land.
+place -656 340 200
+wait 6
+expect engine off
+shot drowned
+place -2720 900 0
+go 2
+expect engine on
+expect speed 5
+use
+wait 4
+clear
+
+# 18: a vehicle at speed knocks people over.
+place -2720 900 0
+look 0 -10
+car corolla_e80 4 0 0
+wait 1
+use
+wait 8
+run orbit.PeopleRow 22 5 0 3
+wait 1.5
+film knock 14 0.3
+go 4
+wait 2
+shot knocked
+use
+wait 4
+clear
+
+# 15: the traffic brakes for somebody who stands on the road.
+place -2388.6 -568.8 151
+look 151 -6
+mark
+film stands 8 2.5
+wait 21
+expect foot
+expect within 1.5
+
+# 13 again: the headlamps on a road without street lamps, and those of the others.
+place 4837.7 -1341.2 34.7
+look 34.7 -6
+hour 22
+car corolla_e80 4 0 0
+wait 1
+use
+wait 8
+expect ride
+lights
+wait 4
+shot lamps_road
+go 3
+wait 1
+shot lamps_drive
+use
+wait 4
+look 214 -6
+film lamps_others 6 2.5
+wait 16
+quit

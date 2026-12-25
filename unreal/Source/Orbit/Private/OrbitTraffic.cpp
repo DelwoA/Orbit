@@ -74,7 +74,10 @@ void AOrbitTraffic::BeginPlay()
 {
 	Super::BeginPlay();
 	orbit::Arrays Graph;
-	if (!OrbitMap::Read(TEXT("graph.bin"), Graph) || !Roads.read(Graph))
+	const AOrbitWorld* World = AOrbitWorld::Get(GetWorld());
+	const FBox2D Map = OrbitMap::Metres(World ? World->Info().Bounds : OrbitMap::FBounds());
+	const orbit::RoadNet::Area Within{{float(Map.Min.X), float(Map.Min.Y)}, {float(Map.Max.X), float(Map.Max.Y)}};
+	if (!OrbitMap::Read(TEXT("graph.bin"), Graph) || !Roads.read(Graph, &Within))
 	{
 		UE_LOG(LogOrbit, Error, TEXT("There is no road network, so there is no traffic"));
 		SetActorTickEnabled(false);
@@ -265,6 +268,12 @@ void AOrbitTraffic::Put(AOrbitVehicle* Vehicle)
 	Spare.FindOrAdd(uint8(Vehicle->Kind)).Waiting.Add(Vehicle);
 }
 
+const orbit::TrafficCar* AOrbitTraffic::CarOf(const AOrbitVehicle* Vehicle) const
+{
+	for (const auto& S : Shown) { if (S.Value == Vehicle) { return Rules->find(S.Key); } }
+	return nullptr;
+}
+
 void AOrbitTraffic::Release(AOrbitVehicle* Vehicle)
 {
 	const uint32* Id = Shown.FindKey(Vehicle);
@@ -282,7 +291,7 @@ void AOrbitTraffic::Expect(AOrbitVehicle* Vehicle)
 	Expected = Vehicle;
 }
 
-uint32 AOrbitTraffic::Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw)
+uint32 AOrbitTraffic::Park(orbit::vehicle::Kind Kind, const FVector& Ground, float NoseYaw, uint8 People, uint32 Look)
 {
 	if (!Rules) { return 0; }
 	orbit::TrafficCar Car;
@@ -290,6 +299,8 @@ uint32 AOrbitTraffic::Park(orbit::vehicle::Kind Kind, const FVector& Ground, flo
 	Car.role = orbit::TrafficRole::Parked;
 	Car.at = OrbitMap::FromUnreal(Ground);
 	Car.heading = FMath::DegreesToRadians(NoseYaw);
+	Car.look = Look;
+	Car.people = People;
 	return Rules->put(Car);
 }
 

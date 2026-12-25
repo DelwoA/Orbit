@@ -21,10 +21,10 @@ float bendSpeed(float turned, float over)                     // radians in so m
 
 // ---- Making it ---------------------------------------------------------------------------------------------------------------------------
 
-bool RoadNet::read(const Arrays& graph)
+bool RoadNet::read(const Arrays& graph, const Area* within)
 {
 	*this = RoadNet();
-	if (RoadNetMaker(*this).make(graph)) { return true; }
+	if (RoadNetMaker(*this, within).make(graph)) { return true; }
 	*this = RoadNet();
 	return false;
 }
@@ -60,48 +60,91 @@ bool RoadNetMaker::readTables(const Arrays& graph)
 	if (!count || rows.size() % 8 || shape.size() != count * 2 || (!lights.empty() && lights.size() != count * 4)) { return false; }
 	for (const float v : ps) { if (!std::isfinite(v)) { return false; } }
 	for (size_t i = 0; i + 2 < ns.size(); i += 3) { nodes.push_back({ns[i], ns[i + 1], ns[i + 2]}); }
-	light.assign(count * 4, 0);
-	std::copy(lights.begin(), lights.end(), light.begin());
+	mapped = nodes.size();
 	net.centre.reserve(at_(pointCount));
 	std::vector<Vec3> own;
-	std::vector<float> run;
 	for (size_t i = 0; i < count; ++i)
 	{
 		const int32_t* r = &rows[i * 8];
 		if (r[0] < 0 || r[1] < 0 || r[0] >= nodeCount || r[1] >= nodeCount || r[2] < 0 || r[3] < 2 || r[2] > pointCount - r[3]) { return false; }
 		own.clear();
-		run.assign(1, 0);
 		for (int k = 0; k < r[3]; ++k)
 		{
 			const size_t q = at_(r[2] + k) * 3;
 			own.push_back({ps[q], ps[q + 1], ps[q + 2]});
-			if (k) { run.push_back(run.back() + length((own[at_(k)] - own[at_(k - 1)]).flat())); }
 		}
 		Edge e{};
-		e.a = r[0]; e.b = r[1]; e.rank = std::clamp(r[4], 0, 6); e.name = r[6];
+		e.rank = std::clamp(r[4], 0, 6); e.name = r[6];
 		e.oneway = r[5] != 0; e.elevated = r[7] != 0;
 		e.width = std::clamp(shape[i * 2], 2.5f, 30.0f);
-		e.length = std::max(run.back(), 0.1f);
-		e.first = static_cast<int>(net.centre.size());
-		// The points must lie the same distance apart, so that a place is found without a search.
-		const int pieces = std::max(1, static_cast<int>(std::lround(e.length / 6)));
-		e.step = e.length / static_cast<float>(pieces);
-		e.count = pieces + 1;
-		size_t k = 0;
-		for (int j = 0; j <= pieces; ++j)
+		for (const Stretch& s : clip(own))
 		{
-			const float s = std::min(e.step * static_cast<float>(j), run.back());
-			while (k + 2 < run.size() && run[k + 1] < s) { ++k; }
-			net.centre.push_back(lerp(own[k], own[k + 1], clamp01((s - run[k]) / std::max(run[k + 1] - run[k], 1e-6f))));
+			e.a = r[0]; e.b = r[1];
+			if (s.cutStart) { e.a = static_cast<int>(nodes.size()); nodes.push_back(s.line.front()); }
+			if (s.cutEnd) { e.b = static_cast<int>(nodes.size()); nodes.push_back(s.line.back()); }
+			addEdge(e, s.line);
+			speeds.push_back(std::clamp(shape[i * 2 + 1], 5.0f, 110.0f));
+			open_.push_back(1);
+			open_.push_back(e.oneway ? 0 : 1);
+			// The light for this direction stands at its end, which may lie outside.
+			for (size_t k = 0; k < 4; ++k) { light.push_back(lights.empty() || (k < 2 ? s.cutEnd : s.cutStart) ? 0.0f : lights[i * 4 + k]); }
 		}
-		net.edges_.push_back(e);
-		speeds.push_back(std::clamp(shape[i * 2 + 1], 5.0f, 110.0f));
-		open_.push_back(1);
-		open_.push_back(e.oneway ? 0 : 1);
 	}
-	inner.assign(count, 0);
+	inner.assign(net.edges_.size(), 0);
 	at.resize(nodes.size());
-	return true;
+	return !net.edges_.empty();
+}
+
+std::vector<RoadNetMaker::Stretch> RoadNetMaker::clip(const std::vector<Vec3>& line) const
+{
+	if (!area) { return {{line, false, false}}; }
+	const auto isIn = [this](Vec3 p) { return p.x >= area->lo.x && p.x <= area->hi.x && p.z >= area->lo.y && p.z <= area->hi.y; };
+	const auto edgeAt = [this](Vec3 in, Vec3 out)
+	{
+		float t = 1;
+		const auto cut = [&t](float from, float to, float lo, float hi) { if (to < lo) { t = std::min(t, (lo - from) / (to - from)); } if (to > hi) { t = std::min(t, (hi - from) / (to - from)); } };
+		cut(in.x, out.x, area->lo.x, area->hi.x);
+		cut(in.z, out.z, area->lo.y, area->hi.y);
+		return lerp(in, out, t);
+	};
+	constexpr float Least = 8;                                // metres: a shorter bit of road at the edge is no use to anybody
+	std::vector<Stretch> found;
+	for (size_t i = 0; i < line.size(); ++i)
+	{
+		if (!isIn(line[i])) { continue; }
+		Stretch s;
+		s.cutStart = i > 0;
+		if (s.cutStart) { s.line.push_back(edgeAt(line[i], line[i - 1])); }
+		while (i < line.size() && isIn(line[i])) { s.line.push_back(line[i++]); }
+		s.cutEnd = i < line.size();
+		if (s.cutEnd) { s.line.push_back(edgeAt(line[i - 1], line[i])); }
+		float l = 0;
+		for (size_t k = 1; k < s.line.size(); ++k) { l += length((s.line[k] - s.line[k - 1]).flat()); }
+		if ((s.cutStart || s.cutEnd) && l < Least) { continue; }
+		found.push_back(std::move(s));
+	}
+	return found;
+}
+
+void RoadNetMaker::addEdge(const Edge& like, const std::vector<Vec3>& line)
+{
+	std::vector<float> run{0};
+	for (size_t k = 1; k < line.size(); ++k) { run.push_back(run.back() + length((line[k] - line[k - 1]).flat())); }
+	Edge e = like;
+	e.length = std::max(run.back(), 0.1f);
+	e.first = static_cast<int>(net.centre.size());
+	// The points must lie the same distance apart, so that a place is found without a search.
+	const int pieces = std::max(1, static_cast<int>(std::lround(e.length / 6)));
+	e.step = e.length / static_cast<float>(pieces);
+	e.count = pieces + 1;
+	size_t k = 0;
+	for (int j = 0; j <= pieces; ++j)
+	{
+		const float s = std::min(e.step * static_cast<float>(j), run.back());
+		while (k + 2 < run.size() && run[k + 1] < s) { ++k; }
+		net.centre.push_back(lerp(line[k], line[k + 1], clamp01((s - run[k]) / std::max(run[k + 1] - run[k], 1e-6f))));
+	}
+	net.edges_.push_back(e);
 }
 
 Vec3 RoadNetMaker::on(const Edge& e, float s) const
@@ -251,6 +294,7 @@ void RoadNetMaker::makeJunctions()
 	{
 		RoadNet::Junction& j = net.junctions_[at_(junctionOf[n])];
 		j.radius = std::max(j.radius, length((nodes[n] - j.at).flat()));
+		j.leaves |= n >= mapped;
 	}
 	std::vector<std::vector<RoadNet::Leg>> legs(net.junctions_.size());
 	for (int i = 0; i < count; ++i)
@@ -448,6 +492,7 @@ void RoadNetMaker::turnsOf(int way)
 	const int i = way >> 1;
 	const Edge& e = edge(i);
 	const int start = way & 1 ? e.a : e.b, j = net.ways_[at_(way)].to;
+	if (net.junctions_[at_(j)].leaves) { return; }                 // it goes on outside the map
 	// Everything that can be reached inside the junction.
 	std::vector<int> seen{start}, outs;
 	for (size_t k = 0; k < seen.size(); ++k)

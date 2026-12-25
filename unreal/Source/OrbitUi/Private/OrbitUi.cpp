@@ -509,8 +509,18 @@ UOrbitUi::FSpot UOrbitUi::SpotFor(Vec2 To, bool bVehicle) const
 		for (const FOrbitPlace& L : World->Info().Landmarks) { if (orbit::length(ToMap(L.At) - To) < 1) { S.Ground = L.At; S.Yaw = L.Yaw; return S; } }
 	}
 	const orbit::RoadNet* Net = bAtlas ? Map->Net : nullptr;
-	const orbit::RoadNet::Near N = !Net ? orbit::RoadNet::Near() : bVehicle ? Net->nearestDriven(To, 600) : Net->nearest(To, 600);
-	if (N.edge < 0) { return S; }
+	// The nearest road may lie in the strip at the edge of the map, where nobody can go: then look further in.
+	const FBox2D Walked = OrbitMap::Open(World ? World->Info().Bounds : OrbitMap::FBounds());
+	orbit::RoadNet::Near N;
+	for (int32 Step = 0; Net && Step < 12; ++Step)
+	{
+		const FVector2D Aim = Walked.ExpandBy(-10 - 50.0 * Step).GetClosestPointTo(FVector2D(To.x, To.y));
+		const Vec2 At{float(Aim.X), float(Aim.Y)};
+		N = bVehicle ? Net->nearestDriven(At, 600) : Net->nearest(At, 600);
+		if (N.edge >= 0 && Walked.ExpandBy(-10).IsInside(FVector2D(N.at.x, N.at.z))) { break; }
+		N.edge = -1;
+	}
+	if (N.edge < 0) { S.Ground = FVector(Walked.ExpandBy(-10).GetClosestPointTo(FVector2D(To.x, To.y)) * 100, 0); return S; }
 	const orbit::RoadNet::Edge& Road = Net->edges()[size_t(N.edge)];
 	const Vec2 Left = orbit::leftOf(N.along);
 	if (bVehicle)
@@ -751,7 +761,12 @@ void UOrbitUi::Restore(const FUiSave& S)
 	Played = S.Played;
 	FoundPlaces = S.Found;
 	FSpot Spot{OrbitMap::ToUnreal(S.At), S.Yaw};
-	if (S.bVehicle)
+	// A game that was saved nearer to the edge of the map than one can go now.
+	const AOrbitWorld* Land = AOrbitWorld::Get(GetWorld());
+	const FBox2D Walked = OrbitMap::Open(Land ? Land->Info().Bounds : OrbitMap::FBounds());
+	const auto IsOpen = [&Walked](const orbit::Vec3& P) { return Walked.IsInside(FVector2D(P.x, P.z)); };
+	if (!IsOpen(S.At)) { Spot = SpotFor(S.At.flat(), false); }
+	if (S.bVehicle && IsOpen(S.VehicleAt))
 	{
 		const FVector Ground = OrbitMap::ToUnreal(S.VehicleAt);
 		if (AOrbitWorld* World = AOrbitWorld::Get(GetWorld())) { World->LoadNow(Ground); }

@@ -230,6 +230,38 @@ TEST(traffic_nothing_comes_or_goes_in_view_and_the_same_seed_gives_the_same)
 	for (size_t i = 0; i < std::min(a.cars().size(), b.cars().size()); ++i) { CHECK(a.cars()[i].id == b.cars()[i].id && a.cars()[i].at.x == b.cars()[i].at.x && a.cars()[i].at.z == b.cars()[i].at.z); }
 }
 
+TEST(traffic_drives_out_of_the_map_and_into_it)
+{
+	const RoadNet::Area map{{-250, -250}, {120, 250}};
+	const RoadNet net = net_test::cross(false).net(&map);
+	TrafficSettings settings;
+	settings.most = 40;
+	Traffic traffic(net, settings);
+	Scene scene = noon();
+	scene.look = {1, 0};                                      // the player looks at the place where the road leaves
+	std::map<uint32_t, float> last;
+	std::map<uint32_t, bool> seen;
+	int out = 0, in = 0;
+	for (int i = 0; i < 6000; ++i)
+	{
+		scene.clock = static_cast<float>(i) * 0.05f;
+		traffic.step(0.05f, scene, {});
+		std::map<uint32_t, float> now;
+		for (const TrafficCar& c : traffic.cars())
+		{
+			if (c.role == TrafficRole::Parked) { continue; }
+			CHECK(net_test::isIn(map, c.at.flat() + turned(c.heading) * half(c.kind).x, 0.5f));
+			CHECK(c.at.x < 90 || c.speed > 1 || c.heading > 1 || c.heading < -1 || i < 100);          // nobody waits at the edge to get out
+			now[c.id] = c.at.x;
+			if (!seen[c.id]) { seen[c.id] = true; in += i > 20 && c.at.x > 100; }
+		}
+		for (const auto& [id, x] : last) { out += !now.contains(id) && x > 100; }
+		last = std::move(now);
+	}
+	std::printf("  %d drove out in five minutes, %d came in\n", out, in);
+	CHECK(out > 10 && in > 10);
+}
+
 TEST(traffic_is_thin_at_night)
 {
 	const RoadNet net = net_test::cross(false).net();
