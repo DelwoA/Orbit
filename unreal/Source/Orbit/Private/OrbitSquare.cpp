@@ -363,7 +363,9 @@ static float PageSharpness(const FOrbitBatch& Batch)
 		Sizes += Size.GetAbsMax();
 		Squares += FMath::Square(Size.GetAbsMax());
 	}
-	return float(FMath::Clamp(Sizes / FMath::Max(Squares * Least, 1e-6), 1.0, 32.0));
+	// Unreal is content with one dot of the picture for each of the screen, seen from the front. Letters on a board that is seen from the side need more.
+	constexpr double Letters = 2.5;
+	return float(FMath::Clamp(Letters * Sizes / FMath::Max(Squares * Least, 1e-6), 1.0, 64.0));
 }
 
 void AOrbitSquare::ShowBatch(const FOrbitPartKey& Key, const FOrbitBatch& Batch, TArray<TObjectPtr<UPrimitiveComponent>>* Made)
