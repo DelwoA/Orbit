@@ -14,7 +14,6 @@ if [ ! -d "$UE_ROOT/Engine" ]; then
 	echo "Unreal Engine is not at $UE_ROOT. Set UE_ROOT to its folder." >&2
 	exit 2
 fi
-if [ -d /Volumes/T7-Shield/UnrealEngine/ZenData ]; then ZEN="UE-ZenDataPath=/Volumes/T7-Shield/UnrealEngine/ZenData"; else ZEN="ORBIT_NO_ZEN=1"; fi
 # Leave room for whatever else the Mac is doing. JOBS overrides it.
 if [ -z "${JOBS:-}" ]; then
 	JOBS=$(($(sysctl -n hw.ncpu) - $(sysctl -n vm.loadavg | awk '{print int($2)}')))

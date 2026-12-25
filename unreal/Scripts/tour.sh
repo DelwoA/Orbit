@@ -9,7 +9,7 @@ OUT="$(cd "$2" && pwd)"
 shift 2
 LOG="$OUT/log.txt"
 status=0
-env "$ZEN" "$HERE/gate.sh" "$EDITOR" "$PROJECT" -game -windowed -ResX="${RESX:-1600}" -ResY="${RESY:-900}" -ForceRes -nosplash -nosound -unattended \
+"$HERE/gate.sh" "$EDITOR" "$PROJECT" -game -windowed -ResX="${RESX:-1600}" -ResY="${RESY:-900}" -ForceRes -nosplash -nosound -unattended \
 	-NoVSync -tour="$TOUR" -out="$OUT" -abslog="$LOG" "$@" </dev/null >/dev/null 2>&1 || status=$?
 grep -E 'LogOrbit|Fatal|Error: |Ensure|Assert' "$LOG" | cut -c1-300 | tail -30
 exit $status

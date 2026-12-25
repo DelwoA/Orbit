@@ -226,7 +226,7 @@ all)
 	of=$(cat "$STAGE/made-from.txt")                                                  # another run may prepare another commit while this one builds
 	rm -rf "$PACKAGE/unreal"
 	# xcodebuild fails without a standard input, so it gets an empty one.
-	env "$ZEN" "$PROJECT_DIR/Scripts/gate.sh" "${unreal[@]}" </dev/null
+	"$PROJECT_DIR/Scripts/gate.sh" "${unreal[@]}" </dev/null
 	made=$(find "$PACKAGE/unreal" -maxdepth 3 -name '*.app' -prune)
 	[[ -n $made && $(wc -l <<<"$made") -eq 1 ]] || stop "Unreal should have made one app in $PACKAGE/unreal, and there is: ${made:-none}"
 	echo "$of" >"$(dirname "$made")/made-from.txt"                                  # only now: a build that failed says nothing about an older app
