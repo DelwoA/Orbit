@@ -12,6 +12,8 @@ uint32_t scramble(int32_t x, int32_t z, uint32_t salt)
 	return h ^ (h >> 15);
 }
 
+float thousandth(int32_t x, int32_t z, uint32_t salt) { return static_cast<float>(scramble(x, z, salt) % 1000) * 0.001f; }
+
 constexpr float Area = 512;                                   // paddies in one square of this size lie the same way; it holds whole chunks
 constexpr int DeckCells = 64;
 constexpr float Far = 1e9f;
@@ -43,24 +45,25 @@ void Cells::add(int number, Vec2 low, Vec2 high)
 
 std::span<const int> Cells::near(Vec2 p) const { return all[static_cast<size_t>(cell(p.y) * across + cell(p.x))]; }
 
+/** Shaders/Plots.ush has the same rule for the ground, so fields far away fit the rice near by: change both. */
 Plot plotAt(Vec2 world)
 {
 	const int32_t ax = static_cast<int32_t>(std::floor(world.x / Area)), az = static_cast<int32_t>(std::floor(world.y / Area));
 	Plot plot;
-	plot.yaw = static_cast<float>(scramble(ax, az, 71) % 1000) * 0.001f * Pi / 2 - Pi / 4;
+	plot.yaw = thousandth(ax, az, 71) * Pi / 2 - Pi / 4;
 	const Vec2 x = turned(plot.yaw);
 	const Vec2 p{dot(world, x), cross(x, world)};
 	const float row = std::floor(p.y / (Plot::Wide + Plot::Bund));
-	const float shift = static_cast<float>(scramble(static_cast<int32_t>(row), az, 72) % 1000) * 0.001f * Plot::Long;       // bunds do not run through
+	const float shift = thousandth(static_cast<int32_t>(row), az, 72) * Plot::Long;                                        // bunds do not run through
 	const float column = std::floor((p.x + shift) / (Plot::Long + Plot::Bund));
 	plot.inside = {p.x + shift - column * (Plot::Long + Plot::Bund), p.y - row * (Plot::Wide + Plot::Bund)};
-	plot.seed = static_cast<uint64_t>(scramble(static_cast<int32_t>(column), static_cast<int32_t>(row), 73)) << 32 | scramble(ax, az, 74);
+	const int32_t i = static_cast<int32_t>(column), j = static_cast<int32_t>(row);
+	plot.seed = static_cast<uint64_t>(scramble(i, j, 73)) << 32 | scramble(ax, az, 74);
 
 	// Neighbours plant in the same weeks. Whole stretches have not been worked for years.
-	Rng r(plot.seed);
-	const float season = noise(world - x * (plot.inside.x - 12) - Vec2{-x.y, x.x} * (plot.inside.y - 8), 340, 75) + r.range(-0.07f, 0.07f);
+	const float season = noise(world - x * (plot.inside.x - 12) - Vec2{-x.y, x.x} * (plot.inside.y - 8), 340, 75) + (thousandth(i, j, 76) - 0.5f) * 0.14f;
 	plot.stage = season < 0.30f ? Plot::Stage::Young : season < 0.62f ? Plot::Stage::Green : season < 0.76f ? Plot::Stage::Ripe : Plot::Stage::Marsh;
-	if (r.chance(0.06f)) { plot.stage = Plot::Stage::Fallow; }
+	if (thousandth(i, j, 77) < 0.06f) { plot.stage = Plot::Stage::Fallow; }
 	return plot;
 }
 

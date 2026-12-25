@@ -20,7 +20,7 @@ struct FOrbitPlantLook
 	float Rough, Occlusion;
 };
 
-/** Skin: colour, and whether the instance colours it. Map: metres for one repeat, roughness, light through a leaf, whether the texture is an atlas. */
+/** Skin: colour, and whether the instance colours it (its colour is a factor round one). Map: metres for one repeat, roughness, light through a leaf, whether the texture is an atlas. */
 FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, float2 Bend, float3 Vertex, float3 Tint, float Wear, float Seed, float3 N, float3 At,
 	float Wet, float Back, Texture2D Diffuse, SamplerState DiffuseSampler, Texture2D Bumps, SamplerState BumpsSampler, Texture2D Arm, SamplerState ArmSampler)
 {
@@ -28,7 +28,7 @@ FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, floa
 	const float2 T = Uv / Map.x;
 	const float3 D = Diffuse.Sample(DiffuseSampler, T).rgb, M = Arm.Sample(ArmSampler, T).rgb;
 	const float2 B = Bumps.Sample(BumpsSampler, T).rg * 2 - 1;
-	L.Color = D / max(Mean, 0.01) * Skin.rgb * lerp(1, Tint * 2, Skin.a) * Vertex * 2;
+	L.Color = D / max(Mean, 0.01) * Skin.rgb * lerp(1, Tint, Skin.a) * Vertex * 2;
 	if (Map.z > 0) { L.Color = lerp(L.Color, float3(0.30, 0.22, 0.06), saturate(0.6 * Wear * (0.4 + Bend.x * 0.8))); }
 	L.Rough = Map.y + (M.g - 0.5) * 0.3;
 	L.Occlusion = M.r;
@@ -43,6 +43,7 @@ FOrbitPlantLook OrbitPlant(float4 Skin, float4 Map, float3 Mean, float2 Uv, floa
 	L.Rough = lerp(L.Rough, 0.18, Wet * 0.6);
 	L.Color = saturate(L.Color);
 	L.Rough = clamp(L.Rough, 0.05, 1);
-	L.Through = L.Color * float3(1.35, 1.25, 0.45) * Map.z * 2;
+	// A leaf lets green through and keeps most of the red and blue.
+	L.Through = L.Color * float3(0.95, 1.25, 0.38) * Map.z * 1.7;
 	return L;
 }

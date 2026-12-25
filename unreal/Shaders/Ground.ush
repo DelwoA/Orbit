@@ -4,6 +4,7 @@
 // The scans lie in texture arrays: color holds the height of the surface in its alpha, surface holds normal x and y, roughness and the
 // light that reaches the gaps. Layer numbers and sizes are those of data/work/unreal/ground/ground.json.
 #pragma once
+#include "/Orbit/Plots.ush"
 
 #define ASPHALT 0
 #define ASPHALT_OLD 1
@@ -145,7 +146,7 @@ FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away
 	const float Ragged = (Fine.g - 0.5) * 0.36 + (Mid.r - 0.5) * 0.26 + (Tiny.b - 0.5) * 0.16;
 	const float Gravel = step(150.0, Kind);
 	const float Concrete = step(50.0, Kind) * (1 - Gravel);
-	const float OnRoad = smoothstep(-0.06, 0.06, Road + Ragged * lerp(0.6, 1.8, Gravel) - 0.05);
+	const float OnRoad = smoothstep(-0.06, 0.06, Road + Ragged * (Gravel > 0.5 ? 1.8 : Concrete > 0.5 ? 0.2 : 0.6) - 0.05);
 	const float OnYard = smoothstep(-0.07, 0.07, Yard + Ragged * 0.35) * (1 - OnRoad);
 	const float Bare = (1 - OnRoad) * (1 - OnYard);
 
@@ -189,9 +190,29 @@ FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away
 	// ---- Open ground: grass, worn to red soil beside roads, leaf litter under trees, mud and water in the paddies ----
 	const float Verge = smoothstep(-2.0, -0.2, Road + (Mid.r - 0.5) * 2.6) * (1 - Ground.g);
 	float Dirt = saturate(max(Verge * 0.95, Ground.b * 0.9) + (Mid.g - 0.60) * 0.9);
-	Dirt = smoothstep(0.25, 0.75, Dirt + (Fine.g - 0.5) * 0.6);
+	// Grass gets thin before it ends, so the change is wide and only its grain is fine.
+	Dirt = smoothstep(0.08, 0.92, Dirt + (Fine.g - 0.5) * 0.32 + (Tiny.g - 0.5) * 0.22);
+	const float Thin = saturate(4 * Dirt * (1 - Dirt));
 	const float Shade = smoothstep(0.35, 0.95, Ground.r + (Mid.b - 0.5) * 0.5) * (1 - Ground.g);
 	const float Paddy = smoothstep(0.35, 0.65, Ground.g);
+	// Each plot has its own season: young rice stands in water, then it closes, turns gold, is cut. Low earth walls run between the plots.
+	float Dyke = 0, Flood = 0, Crop = 0, Wild = 0;
+	float3 Field = 0;
+	BRANCH
+	if (Paddy > 0.01)
+	{
+		const FOrbitPlot Here = OrbitPlotAt(At.x, At.y);
+		const float Dot = max(length(Dx), length(Dy));
+		const float Wall = min(min(abs(Here.InsideX - 24.4), Here.InsideX + 0.4), min(abs(Here.InsideY - 16.4), Here.InsideY + 0.4));
+		Dyke = saturate((0.4 + Dot * 0.5 - Wall) / max(Dot, 0.12)) * min(1, 0.8 / max(Dot, 0.01));
+		Wild = Here.Stage > 2 ? 1 : 0;
+		Flood = Here.Stage == 0 ? smoothstep(0.22, 0.42, Mid.g) : Here.Stage == 1 ? smoothstep(0.50, 0.66, Mid.g) * 0.9 : Here.Stage == 4 ? smoothstep(0.62, 0.72, Mid.g) : 0;
+		Field = Here.Stage == 0 ? float3(0.150, 0.215, 0.045) : Here.Stage == 1 ? float3(0.085, 0.165, 0.025) : Here.Stage == 2 ? float3(0.300, 0.230, 0.070)
+			: Here.Stage == 3 ? float3(0.150, 0.135, 0.060) : float3(0.070, 0.110, 0.030);
+		Field *= lerp(0.88, 1.12, frac(Here.Luck * 13.7)) * lerp(0.85, 1.15, Mid.r);
+		// The rice itself is drawn near the eye. Where it ends, the ground takes its colour.
+		Crop = Paddy * Bare * (1 - Dyke) * smoothstep(90.0, 230.0, Away);
+	}
 	const float3 Green = lerp(float3(0.52, 0.86, 0.24), float3(0.36, 0.62, 0.17), Broad.r) * lerp(0.8, 1.2, Mid.b);
 	const float Open = Bare * (1 - Dirt);
 	const float Lush = smoothstep(0.42, 0.62, Mid.r + (Fine.b - 0.5) * 0.3);
@@ -199,11 +220,12 @@ FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away
 	OrbitAdd(M, S, SANDY, Bare * Dirt * (1 - Shade * 0.6) * (1 - smoothstep(0.35, 0.65, Mid.a)), float4(0.58, 0.70, 0.80, 0.30), 1.0);
 	OrbitAdd(M, S, GRASS, Open * (1 - Shade) * (1 - Paddy) * (1 - Lush), float4(Green * 2.3, 0.80), 1.4);
 	OrbitAdd(M, S, LEAFY, Open * (1 - Shade * 0.6) * (1 - Paddy) * Lush, float4(Green * 0.52, 0.70), 1.4);
-	OrbitAdd(M, S, WORN_GRASS, Bare * Dirt * (1 - Dirt) * 3 * (1 - Shade), float4(0.60, 0.68, 0.45, 0.5), 1.2);
+	OrbitAdd(M, S, WORN_GRASS, Bare * Thin * 0.85 * (1 - Shade) * (1 - Paddy), float4(0.50, 0.62, 0.36, 0.5), 1.2);
 	OrbitAdd(M, S, MUD_LEAVES, Bare * Shade * (1 - Fine.b * 0.5), float4(0.80, 0.84, 0.72, 0.3), 1.3);
 	OrbitAdd(M, S, LITTER, Bare * Shade * Fine.b * 0.7, float4(1.35, 1.30, 1.10, 0.15), 1.4);
-	OrbitAdd(M, S, MUD, Open * Paddy * 0.5, float4(0.9, 0.95, 0.85, 0.2), 1.1);
-	OrbitAdd(M, S, GRASS, Open * Paddy * 0.6, float4(1.35, 2.7, 0.52, 0.85), 1.4);
+	const float Weeds = lerp(0.30, 0.75, max(Dyke, Wild));
+	OrbitAdd(M, S, MUD, Open * Paddy * (1 - Weeds), float4(0.9, 0.95, 0.85, 0.2), 1.1);
+	OrbitAdd(M, S, GRASS, Open * Paddy * Weeds, float4(1.35, 2.7, 0.52, 0.85), 1.4);
 
 	FOrbitGround G;
 	const float W = 1 / max(M.Weight, 1e-6);
@@ -212,6 +234,8 @@ FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away
 	G.Occlusion = M.Occlusion * W;
 	G.Height = M.Height * W;
 	float2 Slope = M.Slope * W;
+	G.Color = lerp(G.Color, Field, Crop);
+	G.Rough = lerp(G.Rough, 0.85, Crop);
 
 	// Slow changes over tens and hundreds of metres.
 	G.Color *= lerp(0.82, 1.16, Broad.b) * lerp(0.88, 1.10, Mid.r);
@@ -231,7 +255,7 @@ FOrbitGround OrbitGround(float2 At, float3 Eye, float2 Dx, float2 Dy, float Away
 	const float Dip = smoothstep(0.46, 0.66, Mid.b * 0.62 + Broad.a * 0.18 + Fine.g * 0.22 + Hole * 0.4 + Edge * OnRoad * 0.12);
 	float Pool = smoothstep(0.45, 0.95, Wet) * Dip * lerp(0.55, 1.0, Firm);
 	Pool = smoothstep(0.25, 0.75, Pool * 1.35 - G.Height * 0.35 * (1 - S.Far));
-	Pool = max(Pool, Paddy * Open * smoothstep(0.50, 0.66, Mid.g) * 0.9);
+	Pool = max(Pool, Paddy * Open * Flood * (1 - Dyke) * (1 - Crop * 0.85));
 	const float Damp = Wet * lerp(0.75, 1.0, Firm);
 	G.Color *= lerp(1, 0.50, Damp * saturate(G.Rough * 1.1));
 	G.Color = lerp(G.Color, G.Color * 0.45, Pool);

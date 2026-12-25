@@ -104,6 +104,38 @@ TEST(trees_are_the_same_every_time_and_from_far_away)
 	CHECK(distant.solids.empty());
 }
 
+TEST(trees_fill_what_the_satellite_sees_as_wood)
+{
+	const auto crowned = [](uint8_t cover)
+	{
+		Square s;
+		s.paint(0, edge);
+		s.cover(0, cover);
+		s.tree({40, 40}, 12, 2);
+		const Arrays a = s.arrays();
+		const Placed out = buildTrees(input(a)), distant = buildTreesFar(input(a));
+		std::vector<Vec3> crowns;                             // where, and how wide
+		for (const Part& p : out.parts) { if (hasLight(partOf(p))) { crowns.push_back({p.at.x, TreeShapes[p.id].reach[11] * p.size.x, p.at.z}); } }
+		CHECK(distant.parts.size() == crowns.size());
+		int under = 0, all = 0;
+		for (float z = 6; z < 250; z += 4)
+		{
+			for (float x = 6; x < 250; x += 4)
+			{
+				if (edge({x, z}) < 5) { continue; }
+				++all;
+				for (const Vec3& c : crowns) { if (length(Vec2{x, z} - c.flat()) < c.y) { ++under; break; } }
+			}
+		}
+		return static_cast<float>(under) / static_cast<float>(all);
+	};
+	const float none = crowned(0), half = crowned(128), full = crowned(255);
+	std::printf("  %.0f%% under trees where the satellite sees none, %.0f%% at half, %.0f%% at full\n", 100 * none, 100 * half, 100 * full);
+	CHECK(none < 0.02f);
+	CHECK(half > 0.30f && half < 0.75f);
+	CHECK(full > 0.75f);
+}
+
 TEST(trees_leave_doors_free_and_put_pots_beside_them)
 {
 	int pots = 0;

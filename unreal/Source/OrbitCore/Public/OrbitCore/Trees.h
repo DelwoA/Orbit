@@ -6,8 +6,8 @@
 // The models come from pipeline/unreal/trees.py, which also writes trees.json: slots, wind, wear and how light shines through leaves.
 //
 // How the game draws a tree. A big tree is two parts at the same place: the full model with Range::Middle and its light version with
-// Range::Far. Give every mesh of kind Light an InstanceMinDrawDistance equal to the distance where Range::Middle stops: then the one starts
-// where the other ends, in near and in far squares. Shrubs, rice and small things have no light version.
+// Range::Far. The game draws kind Tree up to orbit.TreeMetres and kind Light from there on, in near and in far squares. Shrubs, rice and small
+// things have no light version.
 #include "OrbitCore/Building.h"
 #include "OrbitCore/Chunk.h"
 #include "OrbitCore/Parts.h"

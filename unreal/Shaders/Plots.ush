@@ -1,0 +1,52 @@
+// The plots of the paddies: exactly those of plotAt in OrbitCore/Private/TreesSite.cpp, so that fields far away have the colours of the rice that
+// stands there when you come near. The test trees_far_fields_are_those_with_the_rice compiles this file as C++: keep to what both languages know.
+#pragma once
+
+struct FOrbitPlot
+{
+	float InsideX, InsideY;                     // where the point lies in it, in metres
+	int Stage;                                  // 0 young, 1 green, 2 ripe, 3 fallow, 4 marsh
+	float Luck;                                 // 0 to 1, another number for each plot
+};
+
+static const float OrbitPlotLong = 24.0f, OrbitPlotWide = 16.0f, OrbitPlotBund = 0.8f;
+
+uint OrbitScramble(int X, int Z, uint Salt)
+{
+	uint H = uint(X) * 0x8DA6B343u ^ uint(Z) * 0xD8163841u ^ Salt * 0xCB1AB31Fu;
+	H = (H ^ (H >> 15)) * 0x2C1B3C6Du;
+	H = (H ^ (H >> 12)) * 0x297A2D39u;
+	return H ^ (H >> 15);
+}
+
+float OrbitThousandth(int X, int Z, uint Salt) { return float(OrbitScramble(X, Z, Salt) % 1000u) * 0.001f; }
+
+float OrbitCorner(int X, int Z, uint Salt) { return float(OrbitScramble(X, Z, Salt) >> 8) * (1.0f / 16777216.0f); }
+
+FOrbitPlot OrbitPlotAt(float X, float Z)
+{
+	const int Ax = int(floor(X / 512.0f)), Az = int(floor(Z / 512.0f));
+	const float Yaw = OrbitThousandth(Ax, Az, 71u) * 1.5707963f - 0.7853982f, C = cos(Yaw), S = sin(Yaw);
+	const float Px = X * C + Z * S, Pz = Z * C - X * S;
+	const float Row = floor(Pz / (OrbitPlotWide + OrbitPlotBund));
+	const float Shift = OrbitThousandth(int(Row), Az, 72u) * OrbitPlotLong;
+	const float Column = floor((Px + Shift) / (OrbitPlotLong + OrbitPlotBund));
+	FOrbitPlot Plot;
+	Plot.InsideX = Px + Shift - Column * (OrbitPlotLong + OrbitPlotBund);
+	Plot.InsideY = Pz - Row * (OrbitPlotWide + OrbitPlotBund);
+
+	// The season at the middle of the plot.
+	const float Dx = Plot.InsideX - 12.0f, Dz = Plot.InsideY - 8.0f;
+	const float U = (X - C * Dx + S * Dz) / 340.0f, V = (Z - S * Dx - C * Dz) / 340.0f;
+	const int I = int(floor(U)), J = int(floor(V));
+	float Fu = U - floor(U), Fv = V - floor(V);
+	Fu = Fu * Fu * (3.0f - 2.0f * Fu);
+	Fv = Fv * Fv * (3.0f - 2.0f * Fv);
+	const float Top = OrbitCorner(I, J, 75u) * (1.0f - Fu) + OrbitCorner(I + 1, J, 75u) * Fu;
+	const float Bottom = OrbitCorner(I, J + 1, 75u) * (1.0f - Fu) + OrbitCorner(I + 1, J + 1, 75u) * Fu;
+	const float Season = Top * (1.0f - Fv) + Bottom * Fv + (OrbitThousandth(int(Column), int(Row), 76u) - 0.5f) * 0.14f;
+	Plot.Stage = Season < 0.30f ? 0 : Season < 0.62f ? 1 : Season < 0.76f ? 2 : 4;
+	Plot.Luck = OrbitThousandth(int(Column), int(Row), 77u);
+	if (Plot.Luck < 0.06f) { Plot.Stage = 3; }
+	return Plot;
+}

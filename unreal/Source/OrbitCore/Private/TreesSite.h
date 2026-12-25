@@ -134,6 +134,7 @@ private:
 
 	// Trees.cpp
 	void trees();
+	void canopy();
 	void bigTree(Vec2 at, float height, float turn, int species);
 	bool plant(T id, Vec2 at, float height, float turn, Rng& r, bool fit = true);
 	bool fits(T id, Vec2 at, float size, float wide) const;
@@ -173,6 +174,7 @@ private:
 	Placed out;
 	Taken taken, trunks;
 	std::vector<Tree> planted;
+	Taken crowns;                                             // of the big trees, the same from near and far
 	std::vector<Box> doorways, blocks;
 	std::vector<float> blockTop, blockLow;
 	Cells blockCells{8, 2}, doorCells{16, 2};

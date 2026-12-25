@@ -66,6 +66,7 @@ Placed Planter::build()
 	boTrees();
 	trees();
 	palmsAtFronts();
+	canopy();
 	if (!far)
 	{
 		homes();
@@ -149,6 +150,7 @@ bool Planter::plant(T id, Vec2 at, float height, float turn, Rng& r, bool fit)
 	if (wide <= 0) { return false; }
 
 	trunks.add(at, radius);
+	crowns.add(at, s.reach[11] * size * wide);
 	const Rng own = r;                                        // so that what follows does not depend on the near or the far version
 	const float standingAt = far ? 0 : standing(at, radius);
 	if (standingAt > 1e8f && fit) { return true; }                // a bus shelter or a shed took the place; only the near version knows
@@ -262,6 +264,26 @@ void Planter::trees()
 		const int species = static_cast<int>(t[i + 5]);
 		if (species == ShrubA || species == ShrubB) { continue; }
 		bigTree(Vec2{t[i], t[i + 2]} - site.corner, t[i + 3], t[i + 4], species);
+	}
+}
+
+/** Where the satellite sees a roof of leaves (class B) and no tree of the table covers the place, there stands one more; which and how high is made up. */
+void Planter::canopy()
+{
+	constexpr float Cell = 7;
+	constexpr int Side = static_cast<int>(ChunkSize / Cell);
+	for (int j = 0; j < Side; ++j)
+	{
+		for (int i = 0; i < Side; ++i)
+		{
+			const Vec2 cell{(static_cast<float>(i) + 0.5f) * Cell, (static_cast<float>(j) + 0.5f) * Cell};
+			Rng r = site.seed(cell, 5);
+			const Vec2 at = cell + Vec2{r.range(-2.4f, 2.4f), r.range(-2.4f, 2.4f)};
+			const float cover = site.cover(at), luck = r.unit(), pick = r.unit(), turn = r.range(0, 2 * Pi);
+			if (luck > cover * 1.5f - 0.25f || site.paddy(at) > 0.4f || !crowns.free(at, 0, 0)) { continue; }
+			const float height = (5 + 8 * cover) * r.range(0.75f, 1.35f);
+			bigTree(at, height, turn, pick < 0.30f ? Coconut_ : pick < 0.36f ? Areca_ : pick < 0.42f ? Banana_ : BroadA);
+		}
 	}
 }
 
