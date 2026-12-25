@@ -34,9 +34,10 @@ void OrbitBodyFall::Drop(USkeletalMeshComponent& Mesh, const FVector& Speed)
 {
 	Mesh.SetCollisionProfileName(TEXT("Ragdoll"));
 	Mesh.SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	Mesh.DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);          // else each move of the capsule puts the limbs back into the pose
 	Mesh.SetSimulatePhysics(true);
 	Mesh.SetAllBodiesPhysicsBlendWeight(1);
-	// A body that begins to fall half inside a vehicle is let out of it slowly. Without this the physics throws it over the houses.
+	// A body that begins to fall half inside a vehicle is let out of it slowly and not shot out.
 	for (FBodyInstance* Part : Mesh.Bodies) { Part->SetMaxDepenetrationVelocity(120); }
 	Mesh.SetAllPhysicsLinearVelocity(Speed.GetClampedToMaxSize(2200));
 	Mesh.WakeAllRigidBodies();

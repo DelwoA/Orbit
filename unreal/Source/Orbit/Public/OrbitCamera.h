@@ -52,5 +52,7 @@ private:
 	float Far = 300, Shaking = 0, Clock = 0, Fast = 0, Fov = 75;
 	FVector Head = FVector::ZeroVector, Lag = FVector::ZeroVector;
 	const AActor* Was = nullptr;
+	TWeakObjectPtr<const AActor> Left;           // the last vehicle, and seconds since
+	float LeftFor = 0;
 	bool bCut = true;
 };

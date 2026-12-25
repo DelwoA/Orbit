@@ -14,6 +14,8 @@ shot seated
 view eyes
 wait 0.5
 shot dials
+push 1 0.3 0.7
+shot dials_turned
 view shoulder
 film drive 12 0.4
 go 1.5
@@ -52,12 +54,36 @@ wait 0.5
 use
 wait 3
 clear
+zoom 1.6
+car scooter 2.5 0 90
+wait 1
+use
+wait 5
+expect ride
+shot scooter_side
+turn -115
+wait 0.5
+shot scooter_front
+turn 115
+film scooter 8 0.3
+go 1.5
+push 0.7 1 1
+push 0 -1 1.6
+wait 0.5
+use
+wait 3
+clear
 car tuktuk 2.5 0 90
 wait 1
 use
 wait 5
 expect ride
 shot tuktuk
+turn -115
+wait 0.5
+shot tuktuk_front
+turn 115
+zoom 3
 use
 wait 3
 clear
@@ -96,10 +122,12 @@ clear
 place -2720 900 0
 look 90 -10
 wait 0.5
-car corolla_e80 0 -14 0 40
+car corolla_e80 0 -14 90 40
 film hit 16 0.12
 wait 0.4
 cars
+wait 1
+expect down
 wait 7
 expect foot
 clear
@@ -109,13 +137,13 @@ wait 1
 use
 wait 5
 expect ride
-car corolla_e80 0 -14 0 40
+car corolla_e80 0 -14 90 40
 film ram 16 0.15
 wait 2
 mark
 wait 1
 film rise 10 0.4
-wait 8
+wait 14
 expect foot
 clear
 

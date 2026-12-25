@@ -6,6 +6,7 @@
 #include "OrbitBody.generated.h"
 
 class UAnimSequenceBase;
+class USkeletalMeshComponent;
 
 /** A recorded movement, and what player.json says about it. */
 struct FOrbitClip
@@ -34,7 +35,9 @@ struct FOrbitSeat
 {
 	bool bDoor = false, bBars = false, bPegs = false;
 	FVector Handle = FVector::ZeroVector, Hinge = FVector::ZeroVector;         // of the driver's door
-	FVector Bars = FVector::ZeroVector, Pegs = FVector::ZeroVector;            // the ones on the right
+	/** Of the left and the right grip of a handlebar: the middle, and a point nearer the middle of the vehicle. */
+	FVector Bars[2] = {FVector::ZeroVector, FVector::ZeroVector}, BarsIn[2] = {FVector::ZeroVector, FVector::ZeroVector};
+	FVector Pegs = FVector::ZeroVector;                                        // the one on the right
 };
 
 /** Every movement of player.json, loaded once and shared by all bodies. */
@@ -67,8 +70,10 @@ struct FOrbitReach
 	FQuat Turn = FQuat::Identity;                // of the bone, in the world
 	float Quick = 8;                             // how fast it goes there and comes back, per second
 	float Palm = 0;                              // `At` is for the palm, this far beyond the wrist
-	void Go(const FVector& To, float HowQuick = 8) { bOn = true; bTurn = false; At = To; Quick = HowQuick; Palm = 0; }
+	FVector Along = FVector::ZeroVector;         // `At` is a bar that the hand is closed round: which way the thumb is along it, in the world
+	void Go(const FVector& To, float HowQuick = 8) { bOn = true; bTurn = false; At = To; Quick = HowQuick; Palm = 0; Along = FVector::ZeroVector; }
 	void Hold(const FVector& What, float HowQuick = 8) { Go(What, HowQuick); Palm = 8.5f; }
+	void Grasp(const FVector& Bar, const FVector& ToThumb, float HowQuick = 8) { Go(Bar, HowQuick); Along = ToThumb; }
 	void Free(float HowQuick = 6) { bOn = false; Quick = HowQuick; }
 };
 
@@ -128,6 +133,9 @@ class ORBIT_API UOrbitBody : public UAnimInstance
 	GENERATED_BODY()
 
 public:
+	/** Puts a body of /Game/Player/Bodies on the mesh and lets it move. Without the content it is Epic's mannequin; null when that is missing too. */
+	static UOrbitBody* Wear(USkeletalMeshComponent& Mesh, const TCHAR* Name);
+
 	FOrbitBodyAsk Ask;
 	const FOrbitBodyTell& Tell() const { return Told; }
 

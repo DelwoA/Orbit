@@ -7,6 +7,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -41,6 +42,20 @@ FVector FOrbitClip::HipsAt(float Time) const
 	const float F = FMath::Clamp(Time * ClipFps, 0.0f, float(Hips.Num() - 1));
 	const int32 N = FMath::Min(int32(F), Hips.Num() - 1);
 	return FVector(FMath::Lerp(Hips[N], Hips[FMath::Min(N + 1, Hips.Num() - 1)], F - float(N)));
+}
+
+UOrbitBody* UOrbitBody::Wear(USkeletalMeshComponent& Mesh, const TCHAR* Name)
+{
+	USkeletalMesh* Model = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Player/Bodies/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Model)
+	{
+		UE_LOG(LogOrbit, Warning, TEXT("There is no /Game/Player/Bodies/%s: run Scripts/python.sh player.py look"), Name);
+		Model = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple"));
+	}
+	if (!Model) { UE_LOG(LogOrbit, Error, TEXT("Nobody has a body: /Game/Characters/Mannequins is missing too")); return nullptr; }
+	Mesh.SetSkeletalMesh(Model);
+	Mesh.SetAnimInstanceClass(StaticClass());
+	return Cast<UOrbitBody>(Mesh.GetAnimInstance());
 }
 
 const UOrbitClips* UOrbitClips::Get(const UObject* World)
@@ -119,7 +134,7 @@ void UOrbitClips::Load()
 				return true;
 			};
 			Seat.bDoor = Read(TEXT("handle"), Seat.Handle) && Read(TEXT("hinge"), Seat.Hinge);
-			Seat.bBars = Read(TEXT("bars"), Seat.Bars);
+			Seat.bBars = Read(TEXT("bars_left"), Seat.Bars[0]) && Read(TEXT("bars_left_in"), Seat.BarsIn[0]) && Read(TEXT("bars_right"), Seat.Bars[1]) && Read(TEXT("bars_right_in"), Seat.BarsIn[1]);
 			Seat.bPegs = Read(TEXT("pegs"), Seat.Pegs);
 		}
 	}
@@ -257,6 +272,23 @@ private:
 		for (const FCompactPoseBoneIndex B : Still.ForEachBoneIndex()) { Rest[B.GetInt()] = Still[B]; }
 		const FOrbitRig Rig(Still);
 		BallHigh = float(Rig.At(EOrbitBone::BallL).Z);
+		// Which way the fingers and the knuckles go, as the bone of the hand sees it.
+		const FBoneContainer& Bones = Pose.GetBoneContainer();
+		for (int32 N = 0; N < 2; ++N)
+		{
+			const FTransform& Hand = Rig.Mesh(N == 0 ? EOrbitBone::HandL : EOrbitBone::HandR);
+			const auto Knuckle = [&](const TCHAR* Finger)
+			{
+				const int32 Index = Bones.GetPoseBoneIndexForBoneName(FName(FString(Finger) + (N == 0 ? TEXT("_01_l") : TEXT("_01_r"))));
+				const FCompactPoseBoneIndex Bone = Index == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Index));
+				return Bone.IsValid() ? Hand.InverseTransformPosition(Rig.At(Bone)) : FVector::ZeroVector;
+			};
+			const FVector Middle = Knuckle(TEXT("middle")), Across = Knuckle(TEXT("index")) - Knuckle(TEXT("pinky"));
+			Palms[N].bKnown = Middle.SizeSquared() > 1 && Across.SizeSquared() > 1;
+			if (!Palms[N].bKnown) { continue; }
+			Palms[N].Long = float(Middle.Size());
+			Palms[N].Turn = FRotationMatrix::MakeFromXY(Middle, Across).ToQuat();
+		}
 	}
 
 	void Sample(const FOrbitClip& Clip, float At, FCompactPose& Pose) const
@@ -558,6 +590,8 @@ private:
 		}
 	}
 
+	struct FHold { float Share = 0; FVector At = FVector::ZeroVector; FQuat Turn = FQuat::Identity; bool bTurn = false; };
+
 	void Limbs(FOrbitRig& Rig, float Dt)
 	{
 		constexpr EOrbitBone Chains[4][3] = {{EOrbitBone::UpperArmL, EOrbitBone::LowerArmL, EOrbitBone::HandL}, {EOrbitBone::UpperArmR, EOrbitBone::LowerArmR, EOrbitBone::HandR},
@@ -573,6 +607,7 @@ private:
 				if (R.Palm > 0) { H.At += (Rig.At(Chains[N][0]) - H.At).GetSafeNormal() * R.Palm; }
 				if (R.bTurn) { H.Turn = Place.GetRotation().Inverse() * R.Turn; }
 				H.bTurn = R.bTurn;
+				if (N < 2 && !R.Along.IsNearlyZero() && Palms[N].bKnown) { Grasp(H, Place.InverseTransformVectorNoScale(R.Along).GetSafeNormal(), Rig.At(Chains[N][0]), N); }
 			}
 			const float W = Smooth(0, 1, H.Share);
 			if (W < 0.005f) { continue; }
@@ -580,6 +615,20 @@ private:
 			Rig.Reach(Chains[N][0], Chains[N][1], Chains[N][2], FMath::Lerp(Now.GetLocation(), H.At, double(W)),
 				H.bTurn ? FQuat::Slerp(Now.GetRotation(), H.Turn, W) : Now.GetRotation(), N < 2 ? -Ahead - Up * 0.5 : Ahead);
 		}
+	}
+
+	/** Closes a hand round a bar at H.At: the knuckles along it, the fingers away from the elbow, the bar in the palm. */
+	void Grasp(FHold& H, const FVector& Along, const FVector& Shoulder, int32 N) const
+	{
+		constexpr double ElbowLow = 22, Thick = 3.4;               // centimetres: how far the elbow hangs under the shoulder; from the bones of the hand to the middle of the bar
+		FVector Point = H.At - (Shoulder - Up * ElbowLow);
+		Point = (Point - Along * (Point | Along)).GetSafeNormal();
+		if (Point.IsNearlyZero()) { return; }
+		const FMatrix Wish = FRotationMatrix::MakeFromXY(Point, Along);
+		H.Turn = Wish.ToQuat() * Palms[N].Turn.Inverse();
+		H.bTurn = true;
+		const FVector Inside = Wish.GetUnitAxis(EAxis::Z) * (N == 0 ? -1 : 1);                      // where the palm looks
+		H.At -= Point * (Palms[N].Long * 0.88) + Inside * Thick;
 	}
 
 	/** The forearm turns along with the hand little by little, so that the wrist is not wrung. */
@@ -606,7 +655,6 @@ private:
 		}
 	}
 
-	struct FHold { float Share = 0; FVector At = FVector::ZeroVector; FQuat Turn = FQuat::Identity; bool bTurn = false; };
 
 	const FOrbitClip *Stand = nullptr, *Stroll = nullptr, *Walk = nullptr, *Limp = nullptr, *Sprint = nullptr, *Fist = nullptr, *Grip = nullptr;
 	const FOrbitClip *Jogs[Ways] = {}, *Runs[Ways] = {};
@@ -619,6 +667,7 @@ private:
 
 	FOrbitInertia Inertia;
 	TArray<FTransform> Rest;
+	struct FPalm { bool bKnown = false; float Long = 9; FQuat Turn = FQuat::Identity; } Palms[2];                 // from the wrist to the knuckles; x along the fingers, y to the thumb
 	TArray<FCompactPoseBoneIndex> Fingers;
 	int32 RestBones = 0, FingersOf = 0;
 	uint32 Turn = 0;

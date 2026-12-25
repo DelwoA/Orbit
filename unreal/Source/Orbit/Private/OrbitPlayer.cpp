@@ -4,7 +4,6 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/LocalPlayer.h"
-#include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -16,6 +15,7 @@
 #include "OrbitClimb.h"
 #include "OrbitInput.h"
 #include "OrbitLog.h"
+#include "OrbitPersonLook.h"
 #include "OrbitSky.h"
 #include "OrbitVehicle.h"
 #include "OrbitWorld.h"
@@ -57,13 +57,11 @@ void AOrbitPlayer::BeginPlay()
 {
 	Super::BeginPlay();
 	Clips = UOrbitClips::Get(this);
-	if (USkeletalMesh* Model = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple")))
-	{
-		GetMesh()->SetSkeletalMesh(Model);
-		GetMesh()->SetAnimInstanceClass(UOrbitBody::StaticClass());
-		Body = Cast<UOrbitBody>(GetMesh()->GetAnimInstance());
-	}
-	if (!Body) { UE_LOG(LogOrbit, Error, TEXT("The player has no body: /Game/Characters/Mannequins is missing")); }
+	Body = UOrbitBody::Wear(*GetMesh(), TEXT("player_body"));
+	FOrbitPersonLook Look;                                                     // the blue shirt and the jeans of the pictures
+	Look.Skin = FVector4f(0.60f, 0.58f, 0.57f, 0);
+	Look.Upper = Look.Lower = Look.Second = Look.Face = FVector4f(0, 0, 0, 0);              // the fourth number is how much of another colour there is
+	Look.Dress(*GetMesh());
 	OnCharacterMovementUpdated.AddDynamic(this, &AOrbitPlayer::OnMoved);
 }
 
@@ -479,6 +477,7 @@ bool AOrbitPlayer::TryClimb(const FVector& Toward, float Square, bool bWalls)
 {
 	if (!Toward.IsZero() && !Climbing->Start(*this, Toward, Square, bWalls)) { return false; }
 	Doing = EOrbitDoing::Climb;
+	bJumped = Hands.bJump;                                                     // the key that began it is not also the leap away from the wall
 	Fight.stop();
 	Acted = nullptr;
 	GetCharacterMovement()->StopMovementImmediately();
@@ -584,7 +583,7 @@ void AOrbitPlayer::Swims(float Dt)
 	const bool bStrokes = Going > (B.Clip == Clip(TEXT("swim")) ? 25 : 45);
 	// Lying in the water the head has to be where it is when the body stands in it.
 	B.HipsShift.X = B.HipsShift.Y = 0;
-	B.HipsShift.Z = FMath::FInterpTo(B.HipsShift.Z, bStrokes ? 52.0 : 0.0, Dt, 5);
+	B.HipsShift.Z = FMath::FInterpTo(B.HipsShift.Z, bStrokes ? 30.0 : 0.0, Dt, 5);
 	B.Breath = Breath.heavy();
 	B.FreeLimbs();
 	const FOrbitClip* Next = Clip(bStrokes ? TEXT("swim") : TEXT("tread_water"));
@@ -607,8 +606,10 @@ bool AOrbitPlayer::HitByVehicle()
 		if (Goes.SizeSquared2D() < 150 * 150) { continue; }
 		const orbit::Vec3 Size = It->Shape().size;
 		const FVector At = It->GetActorTransform().InverseTransformPositionNoScale(Here);
-		constexpr double Wide = 28;
-		if (FMath::Abs(At.X) > Size.x * 50 + Wide || FMath::Abs(At.Y) > Size.z * 50 + Wide || At.Z < -120 || At.Z - Half > Size.y * 100) { continue; }
+		// Reach out a little further than the capsule, and as far as it comes in a frame and a half: else the capsule stops the vehicle before it counts as a hit.
+		const FVector Comes = It->GetActorTransform().InverseTransformVectorNoScale(Meets).GetAbs() * FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f) * 1.5;
+		constexpr double Wide = 33;
+		if (FMath::Abs(At.X) > Size.x * 50 + Wide + Comes.X || FMath::Abs(At.Y) > Size.z * 50 + Wide + Comes.Y || At.Z < -120 || At.Z - Half > Size.y * 100) { continue; }
 		// Only the side that comes nearer hits. Out of the middle of the box counts as the front or the back.
 		const FVector Out = It->GetActorTransform().TransformVectorNoScale(FMath::Abs(At.X) - Size.x * 50 > FMath::Abs(At.Y) - Size.z * 50 ? FVector(FMath::Sign(At.X), 0, 0) : FVector(0, FMath::Sign(At.Y), 0));
 		const float Hits = float(Meets | Out) * 0.01f;
@@ -680,9 +681,13 @@ void AOrbitPlayer::Boards(float Dt)
 		LetGo();
 		FHitResult Down;
 		const FCollisionQueryParams Params(SCENE_QUERY_STAT(OrbitStepOut), false, this);
-		FVector At = GetActorLocation();
+		// Where the hips are: the movement leans away from the vehicle, and its root is still at the door sill.
+		FVector At = GetMesh()->GetSocketLocation(TEXT("pelvis"));
+		At.Z = GetActorLocation().Z;
 		if (GetWorld()->LineTraceSingleByChannel(Down, At, At - FVector(0, 0, 250), ECC_Pawn, Params)) { At.Z = Down.ImpactPoint.Z + Half + Skin; }
-		SetActorLocationAndRotation(At, FRotator(0, GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+		const AOrbitVehicle* V = Boarding->Vehicle();
+		if (V && GetWorld()->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(20, Half - 26), Params)) { StandBeside(*V, FVector::ZeroVector); }
+		else { SetActorLocationAndRotation(At, FRotator(0, GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics); }
 		Body->Ask.Stand(0.35f);
 		Body->Ask.bFeet = true;
 		Body->BlendFromPhysics(0.35f);

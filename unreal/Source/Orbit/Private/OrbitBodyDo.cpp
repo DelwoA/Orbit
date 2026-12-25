@@ -25,8 +25,11 @@
 #include "OrbitBoarding.h"
 #include "OrbitFight.h"
 #include "OrbitLog.h"
+#include "OrbitPeople.h"
 #include "OrbitPlayer.h"
+#include "OrbitSky.h"
 #include "OrbitSolids.h"
+#include "OrbitTraffic.h"
 #include "OrbitVehicle.h"
 #include "OrbitWorld.h"
 #include "UnrealClient.h"
@@ -142,7 +145,27 @@ void AOrbitBodyDo::Expect(const AOrbitPlayer& P, const TArray<FString>& W)
 	bool bRight;
 	if (What == TEXT("up")) { bRight = Up > Than; }
 	else if (What == TEXT("far")) { bRight = Far > Than; }
+	else if (What == TEXT("within")) { bRight = Far < Than; }
 	else if (What == TEXT("health")) { bRight = P.GetHealth() < Than; }
+	else if (What == TEXT("speed")) { bRight = (P.GetRiding() ? FMath::Abs(P.GetRiding()->SpeedKmh()) : float(P.GetVelocity().Size()) * 0.036f) > Than; }
+	else if (What == TEXT("engine")) { bRight = P.GetRiding() && P.GetRiding()->State.running == (W.IsValidIndex(2) && W[2] == TEXT("on")); }
+	else if (What == TEXT("upright")) { bRight = P.GetRiding() && P.GetRiding()->GetActorUpVector().Z > 0.9; }
+	else if (What == TEXT("pushed"))
+	{
+		// expect pushed <more metres than> <fewer metres than>
+		const float Moved = Parked.IsValid() ? float(FVector::Dist(Parked->GetActorLocation(), ParkedAt)) * 0.01f : -1;
+		bRight = Moved > Than && Moved < (W.IsValidIndex(3) ? FCString::Atof(*W[3]) : 1000);
+		UE_LOG(LogOrbit, Display, TEXT("Do: the parked vehicle was moved by %.2f m"), Moved);
+	}
+	else if (What == TEXT("aboard") || What == TEXT("drivers"))
+	{
+		// expect aboard <how many people sit in the parked vehicle>; expect drivers <how many who were pulled out are still there>
+		int32 Count = 0;
+		if (What == TEXT("drivers")) { for (TActorIterator<AOrbitFightBody> It(GetWorld()); It; ++It) { ++Count; } }
+		else if (const AOrbitPeople* People = AOrbitPeople::Get(GetWorld())) { Count = People->Aboard(Parked.Get()); }
+		bRight = Count == int32(Than);
+		UE_LOG(LogOrbit, Display, TEXT("Do: there are %d"), Count);
+	}
 	else { bRight = Doing == What; }
 	Wrong += bRight ? 0 : 1;
 	UE_LOG(LogOrbit, Display, TEXT("Do: %s expect %s: %s, %.2f m up, %.2f m away, health %.0f"), bRight ? TEXT("ok") : TEXT("WRONG"), *FString::Join(TArrayView<const FString>(W).RightChop(1), TEXT(" ")), *Doing, Up, Far, P.GetHealth());
@@ -177,10 +200,16 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 	if (Verb == TEXT("face")) { P.SetActorRotation(FRotator(0, P.GetControlRotation().Yaw + Number(1, 0), 0)); return 0; }
 	if (Verb == TEXT("jump")) { H.bJump = true; P.PressJump(); return Number(1, 0.1f); }
 	if (Verb == TEXT("letgo")) { H = FOrbitHands(); return 0; }
+	if (Verb == TEXT("horn")) { H.bHorn = true; return Number(1, 1); }
+	if (Verb == TEXT("lights")) { if (AOrbitVehicle* V = P.GetRiding()) { V->bLights = !V->bLights; } return 0; }
+	if (Verb == TEXT("tip")) { if (AOrbitVehicle* V = P.GetRiding()) { V->SetActorLocationAndRotation(V->GetActorLocation() + FVector(0, 0, 150), FRotator(Number(1, 170), V->GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::ResetPhysics); } return 0; }
+	if (Verb == TEXT("hour")) { if (AOrbitSky* Sky = AOrbitSky::Get(GetWorld())) { Sky->SetHour(Number(1, 12)); } return 0; }
+	if (Verb == TEXT("run")) { GEngine->Exec(GetWorld(), *FString::JoinBy(TArrayView<const FString>(W).RightChop(1), TEXT(" "), [](const FString& Word) { return Word; })); return 0; }
 	if (Verb == TEXT("guard")) { H.bGuard = !Has(TEXT("off")); return 0; }
 	if (Verb == TEXT("use")) { P.PressUse(); return 0; }
 	if (Verb == TEXT("flip")) { P.PressFlip(); return 0; }
 	if (Verb == TEXT("view")) { P.View.Shot = Has(TEXT("eyes")) ? EOrbitShot::Eyes : Has(TEXT("far")) ? EOrbitShot::Far : EOrbitShot::Shoulder; return 0; }
+	if (Verb == TEXT("zoom")) { P.View.Closer(-10000); P.View.Closer(900 - Number(1, 3) * 100); return 0; }
 	if (Verb == TEXT("shot")) { Picture(W.IsValidIndex(1) ? W[1] : TEXT("shot")); return 0.07f; }
 	if (Verb == TEXT("film")) { Film = {W.IsValidIndex(1) ? W[1] : FString(TEXT("film")), int32(Number(2, 10)), 0, Number(3, 0.1f), 0}; return 0; }
 	if (Verb == TEXT("box")) { Box(P, W); return 0; }
@@ -214,6 +243,17 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 		}
 		return 0.1f;
 	}
+	if (Verb == TEXT("park"))
+	{
+		// park <kind> <metres ahead> <metres to the right> [degrees that the nose is turned] [empty|angry]: as the traffic parks, so nothing but a push moves it
+		orbit::vehicle::Kind Kind = orbit::vehicle::Kind::CorollaE80;
+		if (W.IsValidIndex(1) && !orbit::vehicle::find(TCHAR_TO_UTF8(*W[1]), Kind)) { UE_LOG(LogOrbit, Error, TEXT("Do: no vehicle %s"), *W[1]); }
+		Parked = nullptr;
+		AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld());
+		ParkedId = Traffic ? Traffic->Park(Kind, Ahead(P, Number(2, 8), Number(3, 0)), float(C->GetControlRotation().Yaw) + Number(4, 0), Has(TEXT("empty")) ? 0 : 2, Has(TEXT("angry")) ? 6 : 5) : 0;
+		if (!ParkedId) { UE_LOG(LogOrbit, Error, TEXT("Do: there is no room to park")); }
+		return 0.2f;
+	}
 	if (Verb == TEXT("cars"))
 	{
 		for (TActorIterator<AOrbitVehicle> It(GetWorld()); It; ++It)
@@ -233,12 +273,13 @@ float AOrbitBodyDo::Do(AOrbitPlayer& P, const TArray<FString>& W)
 	if (Verb == TEXT("kick")) { P.PressAttack(true); return Number(1, 0); }
 	if (Verb == TEXT("foe"))
 	{
-		// foe <metres ahead> [metres to the right] [stands|flees]
+		// foe <metres ahead> [metres to the right] [stands|flees] [weak]
 		const FVector At = Ahead(P, Number(1, 2), Number(2, 0)) + FVector(0, 0, 92);
 		FActorSpawnParameters How;
 		How.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		AOrbitFightBody* Foe = GetWorld()->SpawnActor<AOrbitFightBody>(At, FRotator(0, (P.GetActorLocation() - At).Rotation().Yaw, 0), How);
 		Foe->Temper = Has(TEXT("stands")) ? AOrbitFightBody::ETemper::Stands : Has(TEXT("flees")) ? AOrbitFightBody::ETemper::Flees : AOrbitFightBody::ETemper::Fights;
+		if (Has(TEXT("weak"))) { Foe->Fight.health = 12; }
 		Made.Add(Foe);
 		return 0;
 	}
@@ -263,6 +304,11 @@ void AOrbitBodyDo::Tick(float DeltaSeconds)
 		FixedSteps(true);
 	}
 	Watch(*P);
+	if (ParkedId && !Parked.IsValid())
+	{
+		if (const AOrbitTraffic* Traffic = AOrbitTraffic::Get(GetWorld())) { Parked = Traffic->VehicleOf(ParkedId); }
+		if (Parked.IsValid()) { ParkedAt = Parked->GetActorLocation(); ParkedId = 0; }
+	}
 	if (Film.Left > 0)
 	{
 		Film.Until -= DeltaSeconds;
@@ -283,6 +329,7 @@ void AOrbitBodyDo::Tick(float DeltaSeconds)
 		Text.ParseIntoArrayWS(Words);
 		if (Words.IsEmpty()) { continue; }
 		P->Hands.bJump = P->Hands.bJump && Words[0] == TEXT("jump");           // a key is down for one action
+		P->Hands.bHorn = false;
 		Wait = Do(*P, Words);
 		UE_LOG(LogOrbit, Verbose, TEXT("Do: %s"), *Text);
 	}
@@ -310,6 +357,6 @@ void AOrbitBodyDo::End()
 	UE_LOG(LogOrbit, Display, TEXT("Do: finished, %d frames, %d of them inside something, %d expectations wrong"), Frames, Inside, Wrong);
 	FixedSteps(false);
 	if (AOrbitPlayer* P = Player()) { P->Hands = FOrbitHands(); }
-	if (bQuit) { FPlatformMisc::RequestExit(false); }
+	if (bQuit) { FPlatformMisc::RequestExit(true); }                        // at once: a tidy end takes minutes when the memory of this Mac is full
 	Destroy();
 }

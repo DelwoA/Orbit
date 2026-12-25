@@ -41,7 +41,10 @@ void FOrbitCamera::Place(float DeltaSeconds, const UWorld& World, const FScene& 
 	Out.Rotation.Roll += Roll;
 
 	FCollisionQueryParams Skip(SCENE_QUERY_STAT(OrbitCamera), false, Scene.Self);
-	if (Scene.Vehicle) { Skip.AddIgnoredActor(Scene.Vehicle); }
+	// The vehicle that threw the player off is still round them for a moment: it must not push the eye into their back.
+	if (Scene.Vehicle) { Left = Scene.Vehicle; LeftFor = 0; }
+	else { LeftFor += Dt; }
+	if (const AActor* Near = Left.Get(); Near && (Scene.Vehicle || (Scene.bGlide && LeftFor < 1.5f))) { Skip.AddIgnoredActor(Near); }
 	if (Shot == EOrbitShot::Eyes)
 	{
 		Far = 0;

@@ -61,6 +61,7 @@ public:
 private:
 	Touch face(Vec3 from, float height, float far, const Solids& solids) const;
 	std::optional<Vec3> edge(Vec3 wall, float foot, float low, float high, const Solids& solids) const;
+	bool canPull(const Solids& solids) const;
 	bool clear(Vec3 from, Vec2 way, float far, const Solids& solids) const;
 	Vec3 in(float far) const { return {into.x * far, 0, into.y * far}; }
 	Vec2 side() const { return {-into.y, into.x}; }                    // to the right of the climber

@@ -20,7 +20,6 @@ kick 1.2
 attack 0.6
 attack 0.6
 attack 0.6
-film down 8 0.3
 wait 2.5
 clear
 turn -80
@@ -35,6 +34,24 @@ wait 2
 guard off
 wait 1
 clear
+
+# Knocked down, and up again.
+look 0 -8
+foe 1.6 0 stands weak
+wait 0.5
+attack 0.5
+turn 80
+film down 24 0.35
+attack 0.5
+attack 0.6
+kick 1
+wait 9
+clear
+turn -80
+fall 3
+film self 16 0.3
+wait 7
+expect foot
 
 # Out of the deep water of Kesbewa lake.
 place -656 340 200

@@ -313,13 +313,23 @@ def facts(body, name, t, r, travel, options):
     return out
 
 
+# The middle of each grip of a handlebar and a point nearer the middle of the vehicle, measured on the models: `bars` in vehicles.json is up to 5 cm away.
+GRIPS = {
+    "tuktuk": {"right": [[0.313, 1.008, -0.857], [0.258, 1.008, -0.865]], "left": [[-0.313, 1.008, -0.857], [-0.258, 1.008, -0.865]]},
+    "pulsar": {"right": [[0.333, 1.020, -0.332], [0.288, 1.020, -0.353]], "left": [[-0.333, 1.020, -0.332], [-0.288, 1.020, -0.353]]},
+    "scooter": {"right": [[0.290, 1.031, -0.322], [0.250, 1.034, -0.341]], "left": [[-0.300, 1.003, -0.282], [-0.258, 1.013, -0.305]]},
+}
+
+
 def seats():
     """Of each vehicle what a hand or a foot looks for, from vehicles.json: metres, x right, y up, the nose at -z."""
     listed = json.loads((WORK.parent / "vehicles/vehicles.json").read_text())["vehicles"]
     out = {}
     for name, v in listed.items():
         door = v["parts"].get("door_fr", {})
-        out[name] = {k: q for k, q in {"handle": door.get("handle"), "hinge": door.get("pivot"), "bars": v.get("bars"), "pegs": v.get("pegs")}.items() if q}
+        out[name] = {k: q for k, q in {"handle": door.get("handle"), "hinge": door.get("pivot"), "pegs": v.get("pegs")}.items() if q}
+        for side, (middle, inner) in GRIPS.get(name, {}).items():
+            out[name] |= {f"bars_{side}": middle, f"bars_{side}_in": inner}
     return out
 
 

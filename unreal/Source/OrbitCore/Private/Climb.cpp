@@ -14,7 +14,7 @@ Touch Climb::face(Vec3 at, float height, float far, const Solids& solids) const
 	const Vec3 s{side().x * 0.2f, 0, side().y * 0.2f}, p = at + Vec3{0, height, 0};
 	Touch a = solids.ray(p - s, p - s + in(far));
 	const Touch b = solids.ray(p + s, p + s + in(far));
-	if (!a.hit || !b.hit) { return {}; }
+	if (!a.hit || !b.hit || a.normal == Vec3{} || b.normal == Vec3{}) { return {}; }                 // without a side the ray began inside something
 	a.at = (a.at + b.at) * 0.5f;
 	a.speed = std::max(a.speed, b.speed);
 	return a;
@@ -46,6 +46,12 @@ bool Climb::clear(Vec3 at, Vec2 way, float far, const Solids& solids) const
 	return true;
 }
 
+/** Room on top, and nothing over the head on the way there. */
+bool Climb::canPull(const Solids& solids) const
+{
+	return solids.stands(top()) && !solids.ray(feet + Vec3{0, 1, 0}, {feet.x, lip.y + 1.75f, feet.z}).hit;
+}
+
 bool Climb::start(Vec3 at, Vec2 toward, const Solids& solids, float square)
 {
 	now = ClimbWay::None;
@@ -74,7 +80,9 @@ bool Climb::start(Vec3 at, Vec2 toward, const Solids& solids, float square)
 	}
 	// No edge in reach: a wall that goes on can be climbed.
 	if (!face(at, 0.5f, 0.95f, solids).hit || !face(at, 1.6f, 0.95f, solids).hit || !face(at, 2.3f, 0.95f, solids).hit) { return false; }
-	feet = Vec3{hit.at.x, at.y + 0.12f, hit.at.z} - in(Off);
+	const Vec3 beside = Vec3{hit.at.x, at.y + 0.12f, hit.at.z} - in(Off);
+	if (!solids.stands(beside)) { return false; }
+	feet = beside;
 	begin(ClimbWay::Wall);
 	return true;
 }
@@ -192,7 +200,7 @@ void Climb::hang(float dt, const ClimbWish& wish, const Solids& solids)
 	if (wish.leap) { finish(feet - in(0.06f), Vec3{0, 2.6f, 0} - in(2.6f)); return; }
 	const auto still = edge(lip, feet.y, Reach - 0.35f, Reach + 0.35f, solids);
 	if (!still) { finish(feet - in(0.06f), {}); return; }                      // what he held on to is gone
-	if (wish.stick.y > 0.5f && solids.stands(top())) { begin(ClimbWay::Pull); return; }
+	if (wish.stick.y > 0.5f && canPull(solids)) { begin(ClimbWay::Pull); return; }
 	if (wish.stick.y < -0.5f)
 	{
 		// Down the wall when there is one to climb, else he lets go.
@@ -230,7 +238,7 @@ void Climb::wall(float dt, const ClimbWish& wish, const Solids& solids)
 			lip = *found;
 			const Vec3 behind = lip + in(0.7f);
 			over = !solids.ray(behind + Vec3{0, 0.3f, 0}, behind - Vec3{0, 0.45f, 0}).hit;
-			if (solids.stands(top())) { begin(ClimbWay::Pull); return; }
+			if (canPull(solids)) { begin(ClimbWay::Pull); return; }
 		}
 	}
 	float up = wish.stick.y * UpWall, along = wish.stick.x * AlongWall;
@@ -241,7 +249,9 @@ void Climb::wall(float dt, const ClimbWish& wish, const Solids& solids)
 		const Vec3 next = feet + Vec3{way.x * 0.5f, 1.2f, way.y * 0.5f};
 		if (!clear(feet, way, 0.42f, solids) || !solids.ray(next, next + in(0.75f)).hit) { along = 0; }
 	}
-	feet = Vec3{hit.at.x, feet.y + up * dt, hit.at.z} - in(Off) + Vec3{side().x * along * dt, 0, side().y * along * dt};
+	const Vec3 next = Vec3{hit.at.x, feet.y + up * dt, hit.at.z} - in(Off) + Vec3{side().x * along * dt, 0, side().y * along * dt};
+	if (solids.ray(next + Vec3{0, 0.9f, 0}, next + Vec3{0, 1.75f, 0}).hit || !face(next, 1.2f, 0.75f, solids).hit) { return; }              // where the wall steps out, that may be under or in something
+	feet = next;
 	pace = std::abs(up) > 0.05f ? up : along;
 	// Down to the ground or a lower roof.
 	if (up < 0 && solids.ray(feet + Vec3{0, 0.5f, 0}, feet - Vec3{0, 0.08f, 0}).hit) { finish(feet - in(0.06f), {}); }

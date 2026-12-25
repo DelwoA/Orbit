@@ -22,6 +22,7 @@ public:
 	bool Has(EOrbitBone Bone) const { return Find(Bone).IsValid(); }
 	const FTransform& Mesh(EOrbitBone Bone) const { return Has(Bone) ? Places[Find(Bone).GetInt()] : FTransform::Identity; }
 	FVector At(EOrbitBone Bone) const { return Mesh(Bone).GetLocation(); }
+	FVector At(FCompactPoseBoneIndex Bone) const { return Places[Bone.GetInt()].GetLocation(); }
 
 	/** Puts a bone somewhere else, with all that hang on it. */
 	void Set(EOrbitBone Bone, const FTransform& InMesh) { if (Has(Bone)) { Set(Find(Bone), InMesh); } }

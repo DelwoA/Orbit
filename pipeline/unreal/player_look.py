@@ -14,7 +14,8 @@ import numpy as np
 from config import ROOT
 
 PEOPLE, PLAYER = ROOT / "data/work/unreal/people", ROOT / "data/work/unreal/player"
-BODIES = {"player_body": "m_tee_b", "fighter_body": "m_shirt_c"}
+DRIVERS = ["m_shirt_c", "m_shirt_a", "m_polo", "m_tee_a", "f_tee", "f_salwar"]           # as in OrbitPersonLook::Rider: they can be pulled out of a vehicle
+BODIES = {"player_body": "m_tee_b", **{f"fighter_{look}": look for look in DRIVERS}}
 FLIP = np.diag([1.0, -1.0, 1.0])
 FINGERS = {0: "thumb", 1: "index", 2: "middle", 3: "ring", 4: "pinky"}
 

@@ -6,6 +6,16 @@ place -2720 900 0
 look 0 -8
 wait 1
 shot stand
+zoom 1.6
+turn 150
+wait 0.4
+shot face
+turn 60
+film near 8 0.12
+push 0 1 1.2
+turn 150
+zoom 3
+wait 1
 film stroll 8 0.14
 push 1 0 1.8 stroll
 film walk 8 0.14
@@ -88,10 +98,10 @@ place -2272.6 -441 52
 look 52 5
 wait 1
 mark
-film shop 24 0.5
+film shop 24 0.7
 go 1.5
 jump
-go 11
+go 14
 wait 1
 shot shop_top
 expect up 5

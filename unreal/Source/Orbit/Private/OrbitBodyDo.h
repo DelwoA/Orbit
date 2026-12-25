@@ -6,6 +6,7 @@
 #include "OrbitBodyDo.generated.h"
 
 class AOrbitPlayer;
+class AOrbitVehicle;
 
 /** Plays the actions of the console command orbit.Do, see OrbitBodyDo.cpp. */
 UCLASS(NotPlaceable, Transient)
@@ -32,7 +33,9 @@ private:
 	TArray<FString> Lines;
 	UPROPERTY() TArray<TObjectPtr<AActor>> Made;
 	FFilm Film;
-	FVector Mark = FVector::ZeroVector;
+	FVector Mark = FVector::ZeroVector, ParkedAt = FVector::ZeroVector;
+	TWeakObjectPtr<AOrbitVehicle> Parked;                    // the one that the traffic parked for "park"
+	uint32 ParkedId = 0;
 	int32 Line = 0, Frames = 0, Inside = 0, Wrong = 0;
 	float Wait = 0, Waited = 0;
 	bool bSettled = false, bQuit = false;
