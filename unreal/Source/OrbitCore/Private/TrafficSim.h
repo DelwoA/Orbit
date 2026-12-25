@@ -60,7 +60,7 @@ struct Driver
 	float roadSpeed = 8, stopAt = 1e9f;                       // stopAt: from the front bumper at the last look
 	int leader = -1;                                          // body
 	int yields = -1;                                          // who goes first at a junction, while that keeps this one waiting
-	bool queue = false;                                       // the light is what everybody here waits for
+	int queue = 0;                                            // the light is what everybody here waits for: 1 at the line, 2 behind that one, and so on. 0 without a light
 	float blocked = 0;                                        // counts down after a pose was refused
 	float asked = 0;                                          // counts down after somebody ahead wanted to back
 	float lets = 0;                                           // went back for somebody wedged: stays there till this has counted down

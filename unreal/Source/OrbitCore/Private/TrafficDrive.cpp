@@ -766,7 +766,9 @@ void Traffic::Sim::drive(int i, float dt, const Scene& scene)
 	d.car.brake = a < -0.45f || (now < 0.05f && d.call != Driver::Call::Standing);
 	if (now > 0) { ahead(i, (v + now) / 2 * dt, dt); }
 
-	d.queue = d.why == Driver::Why::Light || (leader >= 0 && moves(bodies[at_(leader)].kind) && drivers[at_(leader)].queue);
+	// Two who stand in each other's way would tell each other for ever that there is a light: with every step they are further from it, until nobody believes it.
+	const int before = leader >= 0 && moves(bodies[at_(leader)].kind) ? drivers[at_(leader)].queue : 0;
+	d.queue = d.why == Driver::Why::Light ? 1 : before > 0 && before < 60 ? before + 1 : 0;
 	const bool stands_ = d.speed < 0.15f && !d.queue && d.call != Driver::Call::Standing;
 	if (stands_) { d.still += dt; } else if (d.speed > 0.8f || d.queue || d.call == Driver::Call::Standing) { d.still = 0; d.squeeze = false; }
 	if (d.refused && d.speed < 1) { d.waited += dt; }

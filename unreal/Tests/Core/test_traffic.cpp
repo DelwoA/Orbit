@@ -279,8 +279,9 @@ TEST(traffic_an_hour_at_the_clock_tower)
 	settings.radius = 320;
 	const auto cell = [](float v) { return static_cast<int>(std::floor(v / ChunkSize)); };
 	int touching = 0;
-	// In the last one two stood nose to nose for 14 minutes at the mouth of a narrow road, until whoever came in could back out over the junction again.
-	for (const auto& [hour, seed] : {std::pair{7.5f, 7}, {12.0f, 12}, {17.5f, 17}, {21.0f, 21}, {17.5f, 24}})
+	// In the fifth one two stood nose to nose for 14 minutes at the mouth of a narrow road, until whoever came in could back out over the junction again.
+	// In the last one two on the junction stood in each other's way, and each took the other for the end of the queue at the light.
+	for (const auto& [hour, seed] : {std::pair{7.5f, 7}, {12.0f, 12}, {17.5f, 17}, {21.0f, 21}, {17.5f, 24}, {7.5f, 24}})
 	{
 		settings.seed = static_cast<uint64_t>(seed);
 		Traffic traffic(net, settings);
