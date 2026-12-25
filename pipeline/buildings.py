@@ -314,6 +314,8 @@ def decide(b, near, sign_id, generic_sign):
         b["floors"] = max(seen["floors"], b["floors"] if not b["floors"] or b["kind"] in (SCHOOL, OFFICE) else 0)
     if boards and b["kind"] in (HOUSE, SHED):
         b["kind"] = SHOP
+    known = b.get("known", {})                 # corrections.py
+    b["kind"], b["floors"] = known.get("kind", b["kind"]), known.get("floors", b["floors"])
     kind, r2, r3 = b["kind"], u01(seed, 2), u01(seed, 3)
     if not b["floors"]:
         if kind == SHOP:
@@ -343,6 +345,7 @@ def decide(b, near, sign_id, generic_sign):
         b["roof"] = METAL if r3 < 0.6 else ASBESTOS
     if seen and seen["roof"] in SEEN_ROOFS and kind != TEMPLE:
         b["roof"] = FLAT_UNFINISHED if seen["unfinished"] else SEEN_ROOFS[seen["roof"]][int(r3 * 2)]
+    b["roof"] = known.get("roof", b["roof"])
     if kind in (SHOP, SUPERMARKET, FUEL, SCHOOL, OFFICE):
         units = 1 if kind in (SUPERMARKET, FUEL, SCHOOL) else capacity(b)
         out = SIDES[b["side"]]

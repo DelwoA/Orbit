@@ -5,6 +5,7 @@ read from the KartaView street photos (CC BY-SA 4.0): no boards, colours, floors
 import io
 import json
 import math
+import shutil
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,7 @@ import boards
 import buildings as bld
 import cache
 import config
+import corrections
 import inside
 import landmarks
 import roads as rd
@@ -29,7 +31,6 @@ import street
 import terrain as tr
 import vegetation as veg
 from binfile import write_arrays
-from cache import stage
 from config import GAME, ROOT, to_local
 from signs import SignBook
 
@@ -264,9 +265,14 @@ def draw_map(roads, buildings, water, paddy, chm, path, size=6144):
 
 def main():
     only_check = "--check" in sys.argv
-    (OUT / "chunks").mkdir(parents=True, exist_ok=True)
-    base = [config, rd]
+    OUT.mkdir(parents=True, exist_ok=True)
+    base, by_hand = [config, rd, corrections], corrections.read()
     roads = rd.load()
+    corrections.ways(roads, by_hand)
+
+    def stage(name, modules, build, files=()):
+        return cache.stage(name, modules, build, [*files, *corrections.FOLDER.glob("*.json")])
+
     log(f"{len(roads)} roads, {sum(r.line.length for r in roads) / 1000:.0f} km")
     sdf, kind = stage("roads", base + [sys.modules[__name__]], lambda: paint_roads(roads))
     log("roads painted")
@@ -295,6 +301,7 @@ def main():
 
     def settle():
         found, shops, signbook = bld.load(roads, water), bld.load_places(), SignBook()
+        corrections.houses(found, by_hand)
         if UNREAL:
             bld.classify(found, shops, signbook.place, signbook.generic)
             bld.other_fronts(found, roads)
@@ -389,7 +396,9 @@ def main():
     log("meshes split")
 
     def look(b):
-        """The colour a building has on the photos plus one, and how its front looks; zero where nobody took a photo."""
+        """The colour somebody gave a building, or that it has on the photos, plus one; and how its front looks on them. Zero where nobody knows."""
+        if "wall" in b.get("known", {}):
+            return int(b["known"]["wall"][1:], 16) + 1, 0
         seen = b.get("seen")
         if not seen:
             return 0, 0
@@ -409,8 +418,12 @@ def main():
 
     cover = ndi.uniform_filter((chm > 1.8).astype(np.float32), 9)[2::4, 2::4]
     dirt = ndi.uniform_filter(occupied.astype(np.float32), 15)[2::4, 2::4]
-    for old in (OUT / "chunks").glob("*.bin"):
-        old.unlink()
+    # Beside the old ones, which change places with them at the end: a game that is running never finds half a map.
+    chunks, new, old = OUT / "chunks", OUT / "chunks_new", OUT / "chunks_old"
+    for folder in (new, old):
+        shutil.rmtree(folder, ignore_errors=True)
+    new.mkdir()
+
     def write_chunk(at):
         cx, cz = at
         i, j = (cx - tr.CX0) * 64, (cz - tr.CZ0) * 64
@@ -447,13 +460,17 @@ def main():
         for name, table in (("line", lines), ("deck", decks), ("body", bodies)):
             if key in table:
                 arrays[name + "_v"], arrays[name + "_i"] = table[key]
-        f = OUT / "chunks" / f"{cx}_{cz}.bin"
+        f = new / f"{cx}_{cz}.bin"
         write_arrays(f, arrays)
         return f.stat().st_size
 
     every = [(cx, cz) for cz in range(tr.CZ0, tr.CZ1) for cx in range(tr.CX0, tr.CX1)]
     with ThreadPoolExecutor(5) as pool:                     # deflate and WebP release the interpreter lock
         total = sum(pool.map(write_chunk, every))
+    if chunks.exists():
+        chunks.rename(old)
+    new.rename(chunks)
+    shutil.rmtree(old, ignore_errors=True)
     log(f"chunks {total / 1e6:.0f} MB")
 
     small = height[::4, ::4]

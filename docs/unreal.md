@@ -46,6 +46,7 @@ The Godot game in `game/` stays the public version until the Unreal one does eve
 | `Scripts/build.sh` | compiles the editor version; `Scripts/build.sh Orbit Shipping` the finished game |
 | `Scripts/test_core.sh [part of a name]` | tests of the rules, without Unreal |
 | `Scripts/content.sh [step]` | makes everything in `Content` from the map and the models |
+| `uv run python build_world.py --unreal`, from `pipeline/` | makes only the map again, for example after a [correction by hand](another-town.md) |
 | `Scripts/python.sh parts.py kit Window` | makes some of the content again, here the windows of the houses |
 | `Scripts/tour.sh Tests/Tours/piliyandala.json <folder> [-measure=3]` | starts the game, goes to each stop, saves pictures and frame times |
 

@@ -165,6 +165,25 @@ TEST(building_is_the_same_for_the_same_seed)
 	CHECK(different > all * 9 / 10);                           // the seed is used at all
 }
 
+TEST(building_has_the_colour_somebody_gave_it_and_nothing_else_changes)
+{
+	size_t painted = 0;
+	every(hill, [&](const Built& h)
+	{
+		Building known = h.b;
+		known.wall = 0x336699 + 1;
+		const Built next = make(known, h.rects, hill, BuildingDetail::Full, std::vector<int32_t>(static_cast<size_t>(h.b.signCount), 7));
+		const Color blue = {0.0331f, 0.1329f, 0.3185f};                     // #336699 as light
+		for (const Part& p : next.out.parts) { painted += p.id == static_cast<int>(Kit::Wall) && std::abs(p.colour.r - blue.r) + std::abs(p.colour.g - blue.g) + std::abs(p.colour.b - blue.b) < 0.002f; }
+		CHECK(next.out.solids.size() == h.out.solids.size());
+	});
+	CHECK(painted > 100);
+	std::vector<float> row(Building::Columns, 0.0f);
+	CHECK(Building::read(row).wall == 0);
+	row[16] = float(0xffffff + 1);                                          // white, the largest number: a float still holds it
+	CHECK(Building::read(row).wall == 0xffffff + 1);
+}
+
 TEST(building_parts_have_names_and_sound_numbers)
 {
 	for (size_t i = 0; i < KitCount; ++i) { CHECK(KitNames[i] && KitNames[i][0] && KitSizes[i].hi.x > KitSizes[i].lo.x); }

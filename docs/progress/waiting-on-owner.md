@@ -4,7 +4,7 @@ What only Delwo can decide or do. An open line counts in the README; when it is 
 
 ## Decisions
 
-None.
+- [ ] must: are there traffic lights at the clock tower junction in Piliyandala? The open map has none there. The ones in the game come from a KartaView photo, and nothing from those photos may go into the Unreal game. A yes from Delwo makes them his own knowledge; a no takes them out (`SEEN_LIGHTS` in `pipeline/roads.py`).
 
 ## Owner actions
 

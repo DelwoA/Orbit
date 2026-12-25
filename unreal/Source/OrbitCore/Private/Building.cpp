@@ -29,6 +29,7 @@ Building Building::read(std::span<const float> row)
 	b.signCount = whole(13, 0, 64, 0);
 	b.slope = number(14, 0, 40, 0);
 	b.rank = whole(15, 0, 9, 1);
+	b.wall = whole(16, 0, 1 << 24, 0);
 	b.fronts = static_cast<uint32_t>(whole(18, 0, 15, 0));
 	return b;
 }
@@ -230,6 +231,12 @@ void dress(Maker& m)
 	}
 	if (b.kind == BuildingKind::Temple) { s.wall = s.side = Kit::Wall; s.paint = s.sidePaint = s.trim = White; s.wear *= 0.6f; }
 	if (b.kind == BuildingKind::School && r.chance(0.6f)) { s.paint = s.sidePaint = mix(paint(0.86f, 0.80f, 0.55f), White, r.unit() * 0.6f); }
+	if (b.wall)                                                // after all the choices above, so that the rest of the house stays as it was
+	{
+		const auto part = [&](int shift) { return static_cast<float>((b.wall - 1) >> shift & 255) / 255; };
+		s.wall = s.side = Kit::Wall;
+		s.paint = s.sidePaint = paint(part(16), part(8), part(0));
+	}
 
 	s.timber = r.chance(house ? (age > 0.45f ? 0.85f : 0.4f) : (age > 0.6f ? 0.5f : 0.08f));
 	s.frame = s.timber ? r.pick(Woods) : r.pick(Metals);

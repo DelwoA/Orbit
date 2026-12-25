@@ -36,6 +36,7 @@ struct ORBITCORE_API Building
 	float slope = 0;                                          // highest minus lowest ground
 	int rank = 0;                                             // of the road: 1 a lane, 5 a main road
 	uint32_t fronts = 0;                                      // a bit for each further side that faces a road
+	int wall = 0;                                             // 0xRRGGBB and one more, when somebody who knows the house gave its colour (pipeline/corrections.py)
 
 	/** Odd numbers are put right: an unknown kind becomes a house, a missing height the ground floor. */
 	static Building read(std::span<const float> row);
